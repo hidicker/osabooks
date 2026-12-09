@@ -20,11 +20,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const [folderArg, name, address] = process.argv.slice(2);
-if (folderArg === undefined || name === undefined || address === undefined) {
-  console.error("node tools/cloudflare-deploy.mjs <built folder> <worker name> <address>");
+const [folderArg, name, addressArg] = process.argv.slice(2);
+if (folderArg === undefined || name === undefined || addressArg === undefined) {
+  console.error("node tools/cloudflare-deploy.mjs <built folder> <worker name> <address[,address2]>");
   process.exit(2);
 }
+const addresses = addressArg.split(",").map((a) => a.trim()).filter(Boolean);
+const address = addresses[0];
 const root = fileURLToPath(new URL("..", import.meta.url));
 const folder = resolve(folderArg);
 if (!existsSync(join(folder, "index.html"))) throw new Error(`Nothing built at ${folder}`);
@@ -55,7 +57,7 @@ try {
       name,
       compatibility_date: "2026-11-01",
       assets: { directory: "./site" },
-      routes: [{ pattern: address, custom_domain: true }],
+      routes: addresses.map((pattern) => ({ pattern, custom_domain: true })),
       // Only at its own address: no second workers.dev one to keep in step.
       workers_dev: false,
       preview_urls: false,
