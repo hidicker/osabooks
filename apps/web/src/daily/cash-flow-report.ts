@@ -1,7 +1,7 @@
-import { accountsForEditing, bankLabel, ledgerAccountFor, postedJournals, reportEngine } from "../books.js";
+import { accountsForEditing, bankLabel, ledgerAccountFor, postedJournals } from "../books.js";
 import { state } from "../state.js";
 import { note } from "../ui.js";
-import { accountEntityKey, canonicalType, cashFlowFromJournals, cashFlowStatement, emptyEntityModel, isLoanBank } from "@nzosa/core";
+import { accountEntityKey, canonicalType, cashFlowFromJournals, emptyEntityModel, isLoanBank } from "@nzosa/core";
 import type { CashFlowStatement, DateRange } from "@nzosa/core";
 import { taxYearEndSaid, monthsOfTaxYear } from "../tax-year.js";
 import { booksLocale, reportMoney } from "../country.js";
@@ -25,8 +25,6 @@ function money(cents: number): string {
   return reportMoney(cents);
 }
 
-let useGlSource = true;
-
 function statementFor(period: DateRange, banks: ReadonlySet<string>): CashFlowStatement | null {
   const rows = accountsForEditing();
   const types = new Map(rows.map(({ account, label }) => [label, account.type]));
@@ -34,39 +32,20 @@ function statementFor(period: DateRange, banks: ReadonlySet<string>): CashFlowSt
   const names = new Map(rows.map(({ account, label }) => [label, account.name]));
   const namesByCode = new Map(rows.map(({ account }) => [account.code, account.name]));
   const opening = state.ledger.openingBalances;
-  const loanAccounts = new Set([...banks].filter(isLoanAccount));
-
-  if (useGlSource) {
-    const journals = postedJournals();
-    if (journals.length === 0) return null;
-    // Every other bank account, a loan or another entity's: money moved to
-    // one is a transfer, named as the account is.
-    const everyBank = new Set(state.ledger.transactions.map((t) => t.account));
-    const otherBanks = new Map([...everyBank].filter((b) => !banks.has(b) || isLoanAccount(b)).map((b) => [b, bankLabel(b)]));
-    return cashFlowFromJournals({
-      journals,
-      period,
-      banks,
-      loanAccounts: new Set([...everyBank].filter(isLoanAccount)),
-      otherBanks,
-      typeOf: (code) => typesByCode.get(code) ?? types.get(code) ?? null,
-      nameOf: (code) => namesByCode.get(code) ?? names.get(code) ?? code,
-      ...(opening !== undefined ? { opening: { asAt: opening.asAt, accounts: opening.accounts } } : {}),
-    });
-  }
-
-  const engine = reportEngine();
-  if (engine === null) return null;
-  return cashFlowStatement({
-    transactions: engine.transactions,
-    codeOf: engine.codeOf,
-    typeOf: (code) => types.get(code) ?? null,
-    nameOf: (code) => names.get(code) ?? code,
+  const journals = postedJournals();
+  if (journals.length === 0) return null;
+  // Every other bank account, a loan or another entity's: money moved to
+  // one is a transfer, named as the account is.
+  const everyBank = new Set(state.ledger.transactions.map((t) => t.account));
+  const otherBanks = new Map([...everyBank].filter((b) => !banks.has(b) || isLoanAccount(b)).map((b) => [b, bankLabel(b)]));
+  return cashFlowFromJournals({
+    journals,
     period,
     banks,
-    transfers: state.ledger.transfers ?? {},
-    loanAccounts,
-    accountName: (account) => bankLabel(account),
+    loanAccounts: new Set([...everyBank].filter(isLoanAccount)),
+    otherBanks,
+    typeOf: (code) => typesByCode.get(code) ?? types.get(code) ?? null,
+    nameOf: (code) => namesByCode.get(code) ?? names.get(code) ?? code,
     ...(opening !== undefined ? { opening: { asAt: opening.asAt, accounts: opening.accounts } } : {}),
   });
 }
@@ -136,17 +115,6 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
   toggleBar.style.flexWrap = "wrap";
   toggleBar.style.marginBottom = "0.5rem";
 
-  const glToggle = document.createElement("label");
-  const glTick = document.createElement("input");
-  glTick.type = "checkbox";
-  glTick.checked = useGlSource;
-  glTick.addEventListener("change", () => {
-    useGlSource = glTick.checked;
-    body.textContent = "";
-    renderCashFlow(body, year);
-  });
-  glToggle.append(glTick, " From posted General Ledger (separates GST & transfers in transit)");
-
   const toggle = document.createElement("label");
   const tick = document.createElement("input");
   tick.type = "checkbox";
@@ -157,7 +125,7 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
     renderCashFlow(body, year);
   });
   toggle.append(tick, " Month by month");
-  toggleBar.append(glToggle, toggle);
+  toggleBar.append(toggle);
   body.append(toggleBar);
 
   // After the switches, so the other source can still be chosen.
