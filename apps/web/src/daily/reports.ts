@@ -20,7 +20,7 @@ import { renderBankReconcile, bankReconcileCsv } from "./bank-reconcile-report.j
 import { redraw, showPage } from "../app.js";
 import { needsAttentionSection } from "./needs-attention.js";
 import { isPersistedGl } from "../posted-gl.js";
-import { activeEntries, formatJournalNumber } from "@nzosa/core";
+import { activeEntries, cashBasisFromPosted, formatJournalNumber } from "@nzosa/core";
 import {
   recordFiledReturn,
   confirmedVarianceInput,
@@ -417,6 +417,23 @@ export function currentReport(
     };
   }
 
+  if (basis === "cash") {
+    const cashJournals = ourCashJournals();
+    if (cashJournals !== null) {
+      return {
+        report: accrualProfitAndLoss(cashJournals, {
+          period,
+          sectionOf,
+          includeGst,
+          labelOf: reportLabeller(),
+          ...(entity ? { includeCode: (code: string) => entityOfCode.get(code) === entity.id } : {}),
+        }),
+        title: entity ? entity.name : "All accounts",
+        year: chosenYear,
+      };
+    }
+  }
+
   if (basis === "accrual" && journals.length > 0) {
     // The ledger names accounts by code; the report names them the way the
     // rest of the app does, so the two can sit side by side.
@@ -513,8 +530,8 @@ function reportPostings(): PostedJournal[] {
   return beforeAdjusting() ? all.filter((j) => j.adjusting !== true) : all;
 }
 
-function ourAccrualJournals(): Journal[] {
-  return reportPostings().map((journal, index) => ({
+function toReportJournals(postings: readonly PostedJournal[]): Journal[] {
+  return postings.map((journal, index) => ({
     id: journal.transactionId,
     date: journal.date,
     narration: journal.narration,
@@ -531,6 +548,29 @@ function ourAccrualJournals(): Journal[] {
       line: index * 100 + n,
     })),
   }));
+}
+
+function ourAccrualJournals(): Journal[] {
+  return toReportJournals(reportPostings());
+}
+
+/**
+ * Cash-basis postings derived on the fly from the single Accrual GL (`posted.json`),
+ * following Xero's method: accrual invoices/bills are excluded and settled bank lines
+ * prorate their linked document's revenue/expense/GST lines onto the payment date.
+ */
+function ourCashPostings(): PostedJournal[] | null {
+  if (!isPersistedGl(state.ledger) || !state.ledger.posted) return null;
+  const res = cashBasisFromPosted(state.ledger.posted, {
+    assignments: invoiceAssignments(),
+    ...(state.ledger.creditNotes ? { creditNotes: state.ledger.creditNotes } : {}),
+  });
+  return res.journals;
+}
+
+function ourCashJournals(): Journal[] | null {
+  const postings = ourCashPostings();
+  return postings !== null ? toReportJournals(postings) : null;
 }
 
 /**
@@ -1552,6 +1592,10 @@ function positionJournals(): {
   const basis = $<HTMLSelectElement>("report-basis").value;
   const imported = state.ledger.journals ?? [];
   const fromImport = basis === "accrual" && imported.length > 0;
+  if (basis === "cash") {
+    const cash = ourCashPostings();
+    if (cash !== null) return { journals: cash, basis, fromImport: false };
+  }
   if (!fromImport) return { journals: reportPostings(), basis, fromImport };
   const chartByName = new Map(state.chart.map((a) => [a.name.trim().toLowerCase(), a]));
   return {
@@ -4325,7 +4369,13 @@ function entityReporter(): (entity: Entity, period: DateRange) => ProfitAndLoss 
   const labelOf = reportLabeller();
   const imported = state.ledger.journals ?? [];
   const journals =
-    basis === "posted" ? ourAccrualJournals() : basis === "accrual" && imported.length > 0 ? imported : null;
+    basis === "posted"
+      ? ourAccrualJournals()
+      : basis === "cash"
+        ? ourCashJournals()
+        : basis === "accrual" && imported.length > 0
+          ? imported
+          : null;
   const engine = journals === null ? reportEngine() : null;
   return (entity, period) => {
     const includeCode = (code: string): boolean => entityOfCode.get(code) === entity.id;
@@ -5577,6 +5627,13 @@ function reportsHint(basis: string, kind: string): string {
     );
   }
   if (kind === "balancesheet" && basis === "cash") {
+    if (isPersistedGl(state.ledger)) {
+      return (
+        "Derived from your posted ledger on a cash basis: unpaid invoices and " +
+        "bills are excluded, and settled receipts and payments are recognised on " +
+        "their payment date."
+      );
+    }
     return (
       "A balance sheet has no cash basis: it is what the business owns and owes " +
       "on the day. So on this basis it is built from your postings, as it is on " +
@@ -5602,6 +5659,12 @@ function reportsHint(basis: string, kind: string): string {
       "Built from your coding: bank lines posted as double entry, invoices when " +
       "raised, and depreciation from the asset register. Differences from the " +
       "imported file are what is still to be accounted for."
+    );
+  }
+  if (isPersistedGl(state.ledger)) {
+    return (
+      sayTax("Derived from your posted ledger on a cash basis, excluding GST. ") +
+      "Invoices and bills are recognised on their payment date rather than when raised."
     );
   }
   return (
@@ -7511,7 +7574,9 @@ function downloadProfitAndLoss(): void {
   const exportBasis = $<HTMLSelectElement>("report-basis").value;
   const exportNote =
     (exportBasis === "cash"
-      ? "Cash basis, from bank data. No depreciation or year-end journals."
+      ? isPersistedGl(state.ledger)
+        ? "Cash basis, derived from our postings (invoices and bills recognised on payment date)."
+        : "Cash basis, from bank data. No depreciation or year-end journals."
       : exportBasis === "posted"
         ? "Accrual basis, from our postings."
         : "Accrual basis, from the imported file.") +
