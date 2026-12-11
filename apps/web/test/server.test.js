@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -14,7 +14,7 @@ process.env.OSABOOKS_SECRETS = keys;
 const dist = mkdtempSync(join(tmpdir(), "nzosa-dist-"));
 writeFileSync(join(dist, "index.html"), "<!doctype html><title>t</title><script>window.started = true;</script><script type=\"module\" src=\"app.js\"></script>");
 process.env.OSABOOKS_DIST = dist;
-const { secretFile, serverNeedsRestart, startServer } = await import("../server.js");
+const { restartLog, secretFile, serverNeedsRestart, startServer } = await import("../server.js");
 
 /**
  * The local server's answers to requests it should refuse: a body that is not
@@ -187,4 +187,20 @@ test("server status reports startedAt and refuses stop/restart unless allowLifec
 
   assert.equal(serverNeedsRestart(0), true, "server files on disk are newer than epoch 0");
   assert.equal(serverNeedsRestart(Date.now() + 60_000), false, "nothing on disk is newer than a future timestamp");
+});
+
+test("a restarted server's output goes to the launcher's log, added to", () => {
+  const dir = mkdtempSync(join(tmpdir(), "osabooks-restart-log-"));
+  try {
+    writeFileSync(join(dir, "osabooks-log.txt"), "first run\n");
+    const fd = restartLog(dir);
+    assert.equal(typeof fd, "number");
+    writeFileSync(fd, "second run\n");
+    closeSync(fd);
+    const text = readFileSync(join(dir, "osabooks-log.txt"), "utf8");
+    assert.match(text, /^first run\n/);
+    assert.match(text, /Restarted from the app at .*\nsecond run\n$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

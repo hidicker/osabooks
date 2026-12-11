@@ -1,8 +1,9 @@
 import {
+  balancesAsOf,
   emptyEntityModel,
   isProfitAndLossType,
+  localToday,
   searchBooks,
-  trialBalance,
 } from "@nzosa/core";
 import type { Cents, Invoice, PostedJournal } from "@nzosa/core";
 import {
@@ -127,8 +128,9 @@ export const ASK_AI_TOOLS: readonly AskToolDeclaration[] = [
   },
 ];
 
+/** Today where the books are kept, not in UTC: before 1pm in New Zealand UTC is still on yesterday. */
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localToday();
 }
 
 /** Never leak a raw bank account number to the model. */
@@ -354,46 +356,40 @@ function getAccountBalances(args: Record<string, unknown>): Record<string, unkno
   const typeFilter = typeof args["type"] === "string" ? args["type"].trim().toLowerCase() : "";
   const queryFilter = typeof args["query"] === "string" ? args["query"].trim().toLowerCase() : "";
 
+  const { balances, imbalance } = balancesAsOf(postedJournals(), state.ledger.openingBalances, asOf);
   const chart = chartLookup();
-  const journals = filterJournalsByPeriod(postedJournals(), undefined, asOf);
-  const tb = trialBalance(journals);
-
-  const balances = new Map<string, number>();
-  if (state.ledger.openingBalances) {
-    for (const [rawCode, amount] of Object.entries(state.ledger.openingBalances.accounts)) {
-      const code = rawCode.trim();
-      balances.set(code, (balances.get(code) ?? 0) + amount);
-    }
-  }
-  for (const row of tb.rows) {
-    const code = row.accountCode.trim();
-    balances.set(code, (balances.get(code) ?? 0) + row.balance);
-  }
+  // Bank lines are posted under the bank account's own id (a number, or a
+  // feed's id), not a chart code: known as banks by the lines held for them.
+  const bankIds = new Set(state.ledger.transactions.map((t) => t.account.trim()));
 
   const rows: { code: string; name: string; type: string; balance: string; side: string; absCents: number; link: string }[] = [];
   for (const [code, net] of balances.entries()) {
     if (net === 0) continue;
     const acct = chart.get(code);
-    if (!acct) continue; // Skip raw bank account IDs not in chart
-    const isBank = acct.type.toLowerCase() === "bank";
-    const name = isBank ? safeBankName(acct.name) : acct.name;
-    if (typeFilter !== "" && !acct.type.toLowerCase().includes(typeFilter)) continue;
-    if (queryFilter !== "" && !`${code} ${name}`.toLowerCase().includes(queryFilter)) continue;
+    let shown: { code: string; name: string; type: string; link: string };
+    if (acct !== undefined) {
+      const isBank = acct.type.toLowerCase() === "bank";
+      shown = { code, name: isBank ? safeBankName(acct.name) : acct.name, type: acct.type, link: `app:account:${code}` };
+    } else if (bankIds.has(code)) {
+      // Never the id itself: it can be the account number.
+      shown = { code: "", name: safeBankName(code), type: "Bank", link: "app:page:reconcile" };
+    } else {
+      continue;
+    }
+    if (typeFilter !== "" && !shown.type.toLowerCase().includes(typeFilter)) continue;
+    if (queryFilter !== "" && !`${shown.code} ${shown.name}`.toLowerCase().includes(queryFilter)) continue;
     rows.push({
-      code,
-      name,
-      type: acct.type,
+      ...shown,
       balance: booksMoney(Math.abs(net) as Cents),
       side: net >= 0 ? "Dr" : "Cr",
       absCents: Math.abs(net),
-      link: `app:account:${code}`,
     });
   }
   rows.sort((a, b) => b.absCents - a.absCents);
 
   return {
     asOf,
-    trialBalanceImbalance: booksMoney(tb.imbalance),
+    trialBalanceImbalance: booksMoney(imbalance),
     openingBalancesSet: state.ledger.openingBalances !== undefined,
     matchingCount: rows.length,
     accounts: rows.slice(0, 40).map(({ absCents: _a, ...rest }) => rest),

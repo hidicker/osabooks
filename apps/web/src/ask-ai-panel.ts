@@ -1,4 +1,4 @@
-import { detectProvider, PROVIDER_NAMES } from "@nzosa/core";
+import { detectProvider, PROVIDER_NAMES, trimConversation } from "@nzosa/core";
 import { aiAsk, aiConverse, aiRoute, aiStatus } from "./ai-backend.js";
 import type { AiPart, AiStatus } from "./ai-backend.js";
 import { aiAllowed } from "./ai-consent.js";
@@ -341,9 +341,10 @@ async function askWithGeminiTools(question: string): Promise<{ text: string; too
       parts: [{ text: `${askAiSystemPrompt()}\n\nUser question: ${question}` }],
     });
   } else {
-    // Trim oldest turns if conversation grows long (server cap is 40).
+    // Trim oldest turns if conversation grows long (server cap is 40), only
+    // where the person asked something: never between a tool call and its result.
     if (geminiContents.length > 26) {
-      geminiContents = [geminiContents[0]!, ...geminiContents.slice(-20)];
+      geminiContents = trimConversation(geminiContents, 20);
     }
     geminiContents.push({ role: "user", parts: [{ text: question }] });
   }
