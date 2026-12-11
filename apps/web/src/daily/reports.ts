@@ -486,13 +486,27 @@ function entityReports(year: number): {
 }[] {
   const model = state.ledger.entities ?? emptyEntityModel();
   const { entityOfCode, sectionOf } = reportLookups();
+  const period = { from: taxYearStart(year), to: taxYearEnd(year) };
+  const cashJournals = ourCashJournals();
+  if (cashJournals !== null) {
+    const labelOf = reportLabeller();
+    return model.entities.map((entity) => ({
+      entity,
+      report: accrualProfitAndLoss(cashJournals, {
+        period,
+        sectionOf,
+        labelOf,
+        includeCode: (code: string) => entityOfCode.get(code) === entity.id,
+      }),
+    }));
+  }
   const engine = reportEngine();
   if (!engine) return [];
 
   return model.entities.map((entity) => ({
     entity,
     report: profitAndLoss(engine.transactions, {
-      period: { from: taxYearStart(year), to: taxYearEnd(year) },
+      period,
       codeOf: engine.codeOf,
       classify: engine.classify,
       sectionOf,
@@ -7654,8 +7668,17 @@ function behindRow(
   // the part being asked about.
   const journals = new Map<string, Journal>();
   for (const journal of state.ledger.journals ?? []) journals.set(String(journal.id), journal);
+  const basisChoice = $<HTMLSelectElement>("report-basis").value;
+  const activePostings = basisChoice === "cash" ? (ourCashPostings() ?? postedJournals()) : postedJournals();
   const posted = new Map<string, PostedJournal>();
-  for (const journal of postedJournals()) posted.set(journal.transactionId, journal);
+  for (const journal of activePostings) {
+    const existing = posted.get(journal.transactionId);
+    if (existing !== undefined) {
+      posted.set(journal.transactionId, { ...existing, lines: [...existing.lines, ...journal.lines] });
+    } else {
+      posted.set(journal.transactionId, journal);
+    }
+  }
   const labelOf = reportLabeller();
 
   // One row per entry, not per posting. A report line records the id it
