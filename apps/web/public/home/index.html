@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OsaBooks</title>
 <link rel="icon" href="../icon.svg">
-<meta name="description" content="OsaBooks: free, open-source bookkeeping for businesses, rental owners and households in Australia, New Zealand, the United States and South Korea. It learns how you code your bank lines and works out GST, tax figures and rental schedules. AI is optional.">
+<meta name="description" content="OsaBooks: free, open-source bookkeeping for businesses, sole traders and households in Australia, New Zealand, the United States and South Korea. Plug in your own AI, connect via MCP, or use entirely without AI.">
 <!--
   OsaBooks' home page: the address its licence credit links to
   ("OsaBooks, by hidicker"). It must keep working at /osabooks/home/ (and
@@ -194,6 +194,7 @@
   <div class="wrap">
     <a class="brand" href="./" aria-label="OsaBooks home"><svg class="o" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.5" fill="none" stroke="var(--accent)" stroke-width="4.2"/><path d="M10 16.5L14.5 21L22.5 11" fill="none" stroke="var(--coffee)" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>saBooks</a>
     <nav aria-label="Sections">
+      <a href="#modules">Modules</a>
       <a href="#download">Download</a>
       <a href="#features">Features</a>
       <a href="#banks">Bank feeds</a>
@@ -210,12 +211,12 @@
   <section class="hero">
     <div class="wrap">
       <span class="eyebrow">Free and open source</span>
-      <h1><span>Free bookkeeping software</span> for businesses and rentals.</h1>
+      <h1><span>Free bookkeeping software</span> for small businesses and households.</h1>
       <p class="lede">
         OsaBooks takes your bank transactions and turns them into GST or sales
-        tax returns, rental schedules, tax figures and reports. It works for
-        businesses, rental owners and households in Australia, New Zealand, the
-        United States and South Korea.
+        tax returns, tax figures and financial reports. It works for businesses,
+        sole traders, trusts, clubs and households in Australia, New Zealand,
+        the United States and South Korea.
       </p>
       <div class="ctas">
         <a class="btn" href="https://demo.osabooks.app/"><svg class="icon"><use href="#i-play"/></svg>Try the demo</a>
@@ -224,9 +225,9 @@
       </div>
       <p class="limit"><strong class="limit-badge">Only 10 of 15 free online accounts still available</strong></p>
       <ul class="ticks">
+        <li><svg class="icon"><use href="#i-tick"/></svg>Plug in your own AI, connect via MCP, or use entirely without AI</li>
         <li><svg class="icon"><use href="#i-tick"/></svg>No subscription</li>
         <li><svg class="icon"><use href="#i-tick"/></svg>Runs on your computer or online</li>
-        <li><svg class="icon"><use href="#i-tick"/></svg>AI is off unless you turn it on</li>
         <li><svg class="icon"><use href="#i-tick"/></svg>Imports from Xero and QuickBooks</li>
       </ul>
       <div class="shot">
@@ -236,7 +237,25 @@
     </div>
   </section>
 
-  <section class="block" id="download" style="padding-top:56px">
+  <section class="block" id="modules" style="padding-top:56px">
+    <div class="wrap">
+      <div class="head">
+        <span class="kicker">Modules</span>
+        <h2>Turn on only what your books need</h2>
+        <p>Start with bank coding, tax returns and reports. Switch on extra modules in Settings whenever you need them — everything else stays hidden.</p>
+      </div>
+      <div class="grid">
+        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-swap"/></svg></div><h3>Businesses &amp; companies</h3><p>Invoices, bills, purchase orders, quotes, customer deposits, GST/BAS/VAT/sales tax returns, and company tax figures (IR4, IR10, Australian company tax, US Schedule C).</p></div>
+        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-people"/></svg></div><h3>Payroll &amp; employee portal</h3><p>Pay runs with tax, leave accruals and termination payouts (NZ PAYE/KiwiSaver, AU PAYG/super), plus an employee portal for payslips, leave requests and timesheets.</p></div>
+        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-car"/></svg></div><h3>Inventory &amp; fixed assets</h3><p>Track stock items with perpetual cost of goods sold, manage a fixed asset register with depreciation and disposals, and log business vehicle trips.</p></div>
+        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-scale"/></svg></div><h3>Budgets, jobs &amp; multi-currency</h3><p>Compare monthly budgets to actuals, tag lines by class or job, and hold foreign-currency bank accounts with realised and unrealised exchange gains.</p></div>
+        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-doc"/></svg></div><h3>Trusts, partnerships &amp; clubs</h3><p>Keep multiple entities in one set of books with ownership splits, beneficiary distributions, partner shares, and Charities or Incorporated Societies reports.</p></div>
+        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-home"/></svg></div><h3>Rentals &amp; personal</h3><p>Track rental properties with per-property schedules, ownership shares and property manager statements, or run personal and household budgets alongside your business.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="download">
     <div class="wrap">
       <div class="head">
         <span class="kicker">Download</span>
@@ -300,12 +319,12 @@
         <p>OsaBooks is a full double-entry set of books, not only a bank statement importer. It also does some of the work an accountant usually charges for.</p>
       </div>
       <div class="grid">
+        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-sparkle"/></svg></div><h3>Your AI, MCP, or no AI</h3><p>Plug in your own AI key (Claude, Gemini, OpenAI, or OpenRouter), connect your books directly in your own AI chat via MCP, or use OsaBooks entirely without AI. Nothing is saved until you confirm it.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-brain"/></svg></div><h3>It learns your coding</h3><p>OsaBooks writes its rules from how you or your accountant coded lines before. You don't type keywords, and when you correct a line it remembers.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-percent"/></svg></div><h3>GST, BAS and VAT</h3><p>Each period's return is worked out from your coded lines: BAS in Australia, GST in New Zealand, VAT in South Korea, and state sales tax in the US.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-doc"/></svg></div><h3>Tax figures</h3><p>Australia's tax estimate and rental schedule, New Zealand's IR3 and IR10, South Korea's income tax, and US Schedules C and E. Each owner gets their own share.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-home"/></svg></div><h3>Rentals</h3><p>Each property has its own owners and its own rental schedule, with last year's figures beside this year's. Property manager statements go in too.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-people"/></svg></div><h3>Payroll &amp; employee portal</h3><p>Pay runs with tax, leave accruals, and termination payouts: PAYG withholding and super in Australia, PAYE and KiwiSaver in New Zealand, plus an employee self-service portal for payslips, leave, and timesheets.</p></div>
-        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-sparkle"/></svg></div><h3>AI is optional</h3><p>Everything works without it. If you turn it on, it can suggest codes for lines it hasn't seen before, read statements, and check a finished year. Nothing is saved until you accept it.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-swap"/></svg></div><h3>Invoicing, bills &amp; matching</h3><p>Email invoices with Stripe payment links, convert purchase orders into bills, hold customer deposits as credit, match transfers and part-payments, and split Stripe payouts.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-car"/></svg></div><h3>Inventory, assets &amp; budgets</h3><p>Track stock items with perpetual cost of goods sold, manage a fixed asset register with depreciation and disposals, log vehicle trips, and compare monthly budgets to actuals.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-scale"/></svg></div><h3>Immutable General Ledger</h3><p>Every confirmed entry gets a permanent journal number (JNL-0001) with reversal-only edits, a GL cash flow statement, and line-level classes and jobs.</p></div>
