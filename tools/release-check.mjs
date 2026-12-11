@@ -5,7 +5,8 @@
 // were missed for weeks, because nothing listed them. This says, for each:
 //
 //   1. osabooks.app and demo.osabooks.app -- built from the open repo's main
-//   2. pro.osabooks.app                   -- built from osabooks-pro, which has main merged
+//   2. direct.osabooks.app (OsaBooks Direct, also still at pro.osabooks.app)
+//                                         -- built from osabooks-pro, which has main merged
 //   3. the owner's local copy (port 3210) -- osabooks-pro merged, its server restarted
 //                                            after the last change to server code
 //   4. OsaBooks for Windows               -- a published release with every app change
@@ -120,14 +121,17 @@ if (!contains(PRO, openMain, proHead)) {
 if (proOrigin !== "" && proOrigin !== proHead && !contains(PRO, proHead, proOrigin)) {
   say(false, "osabooks-pro pushed", `${short(proHead)} here is not on GitHub`);
 }
-{
-  const stamp = await liveStamp("pro.osabooks.app");
+// OsaBooks Direct is direct.osabooks.app; pro.osabooks.app is the same
+// deploy's older address, still served. Both are asked: one deploy publishes
+// both, so they differ only if a route was dropped.
+for (const site of ["direct.osabooks.app", "pro.osabooks.app"]) {
+  const stamp = await liveStamp(site);
   if (stamp === null) {
-    unknown("pro.osabooks.app", "no build.json: deployed before the release check existed");
+    unknown(site, "no build.json: not reached, or deployed before the release check existed");
   } else if (stamp.commit === proHead && !stamp.dirty) {
-    say(true, "pro.osabooks.app", `built from ${short(stamp.commit)}`);
+    say(true, site, `built from ${short(stamp.commit)}`);
   } else {
-    say(false, "pro.osabooks.app", `built from ${short(stamp.commit)}${stamp.dirty ? " with uncommitted changes" : ""}, not Pro's ${short(proHead)}`);
+    say(false, site, `built from ${short(stamp.commit)}${stamp.dirty ? " with uncommitted changes" : ""}, not Pro's ${short(proHead)}`);
   }
 }
 
