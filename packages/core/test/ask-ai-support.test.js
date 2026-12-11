@@ -43,16 +43,17 @@ const call = (name) => ({ role: "model", parts: [{ functionCall: { name, args: {
 const result = (name) => ({ role: "user", parts: [{ functionResponse: { name, response: {} } }] });
 const answer = (text) => ({ role: "model", parts: [{ text }] });
 
-test("a long conversation is cut only where the person asked something", () => {
+test("a long conversation is cut only where the person asked something, with strict user/model alternation", () => {
   const contents = [ask("briefing and first question"), answer("a")];
   for (let i = 0; i < 6; i += 1) contents.push(ask(`q${i}`), call("get_profit_and_loss"), result("get_profit_and_loss"), call("search_transactions"), result("search_transactions"), answer(`a${i}`));
   assert.equal(contents.length, 38);
   const kept = trimConversation(contents, 20);
-  assert.ok(kept.length <= 21);
-  assert.equal(kept[0], contents[0]);
-  // The turn after the briefing is a question, never a result or a call.
-  assert.deepEqual(kept[1], ask("q3"));
+  assert.ok(kept.length <= 20);
+  // First turn combines the briefing and the cut-point question so roles strictly alternate.
+  assert.equal(kept[0].role, "user");
+  assert.deepEqual(kept[0].parts, [{ text: "briefing and first question" }, { text: "q3" }]);
   for (let i = 1; i < kept.length; i += 1) {
+    assert.notEqual(kept[i].role, kept[i - 1].role, `adjacent turns ${i - 1} and ${i} must alternate roles`);
     if (kept[i].parts.some((p) => "functionResponse" in p)) assert.ok(kept[i - 1].parts.some((p) => "functionCall" in p));
   }
 });
