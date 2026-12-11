@@ -159,6 +159,13 @@
   .trust .feature { padding: 26px; }
 
   /* Closing */
+  .modules-top { margin: 28px auto 0; max-width: 1000px; text-align: left; }
+  .modules-top .modules-label { text-align: center; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-2); margin: 0 0 12px; }
+  .modules-top .grid { gap: 12px; }
+  .modules-top .feature { padding: 14px 16px; border-radius: 12px; }
+  .modules-top .feature h3 { font-size: 15.5px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .modules-top .feature h3 .icon { width: 18px; height: 18px; color: var(--accent-2); flex: none; }
+  .modules-top .feature p { font-size: 13.5px; line-height: 1.45; }
   .closing { text-align: center; padding: 90px 0 30px; }
   .closing h2 { font-size: clamp(28px, 4vw, 40px); margin: 0 0 12px; }
   .closing p { color: var(--muted); max-width: 620px; margin: 0 auto 26px; }
@@ -212,7 +219,7 @@
   <section class="hero">
     <div class="wrap">
       <span class="eyebrow">Free and open source</span>
-      <h1><span>Free bookkeeping software</span> for small businesses and households.</h1>
+      <h1><span>Free bookkeeping software</span> for businesses and households.</h1>
       <p class="lede">
         OsaBooks takes your bank transactions and turns them into GST or sales
         tax returns, tax figures and financial reports. It works for businesses,
@@ -231,6 +238,17 @@
         <li><svg class="icon"><use href="#i-tick"/></svg>Runs on your computer or online</li>
         <li><svg class="icon"><use href="#i-tick"/></svg>Imports from Xero and QuickBooks</li>
       </ul>
+      <div class="modules-top" id="modules">
+        <p class="modules-label">Modules — turn on only what your books need</p>
+        <div class="grid">
+          <div class="feature"><h3><svg class="icon"><use href="#i-swap"/></svg>Businesses &amp; companies</h3><p>Invoices, bills, purchase orders, quotes, customer deposits, GST/BAS/VAT/sales tax returns, and company tax figures.</p></div>
+          <div class="feature"><h3><svg class="icon"><use href="#i-people"/></svg>Payroll &amp; employee portal</h3><p>Pay runs with tax, leave accruals and termination payouts (NZ PAYE/KiwiSaver, AU PAYG/super), plus employee self-service.</p></div>
+          <div class="feature"><h3><svg class="icon"><use href="#i-car"/></svg>Inventory &amp; fixed assets</h3><p>Perpetual stock and COGS, fixed asset register with depreciation and disposals, and business vehicle logbook.</p></div>
+          <div class="feature"><h3><svg class="icon"><use href="#i-scale"/></svg>Budgets, jobs &amp; multi-currency</h3><p>Monthly budgets vs actuals, line-level classes and jobs, and foreign-currency accounts with exchange gains.</p></div>
+          <div class="feature"><h3><svg class="icon"><use href="#i-doc"/></svg>Trusts, partnerships &amp; clubs</h3><p>Multiple entities in one set of books with ownership splits, beneficiary/partner shares, and Charities or Society reports.</p></div>
+          <div class="feature"><h3><svg class="icon"><use href="#i-home"/></svg>Rentals &amp; personal</h3><p>Per-property rental schedules, ownership shares and property manager statements, or personal budgets alongside business.</p></div>
+        </div>
+      </div>
       <div class="shot">
         <div class="bar"><i></i><i></i><i></i></div>
         <img src="img/reconcile.webp" width="2880" height="1800" alt="OsaBooks's Reconcile page for an Australian company: customer payments matched to their invoices automatically, and a wage payment split between wages and PAYG withheld.">
@@ -238,25 +256,7 @@
     </div>
   </section>
 
-  <section class="block" id="modules" style="padding-top:56px">
-    <div class="wrap">
-      <div class="head">
-        <span class="kicker">Modules</span>
-        <h2>Turn on only what your books need</h2>
-        <p>Start with bank coding, tax returns and reports. Switch on extra modules in Settings whenever you need them — everything else stays hidden.</p>
-      </div>
-      <div class="grid">
-        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-swap"/></svg></div><h3>Businesses &amp; companies</h3><p>Invoices, bills, purchase orders, quotes, customer deposits, GST/BAS/VAT/sales tax returns, and company tax figures (IR4, IR10, Australian company tax, US Schedule C).</p></div>
-        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-people"/></svg></div><h3>Payroll &amp; employee portal</h3><p>Pay runs with tax, leave accruals and termination payouts (NZ PAYE/KiwiSaver, AU PAYG/super), plus an employee portal for payslips, leave requests and timesheets.</p></div>
-        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-car"/></svg></div><h3>Inventory &amp; fixed assets</h3><p>Track stock items with perpetual cost of goods sold, manage a fixed asset register with depreciation and disposals, and log business vehicle trips.</p></div>
-        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-scale"/></svg></div><h3>Budgets, jobs &amp; multi-currency</h3><p>Compare monthly budgets to actuals, tag lines by class or job, and hold foreign-currency bank accounts with realised and unrealised exchange gains.</p></div>
-        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-doc"/></svg></div><h3>Trusts, partnerships &amp; clubs</h3><p>Keep multiple entities in one set of books with ownership splits, beneficiary distributions, partner shares, and Charities or Incorporated Societies reports.</p></div>
-        <div class="feature"><div class="badge"><svg class="icon"><use href="#i-home"/></svg></div><h3>Rentals &amp; personal</h3><p>Track rental properties with per-property schedules, ownership shares and property manager statements, or run personal and household budgets alongside your business.</p></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="block" id="download">
+  <section class="block" id="download" style="padding-top:56px">
     <div class="wrap">
       <div class="head">
         <span class="kicker">Download</span>
