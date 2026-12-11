@@ -161,14 +161,12 @@ export function upgradeAfterRestore(): void {
  * required either way.
  */
 export async function upgradeRestoredBooks(): Promise<void> {
-  let asked = false;
   try {
-    asked = localStorage.getItem(UPGRADE_AFTER_RESTORE) === "1";
     localStorage.removeItem(UPGRADE_AFTER_RESTORE);
   } catch {
-    asked = false;
+    // Ignore storage errors.
   }
-  if (!asked || isPersistedGl(state.ledger)) return;
+  if (isPersistedGl(state.ledger)) return;
   const res = await upgradeToPostedLedger();
   if (!res.ok) {
     await tellOnPage(

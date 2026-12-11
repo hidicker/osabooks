@@ -113,7 +113,6 @@ import {
   overdrawnWarning,
   ownersOf,
   parseAmount,
-  profitAndLoss,
   reportLabeller as coreReportLabeller,
   reportLookups as coreReportLookups,
   reportsNetOfGst,
@@ -451,30 +450,17 @@ export function currentReport(
     };
   }
 
-  const engine = reportEngine();
-  if (!engine) return null;
-  const { transactions, codeOf, classify } = engine;
-
-  const report = profitAndLoss(transactions, {
-    period,
-    codeOf,
-    classify,
-    sectionOf,
-    includeGst,
-    // With no entity chosen the whole ledger is reported, which is the right
-    // default before any account has been assigned to one. With one chosen, a
-    // line is the entity's when it is coded to one of the entity's accounts,
-    // whichever bank account it went through: a rental's rates paid on the
-    // household's card are the rental's. Narrowing by the bank accounts as well
-    // left a lease paid into a joint account off the property's own figures,
-    // while the rental schedule, which went by the coding, had it.
-    ...(entity
-      ? { includeCode: (code: string) => entityOfCode.get(code) === entity.id }
-      : {}),
-  });
-
+  // Fallback when "Accrual (imported file)" is selected with no imported file loaded,
+  // or when Cash basis is selected on an empty/uninitialised ledger: read from our postings.
+  const fallbackJournals = basis === "cash" ? (ourCashJournals() ?? ourAccrualJournals()) : ourAccrualJournals();
   return {
-    report,
+    report: accrualProfitAndLoss(fallbackJournals, {
+      period,
+      sectionOf,
+      includeGst,
+      labelOf: reportLabeller(),
+      ...(entity ? { includeCode: (code: string) => entityOfCode.get(code) === entity.id } : {}),
+    }),
     title: entity ? entity.name : "All accounts",
     year: chosenYear,
   };
@@ -487,29 +473,14 @@ function entityReports(year: number): {
   const model = state.ledger.entities ?? emptyEntityModel();
   const { entityOfCode, sectionOf } = reportLookups();
   const period = { from: taxYearStart(year), to: taxYearEnd(year) };
-  const cashJournals = ourCashJournals();
-  if (cashJournals !== null) {
-    const labelOf = reportLabeller();
-    return model.entities.map((entity) => ({
-      entity,
-      report: accrualProfitAndLoss(cashJournals, {
-        period,
-        sectionOf,
-        labelOf,
-        includeCode: (code: string) => entityOfCode.get(code) === entity.id,
-      }),
-    }));
-  }
-  const engine = reportEngine();
-  if (!engine) return [];
-
+  const journals = ourCashJournals() ?? ourAccrualJournals();
+  const labelOf = reportLabeller();
   return model.entities.map((entity) => ({
     entity,
-    report: profitAndLoss(engine.transactions, {
+    report: accrualProfitAndLoss(journals, {
       period,
-      codeOf: engine.codeOf,
-      classify: engine.classify,
       sectionOf,
+      labelOf,
       includeCode: (code: string) => entityOfCode.get(code) === entity.id,
     }),
   }));
@@ -4386,22 +4357,13 @@ function entityReporter(): (entity: Entity, period: DateRange) => ProfitAndLoss 
     basis === "posted"
       ? ourAccrualJournals()
       : basis === "cash"
-        ? ourCashJournals()
+        ? (ourCashJournals() ?? ourAccrualJournals())
         : basis === "accrual" && imported.length > 0
           ? imported
-          : null;
-  const engine = journals === null ? reportEngine() : null;
+          : ourAccrualJournals();
   return (entity, period) => {
     const includeCode = (code: string): boolean => entityOfCode.get(code) === entity.id;
-    if (journals !== null) return accrualProfitAndLoss(journals, { period, sectionOf, labelOf, includeCode });
-    if (!engine) return null;
-    return profitAndLoss(engine.transactions, {
-      period,
-      codeOf: engine.codeOf,
-      classify: engine.classify,
-      sectionOf,
-      includeCode,
-    });
+    return accrualProfitAndLoss(journals, { period, sectionOf, labelOf, includeCode });
   };
 }
 
@@ -5641,17 +5603,10 @@ function reportsHint(basis: string, kind: string): string {
     );
   }
   if (kind === "balancesheet" && basis === "cash") {
-    if (isPersistedGl(state.ledger)) {
-      return (
-        "Derived from your posted ledger on a cash basis: unpaid invoices and " +
-        "bills are excluded, and settled receipts and payments are recognised on " +
-        "their payment date."
-      );
-    }
     return (
-      "A balance sheet has no cash basis: it is what the business owns and owes " +
-      "on the day. So on this basis it is built from your postings, as it is on " +
-      "the postings basis."
+      "Derived from your posted ledger on a cash basis: unpaid invoices and " +
+      "bills are excluded, and settled receipts and payments are recognised on " +
+      "their payment date."
     );
   }
   if (basis === "accrual") {
@@ -5675,16 +5630,9 @@ function reportsHint(basis: string, kind: string): string {
       "imported file are what is still to be accounted for."
     );
   }
-  if (isPersistedGl(state.ledger)) {
-    return (
-      sayTax("Derived from your posted ledger on a cash basis, excluding GST. ") +
-      "Invoices and bills are recognised on their payment date rather than when raised."
-    );
-  }
   return (
-    sayTax("Built from the bank data on a cash basis, excluding GST. ") + "It has no " +
-    "depreciation, accruals or year-end journals, so it will not equal a signed " +
-    "statement; the gap is listed."
+    sayTax("Derived from your posted ledger on a cash basis, excluding GST. ") +
+    "Invoices and bills are recognised on their payment date rather than when raised."
   );
 }
 
@@ -7588,9 +7536,7 @@ function downloadProfitAndLoss(): void {
   const exportBasis = $<HTMLSelectElement>("report-basis").value;
   const exportNote =
     (exportBasis === "cash"
-      ? isPersistedGl(state.ledger)
-        ? "Cash basis, derived from our postings (invoices and bills recognised on payment date)."
-        : "Cash basis, from bank data. No depreciation or year-end journals."
+      ? "Cash basis, derived from our postings (invoices and bills recognised on payment date)."
       : exportBasis === "posted"
         ? "Accrual basis, from our postings."
         : "Accrual basis, from the imported file.") +
