@@ -29,6 +29,7 @@ import {
   createReadStream,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -105,6 +106,25 @@ function newestMtimeIn(dir) {
     }
   }
   return newest;
+}
+
+/**
+ * Where a restarted server writes what it says: the log OsaBooks.cmd keeps
+ * beside the app, opened to add to. While this process still holds that file
+ * Windows may refuse it, so a log of its own beside it then; and if neither
+ * opens, nowhere rather than no restart.
+ */
+export function restartLog(dir = repoRoot) {
+  for (const name of ["osabooks-log.txt", "osabooks-restart-log.txt"]) {
+    try {
+      const fd = openSync(join(dir, name), "a");
+      writeFileSync(fd, `\n--- Restarted from the app at ${new Date().toISOString()} ---\n`);
+      return fd;
+    } catch {
+      // Held, or not writable: the next one.
+    }
+  }
+  return "ignore";
 }
 
 /** True when any server or core source/build file on disk is newer than this process. */
@@ -1089,6 +1109,13 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           const relaunch = () => {
             if (spawned) return;
             spawned = true;
+            // The books are let go only now, once the requests in hand have
+            // had their chance to finish, so the new server cannot open them
+            // while a save is still being written.
+            releaseLock(folderOf(current));
+            // Its output goes where OsaBooks.cmd puts it, so a restart that
+            // will not start says why in the same log.
+            const log = restartLog();
             // Spawn Node directly (no cmd.exe / sh shell) so paths and ledger
             // names are passed as exact argv entries without Windows quote
             // escaping turning `"ledger"` into literal `\"ledger\"`.
@@ -1105,12 +1132,11 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
                 "--ledger",
                 targetLedger,
               ],
-              { cwd: repoRoot, detached: true, windowsHide: true, stdio: "ignore" },
+              { cwd: repoRoot, detached: true, windowsHide: true, stdio: ["ignore", log, log] },
             );
             child.unref();
             process.exit(0);
           };
-          releaseLock(folderOf(current));
           server.close(relaunch);
           server.closeAllConnections?.();
           setTimeout(relaunch, 300);
