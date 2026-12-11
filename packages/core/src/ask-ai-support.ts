@@ -40,17 +40,30 @@ function isPersonsTurn(turn: ConversationTurn): boolean {
 }
 
 /**
- * A long conversation cut down to its first turn (the briefing and first
- * question) and the most recent ones, at most `keep` of them. The cut is made
- * only where the person spoke, never between a tool call and its result:
- * Gemini refuses a result whose call is gone, or a call left without its
- * result.
+ * A long conversation cut down to its first turn's briefing plus the most
+ * recent turns, at most `keep` of them. The cut is made only where the person
+ * spoke (never between a tool call and its result), and the briefing parts are
+ * prepended onto that user turn so `user` / `model` roles always alternate
+ * strictly (Gemini rejects consecutive `user` turns).
  */
 export function trimConversation(contents: readonly ConversationTurn[], keep: number): ConversationTurn[] {
   if (contents.length <= keep + 1) return [...contents];
+  const first = contents[0]!;
   for (let start = contents.length - keep; start < contents.length; start += 1) {
-    if (start > 0 && isPersonsTurn(contents[start]!)) return [contents[0]!, ...contents.slice(start)];
+    const cut = contents[start]!;
+    if (start > 0 && isPersonsTurn(cut)) {
+      const merged: ConversationTurn = {
+        role: "user",
+        parts: [...first.parts, ...cut.parts],
+      };
+      return [merged, ...contents.slice(start + 1)];
+    }
   }
-  // Nowhere to cut cleanly: keep only the briefing.
-  return [contents[0]!];
+  // Nowhere to cut cleanly: keep the briefing plus a model turn so the next
+  // user question still alternates user -> model -> user.
+  const firstReply = contents[1];
+  if (firstReply !== undefined && firstReply.role === "model" && !firstReply.parts.some((p) => typeof p === "object" && p !== null && "functionCall" in p)) {
+    return [first, firstReply];
+  }
+  return [first, { role: "model", parts: [{ text: "Ready for your next question." }] }];
 }

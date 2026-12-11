@@ -359,8 +359,12 @@ function getAccountBalances(args: Record<string, unknown>): Record<string, unkno
   const { balances, imbalance } = balancesAsOf(postedJournals(), state.ledger.openingBalances, asOf);
   const chart = chartLookup();
   // Bank lines are posted under the bank account's own id (a number, or a
-  // feed's id), not a chart code: known as banks by the lines held for them.
-  const bankIds = new Set(state.ledger.transactions.map((t) => t.account.trim()));
+  // feed's id), not a chart code: known as banks by imported lines or entity
+  // bank mappings (so opening-balance-only bank accounts are included too).
+  const bankIds = new Set<string>([
+    ...state.ledger.transactions.map((t) => t.account.trim()),
+    ...Object.keys(state.ledger.entities?.banks ?? {}).map((k) => k.trim()),
+  ]);
 
   const rows: { code: string; name: string; type: string; balance: string; side: string; absCents: number; link: string }[] = [];
   for (const [code, net] of balances.entries()) {
