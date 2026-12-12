@@ -25,14 +25,15 @@ function money(cents: number): string {
   return reportMoney(cents);
 }
 
-function statementFor(period: DateRange, banks: ReadonlySet<string>): CashFlowStatement | null {
+function statementFor(period: DateRange, banks: ReadonlySet<string>, excludeAdjusting = false): CashFlowStatement | null {
   const rows = accountsForEditing();
   const types = new Map(rows.map(({ account, label }) => [label, account.type]));
   const typesByCode = new Map(rows.map(({ account }) => [account.code, account.type]));
   const names = new Map(rows.map(({ account, label }) => [label, account.name]));
   const namesByCode = new Map(rows.map(({ account }) => [account.code, account.name]));
   const opening = state.ledger.openingBalances;
-  const journals = postedJournals();
+  const allJournals = postedJournals();
+  const journals = excludeAdjusting ? allJournals.filter((j) => j.adjusting !== true) : allJournals;
   if (journals.length === 0) return null;
   // Every other bank account, a loan or another entity's: money moved to
   // one is a transfer, named as the account is.
@@ -105,7 +106,7 @@ function banksNow(): { banks: Set<string>; title: string } {
 let byMonth = false;
 let method: "direct" | "indirect" = "direct";
 
-export function renderCashFlow(body: HTMLElement, year: number): void {
+export function renderCashFlow(body: HTMLElement, year: number, excludeAdjusting = false): void {
   const { banks, title } = banksNow();
   const heading = document.createElement("h3");
   heading.textContent = wholeYear(year)
@@ -122,7 +123,7 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
     return;
   }
   const period = reportRange(year);
-  const statement = statementFor(period, banks);
+  const statement = statementFor(period, banks, excludeAdjusting);
 
   const toggleBar = document.createElement("div");
   toggleBar.style.display = "flex";
@@ -144,7 +145,7 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
   methodPick.addEventListener("change", () => {
     method = methodPick.value === "indirect" ? "indirect" : "direct";
     body.textContent = "";
-    renderCashFlow(body, year);
+    renderCashFlow(body, year, excludeAdjusting);
   });
   methodLabel.append(methodPick);
   toggleBar.append(methodLabel);
@@ -156,7 +157,7 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
   tick.addEventListener("change", () => {
     byMonth = tick.checked;
     body.textContent = "";
-    renderCashFlow(body, year);
+    renderCashFlow(body, year, excludeAdjusting);
   });
   toggle.append(tick, " Month by month");
   toggleBar.append(toggle);
@@ -169,7 +170,7 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
   }
 
   if (byMonth) {
-    body.append(monthly(year, banks));
+    body.append(monthly(year, banks, excludeAdjusting));
   } else {
     const table = document.createElement("table");
     table.className = "report-table";
@@ -232,14 +233,14 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
 }
 
 /** The three headings, the change and the closing cash, a column for each month. */
-function monthly(year: number, banks: ReadonlySet<string>): HTMLElement {
+function monthly(year: number, banks: ReadonlySet<string>, excludeAdjusting = false): HTMLElement {
   const months: { label: string; s: CashFlowStatement | null }[] = [];
   // The books' own year: April to March in New Zealand, July to June in Australia.
   // The months of the period chosen, or of the whole year.
   const period = reportRange(year);
   for (const { label, from, to } of monthsOfTaxYear(year, booksLocale())) {
     if (to < period.from || from > period.to) continue;
-    months.push({ label, s: statementFor({ from, to }, banks) });
+    months.push({ label, s: statementFor({ from, to }, banks, excludeAdjusting) });
   }
   const table = document.createElement("table");
   table.className = "report-table cash-flow-months";
