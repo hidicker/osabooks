@@ -163,6 +163,15 @@ function renderMessages(): void {
       chips.append(btn);
     }
 
+    const aiCheckBtn = document.createElement("button");
+    aiCheckBtn.type = "button";
+    aiCheckBtn.className = "ask-ai-starter ask-ai-starter-mcp";
+    aiCheckBtn.textContent = "Run a full AI Accounts Check on your books →";
+    aiCheckBtn.addEventListener("click", () => {
+      showPage("aicheck", "top");
+    });
+    chips.append(aiCheckBtn);
+
     const mcpBtn = document.createElement("button");
     mcpBtn.type = "button";
     mcpBtn.className = "ask-ai-starter ask-ai-starter-mcp";
