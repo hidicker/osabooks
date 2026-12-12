@@ -7619,7 +7619,9 @@ function behindRow(
   const posted = new Map<string, PostedJournal>();
   for (const journal of activePostings) {
     const existing = posted.get(journal.transactionId);
-    if (existing !== undefined) {
+    // Only the cash view's parts of one bank line are joined: a sale and a
+    // bill can share a number, and neither is the other's.
+    if (basisChoice === "cash" && existing !== undefined && existing.source === journal.source) {
       posted.set(journal.transactionId, { ...existing, lines: [...existing.lines, ...journal.lines] });
     } else {
       posted.set(journal.transactionId, journal);
