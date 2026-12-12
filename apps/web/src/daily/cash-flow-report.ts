@@ -1,7 +1,7 @@
 import { accountsForEditing, bankLabel, ledgerAccountFor, postedJournals } from "../books.js";
 import { state } from "../state.js";
 import { note } from "../ui.js";
-import { accountEntityKey, canonicalType, cashFlowFromJournals, emptyEntityModel, isLoanBank } from "@nzosa/core";
+import { accountEntityKey, canonicalType, cashFlowFromJournals, emptyEntityModel, indirectCashFlowFromJournals, isLoanBank } from "@nzosa/core";
 import type { CashFlowStatement, DateRange } from "@nzosa/core";
 import { taxYearEndSaid, monthsOfTaxYear } from "../tax-year.js";
 import { booksLocale, reportMoney } from "../country.js";
@@ -38,16 +38,29 @@ function statementFor(period: DateRange, banks: ReadonlySet<string>): CashFlowSt
   // one is a transfer, named as the account is.
   const everyBank = new Set(state.ledger.transactions.map((t) => t.account));
   const otherBanks = new Map([...everyBank].filter((b) => !banks.has(b) || isLoanAccount(b)).map((b) => [b, bankLabel(b)]));
-  return cashFlowFromJournals({
+  const model = state.ledger.entities ?? emptyEntityModel();
+  const activeEntity = model.entities.find((e) => e.id === state.entityFilter);
+  const accountByCode = new Map(rows.map(({ account }) => [account.code, account]));
+  const belongsToEntity = activeEntity === undefined
+    ? undefined
+    : (code: string): boolean => {
+        const acc = accountByCode.get(code);
+        if (acc === undefined) return false;
+        const owner = model.accounts[accountEntityKey(acc)];
+        return owner === activeEntity.id;
+      };
+  const opts = {
     journals,
     period,
     banks,
     loanAccounts: new Set([...everyBank].filter(isLoanAccount)),
     otherBanks,
-    typeOf: (code) => typesByCode.get(code) ?? types.get(code) ?? null,
-    nameOf: (code) => namesByCode.get(code) ?? names.get(code) ?? code,
+    typeOf: (code: string) => typesByCode.get(code) ?? types.get(code) ?? null,
+    nameOf: (code: string) => namesByCode.get(code) ?? names.get(code) ?? code,
     ...(opening !== undefined ? { opening: { asAt: opening.asAt, accounts: opening.accounts } } : {}),
-  });
+    ...(belongsToEntity !== undefined ? { belongsToEntity } : {}),
+  };
+  return method === "indirect" ? indirectCashFlowFromJournals(opts) : cashFlowFromJournals(opts);
 }
 
 /**
@@ -89,6 +102,7 @@ function banksNow(): { banks: Set<string>; title: string } {
 }
 
 let byMonth = false;
+let method: "direct" | "indirect" = "direct";
 
 export function renderCashFlow(body: HTMLElement, year: number): void {
   const { banks, title } = banksNow();
@@ -114,6 +128,25 @@ export function renderCashFlow(body: HTMLElement, year: number): void {
   toggleBar.style.gap = "1rem";
   toggleBar.style.flexWrap = "wrap";
   toggleBar.style.marginBottom = "0.5rem";
+
+  const methodLabel = document.createElement("label");
+  methodLabel.textContent = "Method ";
+  const methodPick = document.createElement("select");
+  methodPick.setAttribute("aria-label", "Cash flow method");
+  for (const [val, label] of [["direct", "Direct"], ["indirect", "Indirect (from Net Profit)"]] as const) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = label;
+    opt.selected = method === val;
+    methodPick.append(opt);
+  }
+  methodPick.addEventListener("change", () => {
+    method = methodPick.value === "indirect" ? "indirect" : "direct";
+    body.textContent = "";
+    renderCashFlow(body, year);
+  });
+  methodLabel.append(methodPick);
+  toggleBar.append(methodLabel);
 
   const toggle = document.createElement("label");
   const tick = document.createElement("input");
