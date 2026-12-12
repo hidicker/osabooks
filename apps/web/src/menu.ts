@@ -1,6 +1,6 @@
 import { refreshPresentation } from "./presentation.js";
 import { afterPress } from "./busy.js";
-import { showPage } from "./app.js";
+import { showPage, type PageName } from "./app.js";
 import { toggleNarrow } from "./chrome.js";
 import { $, state } from "./state.js";
 import { applyModules } from "./modules.js";
@@ -531,6 +531,49 @@ export function wireMenu(): void {
   // one of the report items.
   $("report-kind").addEventListener("change", () => markSidebar(state.page));
   wireSearch();
+  wireQuickAdd();
+}
+
+function wireQuickAdd(): void {
+  const btn = document.getElementById("quick-add-btn");
+  const menu = document.getElementById("quick-add-menu");
+  if (!(btn instanceof HTMLButtonElement) || !(menu instanceof HTMLElement)) return;
+  const close = (): void => {
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+  };
+  btn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const opening = menu.hidden;
+    menu.hidden = !opening;
+    btn.setAttribute("aria-expanded", String(opening));
+  });
+  for (const item of menu.querySelectorAll<HTMLButtonElement>("button[role='menuitem']")) {
+    item.addEventListener("click", () => {
+      close();
+      const page = item.dataset["quickPage"];
+      const report = item.dataset["quickReport"];
+      if (report === "manual") {
+        startNewJournal();
+      } else if (report) {
+        openReport(report);
+      } else if (page === "invoices") {
+        startNewInvoice();
+      } else if (page === "bills") {
+        startNewBill();
+      } else if (page) {
+        showPage(page as PageName);
+      }
+    });
+  }
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && event.target instanceof Node && !menu.contains(event.target) && event.target !== btn) {
+      close();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) close();
+  });
 }
 
 /**
