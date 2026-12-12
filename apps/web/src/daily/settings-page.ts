@@ -1,4 +1,4 @@
-import { accountEntityKey, cleanLogo, emptyEntityModel, isOperatingExpenseType, LOGO_MAX_BYTES } from "@nzosa/core";
+import { accountEntityKey, cleanLogo, DEFAULT_ENTITY_NAME, emptyEntityModel, isOperatingExpenseType, LOGO_MAX_BYTES } from "@nzosa/core";
 import type { Account } from "@nzosa/core";
 import { redraw, showPage } from "../app.js";
 import { assetTypeAccounts, record, saveEntities } from "../books.js";
@@ -435,113 +435,112 @@ function hereControls(name: string): HTMLElement | null {
     // Business logo upload / preview / change / remove.
     const entities = (state.ledger.entities ?? emptyEntityModel()).entities;
     const defaultEntity = entities.find((e) => e.kind !== "personal") ?? entities[0];
-    if (defaultEntity !== undefined) {
-      let chosenId = selectedLogoEntityId !== null && entities.some((e) => e.id === selectedLogoEntityId)
-        ? selectedLogoEntityId
-        : defaultEntity.id;
-      const entity = entities.find((e) => e.id === chosenId) ?? defaultEntity;
-      chosenId = entity.id;
+    const entity = defaultEntity !== undefined
+      ? (entities.find((e) => e.id === selectedLogoEntityId) ?? defaultEntity)
+      : undefined;
+    const chosenId = entity?.id ?? "ent-1";
 
-      const logoSection = document.createElement("div");
-      logoSection.style.display = "flex";
-      logoSection.style.flexDirection = "column";
-      logoSection.style.gap = "0.4rem";
+    const logoSection = document.createElement("div");
+    logoSection.style.display = "flex";
+    logoSection.style.flexDirection = "column";
+    logoSection.style.gap = "0.4rem";
 
-      if (entities.length > 1) {
-        const pickLabel = document.createElement("label");
-        pickLabel.textContent = "Logo for ";
-        const pick = document.createElement("select");
-        for (const e of entities) {
-          const opt = document.createElement("option");
-          opt.value = e.id;
-          opt.textContent = e.name;
-          opt.selected = e.id === chosenId;
-          pick.append(opt);
-        }
-        pick.addEventListener("change", () => {
-          selectedLogoEntityId = pick.value;
-          redraw("settings");
-        });
-        pickLabel.append(pick);
-        logoSection.append(pickLabel);
+    if (entities.length > 1) {
+      const pickLabel = document.createElement("label");
+      pickLabel.textContent = "Logo for ";
+      const pick = document.createElement("select");
+      for (const e of entities) {
+        const opt = document.createElement("option");
+        opt.value = e.id;
+        opt.textContent = e.name;
+        opt.selected = e.id === chosenId;
+        pick.append(opt);
       }
+      pick.addEventListener("change", () => {
+        selectedLogoEntityId = pick.value;
+        redraw("settings");
+      });
+      pickLabel.append(pick);
+      logoSection.append(pickLabel);
+    }
 
-      const logoPick = document.createElement("input");
-      logoPick.type = "file";
-      logoPick.accept = "image/png,image/jpeg,image/webp,image/gif";
-      logoPick.hidden = true;
-      const logoSay = document.createElement("small");
-      logoSay.className = "hint";
-      logoSay.textContent = "PNG, JPEG, WebP or GIF, up to 1 MB.";
+    const logoPick = document.createElement("input");
+    logoPick.type = "file";
+    logoPick.accept = "image/png,image/jpeg,image/webp,image/gif";
+    logoPick.hidden = true;
+    const logoSay = document.createElement("small");
+    logoSay.className = "hint";
+    logoSay.textContent = "PNG, JPEG, WebP or GIF, up to 1 MB.";
 
-      const saveLogo = (value: string | null): void => {
-        const live = state.ledger.entities ?? emptyEntityModel();
-        void saveEntities({
-          ...live,
-          entities: live.entities.map((e) => {
+    const saveLogo = (value: string | null): void => {
+      const live = state.ledger.entities ?? emptyEntityModel();
+      const nextEntities = live.entities.some((e) => e.id === chosenId)
+        ? live.entities.map((e) => {
             if (e.id !== chosenId) return e;
             const { logo: _drop, ...rest } = e;
             return value === null ? rest : { ...rest, logo: value };
-          }),
-        }).then(() => redraw("settings"));
-      };
+          })
+        : value === null
+          ? live.entities
+          : [...live.entities, { id: chosenId, name: DEFAULT_ENTITY_NAME, kind: "business" as const, logo: value }];
+      void saveEntities({ ...live, entities: nextEntities }).then(() => redraw("settings"));
+    };
 
-      logoPick.addEventListener("change", () => {
-        const file = logoPick.files?.[0];
-        if (file === undefined) return;
-        if (file.size > LOGO_MAX_BYTES) {
-          logoSay.textContent = "That image is over 1 MB. Choose a smaller one.";
-          logoPick.value = "";
+    logoPick.addEventListener("change", () => {
+      const file = logoPick.files?.[0];
+      if (file === undefined) return;
+      if (file.size > LOGO_MAX_BYTES) {
+        logoSay.textContent = "That image is over 1 MB. Choose a smaller one.";
+        logoPick.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.addEventListener("load", () => {
+        const clean = cleanLogo(typeof reader.result === "string" ? reader.result : "");
+        if (clean === null) {
+          logoSay.textContent = "That file is not a PNG, JPEG, WebP or GIF image.";
           return;
         }
-        const reader = new FileReader();
-        reader.addEventListener("load", () => {
-          const clean = cleanLogo(typeof reader.result === "string" ? reader.result : "");
-          if (clean === null) {
-            logoSay.textContent = "That file is not a PNG, JPEG, WebP or GIF image.";
-            return;
-          }
-          saveLogo(clean);
-        });
-        reader.readAsDataURL(file);
+        saveLogo(clean);
       });
+      reader.readAsDataURL(file);
+    });
 
-      const validLogo = entity.logo !== undefined ? cleanLogo(entity.logo) : null;
-      const btnRow = document.createElement("div");
-      btnRow.style.display = "flex";
-      btnRow.style.gap = "0.5rem";
-      btnRow.style.alignItems = "center";
+    const validLogo = entity?.logo !== undefined ? cleanLogo(entity.logo) : null;
+    const btnRow = document.createElement("div");
+    btnRow.style.display = "flex";
+    btnRow.style.gap = "0.5rem";
+    btnRow.style.alignItems = "center";
 
-      if (validLogo !== null) {
-        const preview = document.createElement("img");
-        preview.src = validLogo;
-        preview.alt = `${entity.name} logo`;
-        preview.style.maxHeight = "3.5rem";
-        preview.style.maxWidth = "12rem";
-        preview.style.display = "block";
-        const change = document.createElement("button");
-        change.type = "button";
-        change.className = "small";
-        change.textContent = "Change logo";
-        change.addEventListener("click", () => logoPick.click());
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "small";
-        remove.textContent = "Remove logo";
-        remove.addEventListener("click", () => saveLogo(null));
-        btnRow.append(change, remove, logoPick);
-        logoSection.append(preview, btnRow, logoSay);
-      } else {
-        const upload = document.createElement("button");
-        upload.type = "button";
-        upload.className = "small";
-        upload.textContent = "Upload business logo";
-        upload.addEventListener("click", () => logoPick.click());
-        btnRow.append(upload, logoPick);
-        logoSection.append(btnRow, logoSay);
-      }
-      box.append(logoSection);
+    if (validLogo !== null) {
+      const preview = document.createElement("img");
+      preview.src = validLogo;
+      preview.alt = `${entity?.name ?? "Business"} logo`;
+      preview.style.maxHeight = "3.5rem";
+      preview.style.maxWidth = "12rem";
+      preview.style.display = "block";
+      const change = document.createElement("button");
+      change.type = "button";
+      change.className = "small";
+      change.textContent = "Change logo";
+      change.addEventListener("click", () => logoPick.click());
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "small";
+      remove.textContent = "Remove logo";
+      remove.addEventListener("click", () => saveLogo(null));
+      btnRow.append(change, remove, logoPick);
+      logoSection.append(preview, btnRow, logoSay);
+    } else {
+      const upload = document.createElement("button");
+      upload.type = "button";
+      upload.className = "small";
+      upload.textContent = "Upload business logo";
+      upload.addEventListener("click", () => logoPick.click());
+      btnRow.append(upload, logoPick);
+      logoSection.append(btnRow, logoSay);
     }
+    box.append(logoSection);
 
     const colourRow = document.createElement("div");
     colourRow.style.display = "flex";
