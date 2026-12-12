@@ -9,8 +9,6 @@ import { addTransactions } from "./bank-import.js";
 import { askOnPage, nameCell, note, tellOnPage } from "../ui.js";
 import { booksLocale, booksMoney, moneyPlaces, noSalesTax, sayTax } from "../country.js";
 import { firstOpenDay, formatJournalNumber, furthestLocks, localToday, spreadsheetCell } from "@nzosa/core";
-import { numberPadSettings } from "../number-pad.js";
-import { stripeSettings } from "./stripe-ui.js";
 import { costGapQuestion } from "./assets.js";
 import type { IsoDate, LockDates, LockedChange, PostedJournal, Transaction } from "@nzosa/core";
 
@@ -301,8 +299,6 @@ export function renderLockDates(): void {
   body.append(lockedChangesList());
   // Books online: what the server noticed changing in a locked period.
   if (backendKind() === "cloud" && openCloudBookId() !== "") body.append(serverWatch());
-  body.append(numberPadSettings());
-  body.append(stripeSettings());
 }
 
 /**
