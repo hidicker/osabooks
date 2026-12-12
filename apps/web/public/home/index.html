@@ -160,7 +160,9 @@
 
   /* Closing */
   .modules-top { margin: 28px auto 0; max-width: 1080px; text-align: left; }
-  .modules-top .modules-label { text-align: center; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-2); margin: 0 0 12px; }
+  .modules-top .modules-label { text-align: center; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--accent-2); margin: 0 0 14px; }
+  .mod-group-title { font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+  .mod-group-title:first-of-type { margin-top: 0; }
   .mod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   @media (max-width: 900px) { .mod-grid { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 560px) { .mod-grid { grid-template-columns: 1fr; } }
@@ -238,27 +240,40 @@
       </ul>
       <div class="modules-top" id="modules">
         <p class="modules-label">Modules — turn on only what your books need</p>
+        <h3 class="mod-group-title">Business &amp; trading</h3>
         <div class="mod-grid">
           <div class="mod-card"><h3>Business</h3><p>Invoices, quotes, prepayments, receivables, and business tax returns.</p></div>
           <div class="mod-card"><h3>Company</h3><p>Bills, purchase orders, shareholders, and shareholder current accounts.</p></div>
-          <div class="mod-card"><h3>Customers &amp; vendors</h3><p>Contacts, payment terms, credit limits, statements, reminders, and late fees.</p></div>
-          <div class="mod-card"><h3>Products &amp; stock</h3><p>Price list for invoice lines, perpetual inventory tracking, and cost of goods sold.</p></div>
-          <div class="mod-card"><h3>Time</h3><p>Track billable hours for customers and draft invoices straight from unbilled time.</p></div>
-          <div class="mod-card"><h3>Classes</h3><p>Slice profit and loss by department, location, or division.</p></div>
-          <div class="mod-card"><h3>Jobs</h3><p>Track job profitability across invoices, bills, and bank lines.</p></div>
-          <div class="mod-card"><h3>Currencies</h3><p>Multi-currency bank accounts, invoices, bills, exchange rates, and FX gains/losses.</p></div>
-          <div class="mod-card"><h3>Budgets</h3><p>Monthly budgets beside actuals for every income and expense account.</p></div>
-          <div class="mod-card"><h3>Registers</h3><p>Cash, petty cash, and accounts without a bank feed entered line by line.</p></div>
-          <div class="mod-card"><h3>Statement reconciliation</h3><p>Tick bank statement lines off against your books until the difference is zero.</p></div>
           <div class="mod-card"><h3>GST, BAS, VAT &amp; sales tax</h3><p>Period tax returns and reconciliation against what was filed.</p></div>
+          <div class="mod-card"><h3>Customers &amp; vendors</h3><p>Contacts, payment terms, credit limits, statements, reminders, and late fees.</p></div>
           <div class="mod-card"><h3>Payroll &amp; employee portal</h3><p>Pay runs, tax, leave, super (NZ, AU, US), and employee self-service portal.</p></div>
           <div class="mod-card"><h3>Fixed assets</h3><p>Asset register, depreciation schedules, and asset disposals.</p></div>
+          <div class="mod-card"><h3>Products &amp; stock</h3><p>Price list for invoice lines, perpetual inventory tracking, and cost of goods sold.</p></div>
+          <div class="mod-card"><h3>Time</h3><p>Track billable hours for customers and draft invoices straight from unbilled time.</p></div>
+          <div class="mod-card"><h3>Jobs</h3><p>Track job profitability across invoices, bills, and bank lines.</p></div>
           <div class="mod-card"><h3>Company vehicle</h3><p>Vehicle logbook and private-use adjustments at year end.</p></div>
-          <div class="mod-card"><h3>Rentals</h3><p>Per-property rental schedules, ownership shares, and property manager statements.</p></div>
-          <div class="mod-card"><h3>Personal</h3><p>Personal year end, household budgets, and individual tax figures (IR3).</p></div>
+        </div>
+        <h3 class="mod-group-title">Planning, multi-currency &amp; banking</h3>
+        <div class="mod-grid">
+          <div class="mod-card"><h3>Budgets</h3><p>Monthly budgets beside actuals for every income and expense account.</p></div>
+          <div class="mod-card"><h3>Classes</h3><p>Slice profit and loss by department, location, or division.</p></div>
+          <div class="mod-card"><h3>Currencies</h3><p>Multi-currency bank accounts, invoices, bills, exchange rates, and FX gains/losses.</p></div>
+          <div class="mod-card"><h3>Registers</h3><p>Cash, petty cash, and accounts without a bank feed entered line by line.</p></div>
+          <div class="mod-card"><h3>Statement reconciliation</h3><p>Tick bank statement lines off against your books until the difference is zero.</p></div>
+        </div>
+        <h3 class="mod-group-title">Trusts, partnerships &amp; non-profits</h3>
+        <div class="mod-grid">
+          <div class="mod-card"><h3>Non-profit</h3><p>Grants tracking, donation receipts, and Charities or Incorporated Societies reports.</p></div>
           <div class="mod-card"><h3>Trusts &amp; estates</h3><p>Trust people, beneficiary accounts, distributions, and IR6 returns.</p></div>
           <div class="mod-card"><h3>Partnerships &amp; LTCs</h3><p>Partner and owner income shares and IR7 returns.</p></div>
-          <div class="mod-card"><h3>Non-profit</h3><p>Grants tracking and Charities or Incorporated Societies reports.</p></div>
+        </div>
+        <h3 class="mod-group-title">Personal &amp; rentals</h3>
+        <div class="mod-grid">
+          <div class="mod-card"><h3>Personal</h3><p>Personal year end, household budgets, and individual tax figures (IR3).</p></div>
+          <div class="mod-card"><h3>Rentals</h3><p>Per-property rental schedules, ownership shares, and property manager statements.</p></div>
+        </div>
+        <h3 class="mod-group-title">Migration &amp; imports</h3>
+        <div class="mod-grid">
           <div class="mod-card"><h3>Import &amp; check</h3><p>Import from Xero, QuickBooks, MYOB, GnuCash, or spreadsheets and compare figures.</p></div>
         </div>
       </div>

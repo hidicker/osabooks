@@ -4346,11 +4346,25 @@ details.rental-year[open] > summary::before { content: "▾"; }
 /* Modules: each a tile, on or off. */
 .modules-box { margin: 0 0 1.5rem; scroll-margin-top: 1rem; }
 .modules-box > h3 { margin-bottom: 0.25rem; }
+.module-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-top: 0.75rem;
+}
+.module-group-heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
 .module-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 0.75rem;
-  margin-top: 0.75rem;
+  margin-top: 0.25rem;
 }
 .module-tile {
   display: flex;
