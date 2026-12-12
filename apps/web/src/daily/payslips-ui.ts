@@ -19,30 +19,39 @@ import { download, tellOnPage } from "../ui.js";
  * is the employer's IRD number, else the only business or company, else the
  * books' first entity.
  */
-export function employerName(payroll: PayrollData): string {
+/** The entity that is the employer, for a payslip's name and logo. */
+function employerEntity(payroll: PayrollData) {
   const entities = state.ledger.entities?.entities ?? [];
   const ird = (payroll.employerIrd ?? "").replace(/\D/g, "");
   const byIrd = ird === "" ? undefined : entities.find((e) => (e.gstNumber ?? "").replace(/\D/g, "") === ird);
-  if (byIrd !== undefined) return byIrd.name;
+  if (byIrd !== undefined) return byIrd;
   const trading = entities.filter((e) => (e.kind ?? "business") === "business" || e.kind === "nonprofit");
-  if (trading.length === 1 && trading[0] !== undefined) return trading[0].name;
-  return entities[0]?.name ?? "Employer";
+  if (trading.length === 1 && trading[0] !== undefined) return trading[0];
+  return entities[0];
+}
+
+export function employerName(payroll: PayrollData): string {
+  return employerEntity(payroll)?.name ?? "Employer";
 }
 
 /**
  * An Australian employer, for a pay slip: the only business entity (or the
  * first), and its ABN where the GST number box holds one.
  */
-export function auEmployer(): { name: string; abn: string } {
+export function auEmployer(): { name: string; abn: string; logo?: string } {
   const entities = state.ledger.entities?.entities ?? [];
   const trading = entities.filter((e) => (e.kind ?? "business") === "business" || e.kind === "nonprofit");
   const chosen = trading.length === 1 ? trading[0] : entities[0];
-  return { name: chosen?.name ?? "Employer", abn: (chosen?.gstNumber ?? "").trim() };
+  return {
+    name: chosen?.name ?? "Employer",
+    abn: (chosen?.gstNumber ?? "").trim(),
+    ...(chosen?.logo !== undefined ? { logo: chosen.logo } : {}),
+  };
 }
 
 /** Every pay slip for an Australian pay run. */
 export function auPayslipsFor(run: AuPayRun, payroll: AuPayroll): Payslip[] {
-  const { name, abn } = auEmployer();
+  const { name, abn, logo } = auEmployer();
   const slips: Payslip[] = [];
   for (const line of run.lines) {
     const employee = payroll.employees.find((e) => e.id === line.employeeId);
@@ -50,6 +59,7 @@ export function auPayslipsFor(run: AuPayRun, payroll: AuPayroll): Payslip[] {
       run,
       employeeId: line.employeeId,
       employer: name,
+      ...(logo !== undefined ? { employerLogo: logo } : {}),
       ...(abn !== "" ? { abn } : {}),
       ...(employee !== undefined ? { employee } : {}),
       runs: payroll.payRuns,
@@ -94,7 +104,8 @@ function leaveAt(payroll: PayrollData, employeeId: string, asAt: IsoDate): Paysl
 /** The payslips for a pay run: everyone on it, or the people named. */
 export function payslipsFor(run: PayRun, payroll: PayrollData, employeeIds?: readonly string[]): Payslip[] {
   const ids = employeeIds ?? [...new Set(run.lines.map((l) => l.employeeId))];
-  const employer = employerName(payroll);
+  const entity = employerEntity(payroll);
+  const employer = entity?.name ?? "Employer";
   const slips: Payslip[] = [];
   for (const id of ids) {
     const employee = payroll.employees.find((e) => e.id === id);
@@ -103,6 +114,7 @@ export function payslipsFor(run: PayRun, payroll: PayrollData, employeeIds?: rea
       run,
       employeeId: id,
       employer,
+      ...(entity?.logo !== undefined ? { employerLogo: entity.logo } : {}),
       ...(employee !== undefined ? { employee } : {}),
       runs: payroll.payRuns,
       ...(leave !== undefined ? { leave } : {}),

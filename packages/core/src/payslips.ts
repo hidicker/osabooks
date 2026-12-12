@@ -18,6 +18,7 @@ import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
 import type { Employee, PayLine, PayRun } from "./payroll.js";
 import type { AuEmployee, AuPayLine, AuPayRun } from "./au-payroll.js";
+import { cleanLogo } from "./invoice-document.js";
 
 export interface PayslipRow {
   label: string;
@@ -29,6 +30,8 @@ export interface PayslipRow {
 export interface Payslip {
   country: "nz" | "au";
   employer: string;
+  /** Optional employer logo as a data URI (PNG, JPEG, WebP or GIF). */
+  employerLogo?: string;
   /** The employer's IRD number or ABN, as the country has it. */
   employerNumber?: string;
   employee: string;
@@ -91,6 +94,7 @@ export function nzPayslip(options: {
   run: PayRun;
   employeeId: string;
   employer: string;
+  employerLogo?: string | undefined;
   employee?: Employee;
   runs: readonly PayRun[];
   leave?: PayslipLeave;
@@ -221,6 +225,7 @@ export function nzPayslip(options: {
   return {
     country: "nz",
     employer: options.employer,
+    ...(options.employerLogo !== undefined ? { employerLogo: options.employerLogo } : {}),
     ...(run.employerIrd !== "" ? { employerNumber: run.employerIrd } : {}),
     employee: first.employeeName,
     ...(first.irdNumber !== "" ? { employeeNumber: lastDigits(first.irdNumber) } : {}),
@@ -254,6 +259,7 @@ export function auPayslip(options: {
   run: AuPayRun;
   employeeId: string;
   employer: string;
+  employerLogo?: string | undefined;
   /** The employer's ABN, which a pay slip must show. */
   abn?: string;
   employee?: AuEmployee;
@@ -281,6 +287,7 @@ export function auPayslip(options: {
   return {
     country: "au",
     employer: options.employer,
+    ...(options.employerLogo !== undefined ? { employerLogo: options.employerLogo } : {}),
     ...(options.abn !== undefined && options.abn.trim() !== "" ? { employerNumber: `ABN ${options.abn.trim()}` } : {}),
     employee: options.employee?.name ?? employeeId,
     periodStart: run.periodStart,
@@ -351,9 +358,12 @@ export function payslipsHtml(slips: readonly Payslip[], money: (cents: Cents) =>
             ? `<tr><td>Alternative holidays</td><td class="amount">${s.leave.alternativeDays} days</td></tr>`
             : "") +
           `</table>`;
+    const logo = cleanLogo(s.employerLogo);
     return (
       `<section class="slip">` +
-      `<header><div><div class="employer">${escape(s.employer)}</div>` +
+      `<header><div>` +
+      (logo !== null ? `<img class="logo" src="${logo}" alt="">` : "") +
+      `<div class="employer">${escape(s.employer)}</div>` +
       (s.employerNumber !== undefined ? `<div class="small">${escape(s.country === "nz" ? `IRD ${s.employerNumber}` : s.employerNumber)}</div>` : "") +
       `</div><div class="title">${s.country === "au" ? "Pay slip" : "Payslip"}</div></header>` +
       `<table class="about">` +
@@ -380,6 +390,7 @@ export function payslipsHtml(slips: readonly Payslip[], money: (cents: Cents) =>
     `body{font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1d2733;margin:0;padding:24px;background:#f3f5f7}` +
     `.slip{background:#fff;max-width:640px;margin:0 auto 24px;padding:28px 32px;border:1px solid #d7dde3;border-radius:8px}` +
     `header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #1d2733;padding-bottom:10px;margin-bottom:12px}` +
+    `.logo{max-height:48px;max-width:180px;display:block;margin-bottom:6px}` +
     `.employer{font-size:17px;font-weight:600}.title{font-size:20px;font-weight:600}` +
     `h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#4a5866;margin:16px 0 4px}` +
     `table{width:100%;border-collapse:collapse}td{padding:3px 0;vertical-align:top}` +

@@ -196,3 +196,14 @@ test("leave at the pay date, or paid as it goes", () => {
   const casual = nzPayslip({ run, employeeId: "hourly", employer: "Kea", runs: [run], money, leave: { asAt: "2026-09-22", annualWeeks: 0, sickDays: 0, payAsYouGo: true } });
   assert.ok(payslipsHtml([casual], money).includes("Paid with each pay (8%)"));
 });
+
+test("employer logo renders on payslips when valid and is stripped when unsafe", () => {
+  const run = bigRun();
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const withLogo = nzPayslip({ run, employeeId: "hourly", employer: "Kea", employerLogo: png, runs: [run], money });
+  const html = payslipsHtml([withLogo], money);
+  assert.ok(html.includes(`<img class="logo" src="${png}" alt="">`));
+
+  const badLogo = nzPayslip({ run, employeeId: "hourly", employer: "Kea", employerLogo: "data:image/svg+xml;base64,PHN2Zz4=", runs: [run], money });
+  assert.ok(!payslipsHtml([badLogo], money).includes("<img"));
+});

@@ -82,7 +82,34 @@ const cleanName = (name: string): string => name.replace(/["<>\r\n]/g, "").trim(
 const oneLine = (text: string): string => text.replace(/[\r\n\u0085\u2028\u2029]+/g, " ").trim();
 const fileName = (customer: string): string => `reminder-${customer.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "statement"}.html`;
 
+const escHtml = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function extractLogo(docHtml: string): { ext: string; base64: string } | null {
+  const m = docHtml.match(/<img\s+class="logo"\s+src="data:(image\/(png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)"/i);
+  if (!m) return null;
+  return {
+    ext: m[2]!.toLowerCase() === "jpeg" ? "jpg" : m[2]!.toLowerCase(),
+    base64: m[3]!,
+  };
+}
+
+function reminderEmailHtml(fromName: string, text: string, withCidLogo: boolean): string {
+  const paragraphs = text
+    .split(/\r?\n\r?\n+/)
+    .map((p) => `<p style="margin:0 0 12px;">${escHtml(p).replace(/\r?\n/g, "<br>")}</p>`)
+    .join("");
+  const header = withCidLogo
+    ? `<div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;"><img src="cid:business-logo" alt="${escHtml(fromName)}" style="max-height:56px;max-width:200px;display:block;"></div>`
+    : "";
+  return `<!doctype html><html><body style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;color:#1d2733;margin:0;padding:16px;"><div style="max-width:600px;">${header}${paragraphs}</div></body></html>`;
+}
+
 async function sendByResend(email: Email): Promise<void> {
+  const logo = extractLogo(email.html);
+  const attachments: { filename: string; content: string; content_id?: string }[] = [
+    { filename: fileName(email.customer), content: btoa(unescape(encodeURIComponent(email.html))) },
+  ];
+  if (logo !== null) attachments.push({ filename: `logo.${logo.ext}`, content: logo.base64, content_id: "business-logo" });
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${RESEND_API_KEY}`, "content-type": "application/json" },
@@ -92,7 +119,8 @@ async function sendByResend(email: Email): Promise<void> {
       reply_to: oneLine(email.replyTo),
       subject: oneLine(email.subject),
       text: email.text,
-      attachments: [{ filename: fileName(email.customer), content: btoa(unescape(encodeURIComponent(email.html))) }],
+      html: reminderEmailHtml(email.fromName, email.text, logo !== null),
+      attachments,
     }),
   });
   if (!response.ok) throw new Error(`Resend said ${response.status}: ${(await response.text()).slice(0, 200)}`);
@@ -105,6 +133,7 @@ async function sendBySmtp(client: SMTPClient, email: Email): Promise<void> {
     replyTo: oneLine(email.replyTo),
     subject: oneLine(email.subject),
     content: email.text,
+    html: reminderEmailHtml(email.fromName, email.text, false),
     attachments: [{ filename: fileName(email.customer), content: email.html, encoding: "text", contentType: "text/html" }],
   });
 }

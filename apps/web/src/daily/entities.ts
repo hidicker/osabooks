@@ -1341,7 +1341,7 @@ export function renderEntities(): void {
     logoPick.type = "file";
     logoPick.accept = "image/png,image/jpeg,image/webp,image/gif";
     const logoSay = document.createElement("small");
-    logoSay.textContent = "PNG, JPEG, WebP or GIF, up to 1 MB. Printed at the top of invoices.";
+    logoSay.textContent = "PNG, JPEG, WebP or GIF, up to 1 MB. Shown on invoices, quotes, statements, reminders, payslips, donation receipts, and emails.";
     const saveLogo = (value: string | null): void => {
       const live = state.ledger.entities ?? emptyEntityModel();
       void saveEntities({
@@ -1380,19 +1380,28 @@ export function renderEntities(): void {
       preview.style.maxHeight = "3.5rem";
       preview.style.maxWidth = "12rem";
       preview.style.display = "block";
+      logoPick.hidden = true;
+      const change = document.createElement("button");
+      change.type = "button";
+      change.textContent = "Change logo";
+      change.addEventListener("click", () => logoPick.click());
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "Remove logo";
       remove.addEventListener("click", () => saveLogo(null));
-      logoWrap.append(preview, remove);
+      const buttons = document.createElement("div");
+      buttons.style.display = "flex";
+      buttons.style.gap = "0.5rem";
+      buttons.style.marginTop = "0.35rem";
+      buttons.append(change, remove, logoPick);
+      logoWrap.append(preview, buttons);
     } else {
       logoWrap.append(logoPick);
     }
     logoWrap.append(logoSay);
     billing.append(logoWrap);
     billingDetails.append(billing);
-    // Only where invoices are sent: the Business module.
-    if (moduleOn("business")) settings.append(billingDetails);
+    if (moduleOn("business") || entity.kind !== "personal") settings.append(billingDetails);
     list.append(row);
   }
   body.append(list);

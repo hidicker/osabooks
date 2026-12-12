@@ -1,6 +1,7 @@
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
 import type { NonProfit } from "./non-profit.js";
+import { cleanLogo } from "./invoice-document.js";
 
 /**
  * Donation receipts, for a donee organisation.
@@ -135,11 +136,12 @@ function amountSaid(cents: Cents): string {
  * mistaken for a good one.
  */
 export function receiptHtml(
-  organisation: { name: string; address?: string | undefined },
+  organisation: { name: string; address?: string | undefined; logo?: string | undefined },
   np: NonProfit,
   receipt: DonationReceipt,
   options: { copy?: boolean; replacedNumber?: string } = {},
 ): string {
+  const logo = cleanLogo(organisation.logo);
   const mark =
     receipt.voided !== undefined
       ? "CANCELLED"
@@ -166,6 +168,7 @@ export function receiptHtml(
 <style>
   body { font-family: Georgia, "Times New Roman", serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #111; }
   header { border-bottom: 2px solid #111; padding-bottom: 0.6rem; margin-bottom: 1.2rem; }
+  .logo { max-height: 3.5rem; max-width: 12rem; display: block; margin-bottom: 0.45rem; }
   h1 { margin: 0; font-size: 1.6rem; }
   .ids, .address { font-size: 0.9rem; color: #333; margin: 0.2rem 0 0; white-space: pre-line; }
   .mark { font-family: sans-serif; font-weight: 700; letter-spacing: 0.15em; color: #a00; margin: 0 0 0.6rem; }
@@ -182,6 +185,7 @@ export function receiptHtml(
 </head>
 <body>
 <header>
+  ${logo !== null ? `<img class="logo" src="${logo}" alt="">` : ""}
   <h1>${escape(organisation.name)}</h1>
   ${(np.partOf ?? "").trim() !== "" ? `<p class="address">Part of ${escape((np.partOf ?? "").trim())}</p>` : ""}
   ${organisation.address !== undefined && organisation.address.trim() !== "" ? `<p class="address">${escape(organisation.address.trim())}</p>` : ""}
@@ -244,13 +248,14 @@ export function donorYears(
  * receipts, and a statement claimed as well would be the same gifts twice.
  */
 export function givingStatementHtml(
-  organisation: { name: string; address?: string | undefined },
+  organisation: { name: string; address?: string | undefined; logo?: string | undefined },
   np: NonProfit,
   donor: string,
   year: number,
   receipts: readonly DonationReceipt[],
   taxYearOf: (date: IsoDate) => number,
 ): string {
+  const logo = cleanLogo(organisation.logo);
   const who = donor.trim().toLowerCase();
   const mine = receipts
     .filter((r) => r.voided === undefined && r.donor.trim().toLowerCase() === who && (r.year ?? taxYearOf(r.date)) === year)
@@ -271,6 +276,7 @@ export function givingStatementHtml(
 <style>
   body { font-family: Georgia, "Times New Roman", serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; color: #111; }
   header { border-bottom: 2px solid #111; padding-bottom: 0.6rem; margin-bottom: 1.2rem; }
+  .logo { max-height: 3.5rem; max-width: 12rem; display: block; margin-bottom: 0.45rem; }
   h1 { margin: 0; font-size: 1.6rem; }
   .address, .ids { font-size: 0.9rem; color: #333; margin: 0.2rem 0 0; white-space: pre-line; }
   h2 { font-size: 1.15rem; margin: 0 0 0.8rem; }
@@ -283,6 +289,7 @@ export function givingStatementHtml(
 </head>
 <body>
 <header>
+  ${logo !== null ? `<img class="logo" src="${logo}" alt="">` : ""}
   <h1>${escape(organisation.name)}</h1>
   ${organisation.address !== undefined && organisation.address.trim() !== "" ? `<p class="address">${escape(organisation.address.trim())}</p>` : ""}
   <p class="ids">IRD number: ${escape((np.irdNumber ?? "").trim())}</p>

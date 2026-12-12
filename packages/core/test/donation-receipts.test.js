@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { belowCreditMinimum, donorYears, nextReceiptNumber, organisationProblems, receiptHtml, receiptProblems } from "../dist/index.js";
+import { belowCreditMinimum, donorYears, givingStatementHtml, nextReceiptNumber, organisationProblems, receiptHtml, receiptProblems } from "../dist/index.js";
 
 const np = {
   form: "charity", registeredCharity: true, charityNumber: "CC99999", donee: true, irdNumber: "123-456-789",
@@ -102,4 +102,15 @@ test("a branch says which larger organisation it belongs to", () => {
   const branch = receiptHtml({ name: "Kowhai Tennis Club" }, { ...np, partOf: "Aotearoa Tennis Federation" }, receipt);
   assert.ok(branch.includes("Part of Aotearoa Tennis Federation"));
   assert.ok(!receiptHtml({ name: "Kowhai Tennis Club" }, np, receipt).includes("Part of"));
+});
+
+test("organisation logo renders on donation receipts and giving statements when valid", () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const rHtml = receiptHtml({ name: "Kowhai Tennis Club", logo: png }, np, receipt);
+  assert.ok(rHtml.includes(`<img class="logo" src="${png}" alt="">`));
+  const sHtml = givingStatementHtml({ name: "Kowhai Tennis Club", logo: png }, np, "Kowhai Smith", 2027, [receipt], () => 2027);
+  assert.ok(sHtml.includes(`<img class="logo" src="${png}" alt="">`));
+
+  const badHtml = receiptHtml({ name: "Kowhai Tennis Club", logo: "https://example.com/logo.png" }, np, receipt);
+  assert.ok(!badHtml.includes("<img"));
 });
