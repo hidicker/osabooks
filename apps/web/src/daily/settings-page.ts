@@ -13,6 +13,8 @@ import { cloudConfigured } from "../cloud-config.js";
 import { remindersPanel } from "./reminders-ui.js";
 import { twoFactorOffered } from "./two-factor-ui.js";
 import { renderLockDates } from "./lock-dates.js";
+import { numberPadSettings } from "../number-pad.js";
+import { stripeSettings } from "./stripe-ui.js";
 
 /**
  * Settings: every setting these books have, in one place, grouped as an
@@ -82,12 +84,12 @@ function groups(): { title: string; rows: Row[] }[] {
           : []),
         {
           name: "Bank feeds",
-          what: `${nz ? "The bank feed (Akahu) and Wise" : "Wise"} bring transactions in, and can fetch new ones each time OsaBooks opens. Bank files are loaded on the same page.`,
+          what: `${nz ? "The bank feed (Akahu), Wise and Stripe" : "Wise and Stripe"} bring transactions in, and can fetch new ones each time OsaBooks opens. Bank files are loaded on the same page.`,
           where: [{ page: "import", label: "Bank import" }],
         },
         {
           name: "AI",
-          what: "Your own AI key or provider, and what AI does here: suggestions on Reconcile and the accounts check. Or these books added to your AI app, such as Claude or ChatGPT (MCP).",
+          what: "Your own AI key or provider, and what AI does here: suggestions on Reconcile, Ask AI and the accounts check. Or these books added to your AI app, such as Claude or ChatGPT (MCP).",
           where: [
             { page: "aisetup", label: "AI set-up" },
             { page: "connector", label: "Add books to your AI app (MCP)" },
@@ -95,9 +97,25 @@ function groups(): { title: string; rows: Row[] }[] {
         },
         {
           name: "Email settings",
-          what: "What the invoice, statement and reminder emails say. Invoices and statements are sent from your own email program, so its name and reply address are yours. Online books send payment reminders by themselves each morning, from the entity's email (Reminders, below).",
+          what: "What the invoice, statement and reminder emails say. Online books can send branded invoice and payment reminder emails directly with your business logo, or you can send from your own email program.",
           where: [{ page: "contacts", label: "Customers & vendors", module: "contacts" }],
         },
+        {
+          name: "Number pad",
+          what: "Keyboard number-pad entry preferences for coding and transaction entry.",
+          status: "here",
+        },
+        ...(nz
+          ? [{
+              name: "Non-profit & donation receipts",
+              what: "Donee status, Charities Services registration number, receipt signatory, and annual reporting tier.",
+              where: [
+                { page: "entities", label: "Entities & accounts" },
+                { page: "donations", label: "Donation receipts", module: "nonprofit" as ModuleId },
+                { page: "society", label: "Which report?", module: "nonprofit" as ModuleId },
+              ],
+            }]
+          : []),
         { name: "Modules", what: "Which parts of the app these books use.", where: [{ page: "apps", label: "Modules" }] },
       ],
     },
@@ -124,8 +142,14 @@ function groups(): { title: string; rows: Row[] }[] {
         },
         {
           name: "Online payments",
-          what: "Online books connected to Stripe give each invoice a card payment link, and find the payments when they arrive. Books kept in this browser show the bank account to pay into. PayPal is not offered.",
+          what: "Connect Stripe to give invoices a card payment link and import Stripe payouts automatically. Books without Stripe show the bank account to pay into. PayPal is not offered.",
+          status: "here",
           where: [{ page: "invoices", label: "Invoices", module: "business" }],
+        },
+        {
+          name: "Products & services",
+          what: "Default item prices, income/expense accounts, and stock tracking.",
+          where: [{ page: "items", label: "Products & services", module: "items" }],
         },
         {
           name: "Paying bills",
@@ -154,6 +178,11 @@ function groups(): { title: string; rows: Row[] }[] {
           what: "How the profit and loss, the balance sheet and the trial balance are set out.",
           status: "here",
         },
+        {
+          name: "Budgets",
+          what: "Monthly budgets for each income and expense account, compared beside actuals.",
+          where: [{ page: "budgets", label: "Budgets", module: "budgets" }],
+        },
       ],
     },
     {
@@ -161,7 +190,7 @@ function groups(): { title: string; rows: Row[] }[] {
       rows: [
         {
           name: "Chart of accounts",
-          what: "The accounts, each with its type, its tax treatment and its entity.",
+          what: "The accounts, each with its type, sub-type, tax treatment and entity.",
           where: [{ page: "entities", label: "Entities & accounts" }],
         },
         {
@@ -199,6 +228,11 @@ function groups(): { title: string; rows: Row[] }[] {
           name: "Time zone",
           what: "Where today is for these books: the date new invoices, pay runs and entries start on, and the year in progress.",
           status: "here",
+        },
+        {
+          name: "History and Undo",
+          what: "Every change made to these books, with the option to undo recent changes.",
+          where: [{ page: "history", label: "History and Undo" }],
         },
         {
           name: "Backup and exporting",
@@ -424,6 +458,12 @@ function hereControls(name: string): HTMLElement | null {
     box.id = "settings-locks";
     box.className = "setup-locks";
     return box;
+  }
+  if (name === "Number pad") {
+    return numberPadSettings();
+  }
+  if (name === "Online payments") {
+    return stripeSettings();
   }
   if (name === "Logo and invoice look") {
     const box = document.createElement("div");

@@ -178,15 +178,16 @@ export function showPage(page: string, scrollTo?: "top" | "bottom" | number): vo
     section.hidden = section.id !== `page-${page}`;
   }
   // A page's sub-links open under its menu item while it shows.
-  for (const [id, owner] of [
-    ["sidebar-import-sublinks", "import"],
-    ["sidebar-setup-sublinks", "setup"],
-    ["sidebar-rules-sublinks", "rules"],
+  for (const [id, owners] of [
+    ["sidebar-import-sublinks", ["import"]],
+    ["sidebar-setup-sublinks", ["migration", "setup"]],
+    ["sidebar-rules-sublinks", ["rules"]],
   ] as const) {
     const sublinks = document.getElementById(id);
     if (sublinks === null) continue;
-    sublinks.classList.toggle("open", page === owner);
-    sublinks.hidden = page !== owner;
+    const open = (owners as readonly string[]).includes(page);
+    sublinks.classList.toggle("open", open);
+    sublinks.hidden = !open;
   }
 
   const status = $("startup-status");
