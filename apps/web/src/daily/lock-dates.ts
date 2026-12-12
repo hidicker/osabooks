@@ -8,7 +8,7 @@ import { backendKind, booksReadOnly, openCloudBookId, save } from "../store.js";
 import { addTransactions } from "./bank-import.js";
 import { askOnPage, nameCell, note, tellOnPage } from "../ui.js";
 import { booksLocale, booksMoney, moneyPlaces, noSalesTax, sayTax } from "../country.js";
-import { firstOpenDay, formatJournalNumber, furthestLocks, localToday } from "@nzosa/core";
+import { firstOpenDay, formatJournalNumber, furthestLocks, localToday, spreadsheetCell } from "@nzosa/core";
 import { numberPadSettings } from "../number-pad.js";
 import { stripeSettings } from "./stripe-ui.js";
 import { costGapQuestion } from "./assets.js";
@@ -554,6 +554,37 @@ function lockedChangesList(): HTMLElement {
   table.append(head, tbody);
   box.append(table);
   return box;
+}
+
+/** Standalone printable Lock-Date Exceptions report for the Reports page. */
+export function renderLockDateExceptionsReport(body: HTMLElement): void {
+  const heading = document.createElement("h3");
+  heading.textContent = "Lock-date exceptions";
+  body.append(heading);
+  const locks = state.ledger.lockDates ?? {};
+  const high = state.ledger.lockHighWater ?? {};
+  const lockParts = [
+    locks.gst ? `${sayTax("GST")} lock: ${locks.gst}` : `${sayTax("GST")} lock: not set`,
+    locks.year ? `Year-end lock: ${locks.year}` : "Year-end lock: not set",
+    ...(high.gst && high.gst !== locks.gst ? [`Highest ${sayTax("GST")} lock set: ${high.gst}`] : []),
+    ...(high.year && high.year !== locks.year ? [`Highest year-end lock set: ${high.year}`] : []),
+  ];
+  body.append(note(lockParts.join(" · ")));
+  body.append(lockedChangesList());
+  if (backendKind() === "cloud" && openCloudBookId() !== "") {
+    body.append(serverWatch());
+  }
+}
+
+/** CSV export for the Lock-Date Exceptions report. */
+export function lockDateExceptionsCsv(): { text: string; name: string } {
+  const list = [...(state.ledger.lockedChanges ?? [])].reverse();
+  const rows = [
+    ["When", "Who", "What", "Figures moved"],
+    ...list.map((one) => [one.at, one.who, one.summary, one.moved.join("; ")]),
+  ];
+  const text = `${rows.map((r) => r.map((c) => spreadsheetCell(c)).join(",")).join("\r\n")}\r\n`;
+  return { text, name: `lock-date-exceptions-${localToday()}.csv` };
 }
 
 async function setLocks(next: LockDates): Promise<void> {

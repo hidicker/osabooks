@@ -10,6 +10,7 @@ import type { IsoDate, OpeningBalances, OwingDocument, XeroHistoryEntry } from "
 import { manualJournalHistory } from "@nzosa/core";
 import { computeOurReturns } from "../variance.js";
 import { renderCashFlow } from "./cash-flow-report.js";
+import { lockDateExceptionsCsv, renderLockDateExceptionsReport } from "./lock-dates.js";
 import { INCOME_HEAD, incomeRows } from "./income-rows.js";
 import { provisionalPaidFromIrd } from "./ird-provisional.js";
 import { renderYearEnd } from "./year-end.js";
@@ -501,7 +502,7 @@ export function ownerSummaryFor(owner: string, year: number): OwnerSummary {
 }
 
 /** Reports that can be shown as the books stood before adjusting entries. */
-const ADJUSTABLE_REPORTS = new Set(["pl", "balancesheet", "journal", "general"]);
+const ADJUSTABLE_REPORTS = new Set(["pl", "balancesheet", "cashflow", "journal", "general"]);
 
 /** Whether the report showing leaves the adjusting entries out. */
 function beforeAdjusting(): boolean {
@@ -5214,6 +5215,7 @@ const REPORT_DESCRIPTIONS: Record<string, string> = {
   byitem: "What each product or service sold for in the period, and how many, from the invoice lines. Invoices and sales receipts only.",
   agedreceivables: "What each customer owes on a day, by how late, agreed to Accounts Receivable.",
   charts: "The year's income and spending, month by month.",
+  lockexceptions: "Every time a lock date was moved back and every change made inside a previously locked period.",
   xerocheck: "Your books brought in from Xero, checked: every account, the GST returns, Inland Revenue's own figures, the coding and the AI accounts check, on one page to send to your accountant.",
   dashboard: "The books at a glance: the bank, what is owed each way, the year's profit, invoices by status and this month against last. Worked out when opened; Refresh brings it up to date.",
   schedulee: "Each rental property on Schedule E's lines, from its own accounts.",
@@ -5854,7 +5856,13 @@ export function renderReportsPage(): void {
 
   if (kind === "cashflow") {
     ownerSelect.hidden = true;
-    if (chosenYearNow !== undefined) renderCashFlow(body, chosenYearNow);
+    if (chosenYearNow !== undefined) renderCashFlow(body, chosenYearNow, beforeAdjusting());
+    return;
+  }
+
+  if (kind === "lockexceptions") {
+    ownerSelect.hidden = true;
+    renderLockDateExceptionsReport(body);
     return;
   }
 
@@ -7344,6 +7352,10 @@ export function downloadReport(): void {
     byitem: () => {
       const csv = year === undefined ? null : salesByCsv(year, "item");
       if (csv === null) return nothingToDownload();
+      download(csv.text, csv.name, "text/csv");
+    },
+    lockexceptions: () => {
+      const csv = lockDateExceptionsCsv();
       download(csv.text, csv.name, "text/csv");
     },
     owner: () => {

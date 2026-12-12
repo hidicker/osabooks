@@ -25,6 +25,7 @@ export const REPORT_DOWNLOADS = {
   owner: "Income by owner",
   bycustomer: "Income by customer",
   byitem: "Sales by product or service",
+  lockexceptions: "Lock-date exceptions",
 } as const;
 
 export type DownloadKind = keyof typeof REPORT_DOWNLOADS;
