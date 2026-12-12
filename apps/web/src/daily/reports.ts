@@ -550,7 +550,8 @@ function ourCashPostings(): PostedJournal[] | null {
     assignments: invoiceAssignments(),
     ...(state.ledger.creditNotes ? { creditNotes: state.ledger.creditNotes } : {}),
   });
-  return res.journals;
+  // As the accrual reports do (reportPostings): before adjusting entries, without them.
+  return beforeAdjusting() ? res.journals.filter((j) => j.adjusting !== true) : res.journals;
 }
 
 function ourCashJournals(): Journal[] | null {

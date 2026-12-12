@@ -338,7 +338,9 @@ async function askWithGeminiTools(question: string): Promise<{ text: string; too
   if (geminiContents.length === 0) {
     geminiContents.push({
       role: "user",
-      parts: [{ text: `${askAiSystemPrompt()}\n\nUser question: ${question}` }],
+      // The briefing and the question as parts of their own, so a trimmed
+      // conversation keeps the briefing without this question (trimConversation).
+      parts: [{ text: askAiSystemPrompt() }, { text: `User question: ${question}` }],
     });
   } else {
     // Trim oldest turns if conversation grows long (server cap is 40), only

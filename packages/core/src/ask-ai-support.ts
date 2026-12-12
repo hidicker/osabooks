@@ -40,7 +40,8 @@ function isPersonsTurn(turn: ConversationTurn): boolean {
 }
 
 /**
- * A long conversation cut down to its first turn's briefing plus the most
+ * A long conversation cut down to its first turn's briefing (that turn's
+ * first part; the first question is a part of its own after it) plus the most
  * recent turns, at most `keep` of them. The cut is made only where the person
  * spoke (never between a tool call and its result), and the briefing parts are
  * prepended onto that user turn so `user` / `model` roles always alternate
@@ -52,9 +53,11 @@ export function trimConversation(contents: readonly ConversationTurn[], keep: nu
   for (let start = contents.length - keep; start < contents.length; start += 1) {
     const cut = contents[start]!;
     if (start > 0 && isPersonsTurn(cut)) {
+      // The first turn's first part is the briefing; its other parts are the
+      // first question, whose answer is cut away, so they go with it.
       const merged: ConversationTurn = {
         role: "user",
-        parts: [...first.parts, ...cut.parts],
+        parts: [...first.parts.slice(0, 1), ...cut.parts],
       };
       return [merged, ...contents.slice(start + 1)];
     }

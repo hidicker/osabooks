@@ -4,7 +4,7 @@ import { isPersistedGl, migrateBookToPosted } from "../posted-gl.js";
 import { taxYearEnd, taxYearOf } from "../tax-year.js";
 import { rpc } from "../cloud.js";
 import { state } from "../state.js";
-import { backendKind, openCloudBookId, save } from "../store.js";
+import { backendKind, booksReadOnly, openCloudBookId, save } from "../store.js";
 import { addTransactions } from "./bank-import.js";
 import { askOnPage, nameCell, note, tellOnPage } from "../ui.js";
 import { booksLocale, booksMoney, moneyPlaces, noSalesTax, sayTax } from "../country.js";
@@ -161,12 +161,18 @@ export function upgradeAfterRestore(): void {
  * required either way.
  */
 export async function upgradeRestoredBooks(): Promise<void> {
+  // Only books a restore or a seed asked to be upgraded: nothing enters the
+  // posted ledger on opening books without that (principle P5). Other books
+  // keep the Upgrade button under Lock dates, where a person chooses it.
+  let asked = false;
   try {
+    asked = localStorage.getItem(UPGRADE_AFTER_RESTORE) === "1";
     localStorage.removeItem(UPGRADE_AFTER_RESTORE);
   } catch {
-    // Ignore storage errors.
+    asked = false;
   }
-  if (isPersistedGl(state.ledger)) return;
+  // Books that can only be read cannot be saved upgraded.
+  if (!asked || booksReadOnly() || isPersistedGl(state.ledger)) return;
   const res = await upgradeToPostedLedger();
   if (!res.ok) {
     await tellOnPage(

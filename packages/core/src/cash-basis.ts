@@ -166,6 +166,18 @@ export function prorateCents(weights: readonly Cents[], targetTotal: Cents): Cen
   return floored;
 }
 
+/**
+ * A payment of an invoice or bill made outside the bank (bills.ts `paidOutside`): posted with
+ * the document's source, on the payments basis, and settling its AR/AP line.
+ */
+function isOutsidePayment(entry: LedgerEntry, options: CashBasisOptions): boolean {
+  return (
+    (entry.source === "invoice" || entry.source === "bill") &&
+    entry.taxBasis === "payments" &&
+    entry.lines.some((l) => controlSideOf(l, options) !== null)
+  );
+}
+
 function documentKeyOfEntry(entry: LedgerEntry): DocumentKey | undefined {
   if (entry.document !== undefined) return entry.document;
   if (entry.sourceRef.startsWith("doc:")) {
@@ -182,6 +194,8 @@ function buildDocumentProfiles(
 
   for (const entry of entries) {
     if (entry.source !== "invoice" && entry.source !== "bill") continue;
+    // A payment of the document made outside the bank is a settlement of it, not part of it.
+    if (isOutsidePayment(entry, options)) continue;
     const docKey = documentKeyOfEntry(entry);
     if (docKey === undefined) continue;
 
@@ -388,8 +402,11 @@ export function cashBasisFromPosted(
   let proratedSettlementCount = 0;
 
   for (const entry of entries) {
-    // 1. Exclude accrual invoice & bill entries (their lines are recognised when settled by cash)
-    if (entry.source === "invoice" || entry.source === "bill") {
+    // 1. Exclude accrual invoice & bill entries (their lines are recognised when settled by cash).
+    // A payment made outside the bank (cash, an offset, paid by an owner) is posted with the
+    // document's source but on the payments basis: it is a settlement, recognised as a bank one is.
+    const outsidePayment = isOutsidePayment(entry, options);
+    if ((entry.source === "invoice" || entry.source === "bill") && !outsidePayment) {
       excludedAccrualCount += 1;
       continue;
     }
@@ -413,7 +430,7 @@ export function cashBasisFromPosted(
 
     // 3. Non-bank entries or bank entries with no AR/AP line pass through unchanged
     const hasControlLine = entry.lines.some((l) => controlSideOf(l, options) !== null);
-    if (entry.source !== "bank" || !hasControlLine) {
+    if ((entry.source !== "bank" && !outsidePayment) || !hasControlLine) {
       journals.push(toPostedJournal(entry));
       continue;
     }

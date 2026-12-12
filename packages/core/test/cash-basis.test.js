@@ -514,3 +514,44 @@ test("split bank entries committed out of split-part seq order still match by am
   assert.equal(res.proratedSettlementCount, 1);
   assert.equal(res.journals[0].lines.find((l) => l.accountCode === "200")?.amount, -21739);
 });
+
+test("an invoice paid outside the bank is recognised on its payment date, against the account it was paid into", () => {
+  let posted = emptyPostedPart();
+  posted = commit(posted, [
+    {
+      date: "2026-05-02",
+      narration: "INV-300",
+      source: "invoice",
+      sourceRef: "doc:sales:INV-300",
+      document: "sales:INV-300",
+      taxBasis: "invoice",
+      lines: [
+        { accountCode: "610", accountName: "Accounts Receivable", accountType: "accounts receivable", entityId: "", amount: 115000, taxType: "NONE", description: "INV-300" },
+        { accountCode: "200", accountName: "Sales", accountType: "revenue", entityId: "", amount: -100000, taxType: "OUTPUT2", taxBase: 115000, description: "Course" },
+        { accountCode: "820", accountName: "GST", accountType: "gst", entityId: "", amount: -15000, taxType: "OUTPUT2", description: "GST" },
+      ],
+    },
+    {
+      // As bills.ts posts a paidOutside payment: the document's source, the payments basis.
+      date: "2026-06-15",
+      narration: "INV-300 paid: cash",
+      source: "invoice",
+      sourceRef: "INV-300:paid:1",
+      document: "sales:INV-300",
+      taxBasis: "payments",
+      lines: [
+        { accountCode: "610", accountName: "Accounts Receivable", accountType: "accounts receivable", entityId: "", amount: -115000, taxType: "OUTPUT2", description: "INV-300" },
+        { accountCode: "090", accountName: "Petty Cash", accountType: "bank", entityId: "", amount: 115000, taxType: "NONE", description: "Paid in cash" },
+      ],
+    },
+  ]);
+  const res = cashBasisFromPosted(posted);
+  assertAllBalanced(res.journals);
+  assert.equal(res.unmatched.length, 0);
+  assert.equal(res.excludedAccrualCount, 1);
+  const lines = res.journals.flatMap((j) => j.lines.map((l) => ({ ...l, date: j.date })));
+  assert.deepEqual(lines.filter((l) => l.accountCode === "200").map((l) => [l.date, l.amount]), [["2026-06-15", -100000]]);
+  assert.deepEqual(lines.filter((l) => l.accountCode === "820").map((l) => l.amount), [-15000]);
+  assert.deepEqual(lines.filter((l) => l.accountCode === "090").map((l) => l.amount), [115000]);
+  assert.equal(lines.filter((l) => l.accountCode === "610").length, 0);
+});
