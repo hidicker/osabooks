@@ -73,7 +73,7 @@ async function saveReceipts(receipts: DonationReceipt[], what: string): Promise<
 function openReceipt(entity: Entity, receipt: DonationReceipt, options: { copy?: boolean } = {}): void {
   if (entity.nonprofit === undefined) return;
   const replaced = receipt.replaces === undefined ? undefined : (state.ledger.donationReceipts ?? []).find((r) => r.id === receipt.replaces)?.number;
-  const html = receiptHtml({ name: entity.name, address: entity.address }, entity.nonprofit, receipt, {
+  const html = receiptHtml({ name: entity.name, address: entity.address, logo: entity.logo }, entity.nonprofit, receipt, {
     ...(options.copy === true ? { copy: true } : {}),
     ...(replaced !== undefined ? { replacedNumber: replaced } : {}),
   });
@@ -371,7 +371,7 @@ function table(entity: Entity, receipts: DonationReceipt[]): HTMLElement {
 /** A donor's giving statement for a year, in a tab of its own. */
 function openStatement(entity: Entity, donor: string, year: number, receipts: readonly DonationReceipt[]): void {
   if (entity.nonprofit === undefined) return;
-  const html = givingStatementHtml({ name: entity.name, address: entity.address }, entity.nonprofit, donor, year, receipts, taxYearOf);
+  const html = givingStatementHtml({ name: entity.name, address: entity.address, logo: entity.logo }, entity.nonprofit, donor, year, receipts, taxYearOf);
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   window.open(url, "_blank", "noopener,noreferrer");
   setTimeout(() => URL.revokeObjectURL(url), 60_000);

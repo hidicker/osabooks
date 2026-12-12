@@ -192,9 +192,31 @@ Deno.serve(async (request) => {
   let provider = "smtp";
   let providerMessageId: string | null = null;
 
+  const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const logoMatch = html.match(/<img\s+class="logo"\s+src="data:(image\/(png|jpeg|webp|gif));base64,([A-Za-z0-9+/=]+)"/i);
+  const logo = logoMatch
+    ? {
+        ext: logoMatch[2]!.toLowerCase() === "jpeg" ? "jpg" : logoMatch[2]!.toLowerCase(),
+        base64: logoMatch[3]!,
+      }
+    : null;
+  const emailBodyHtml = (withCidLogo: boolean): string => {
+    const paragraphs = text
+      .split(/\r?\n\r?\n+/)
+      .map((p) => `<p style="margin:0 0 12px;">${esc(p).replace(/\r?\n/g, "<br>")}</p>`)
+      .join("");
+    const header = withCidLogo
+      ? `<div style="margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid #e2e8f0;"><img src="cid:business-logo" alt="${esc(fromName)}" style="max-height:56px;max-width:200px;display:block;"></div>`
+      : "";
+    return `<!doctype html><html><body style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:14px;line-height:1.5;color:#1d2733;margin:0;padding:16px;"><div style="max-width:600px;">${header}${paragraphs}</div></body></html>`;
+  };
+
   try {
     if (RESEND_API_KEY !== "") {
       provider = "resend";
+      const attachments: { filename: string; content: string; content_id?: string }[] = [];
+      if (html !== "") attachments.push({ filename, content: btoa(unescape(encodeURIComponent(html))) });
+      if (logo !== null) attachments.push({ filename: `logo.${logo.ext}`, content: logo.base64, content_id: "business-logo" });
       const response = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: { authorization: `Bearer ${RESEND_API_KEY}`, "content-type": "application/json" },
@@ -204,9 +226,8 @@ Deno.serve(async (request) => {
           ...(replyTo !== "" ? { reply_to: replyTo } : {}),
           subject,
           text,
-          ...(html !== ""
-            ? { attachments: [{ filename, content: btoa(unescape(encodeURIComponent(html))) }] }
-            : {}),
+          html: emailBodyHtml(logo !== null),
+          ...(attachments.length > 0 ? { attachments } : {}),
         }),
       });
       if (!response.ok) {
@@ -226,6 +247,7 @@ Deno.serve(async (request) => {
           ...(replyTo !== "" ? { replyTo } : {}),
           subject,
           content: text,
+          html: emailBodyHtml(false),
           ...(html !== ""
             ? { attachments: [{ filename, content: html, encoding: "text", contentType: "text/html" }] }
             : {}),
