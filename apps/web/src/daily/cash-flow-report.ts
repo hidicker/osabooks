@@ -56,6 +56,7 @@ function statementFor(period: DateRange, banks: ReadonlySet<string>): CashFlowSt
     loanAccounts: new Set([...everyBank].filter(isLoanAccount)),
     otherBanks,
     typeOf: (code: string) => typesByCode.get(code) ?? types.get(code) ?? null,
+    detailTypeOf: (code: string) => accountByCode.get(code)?.detailType,
     nameOf: (code: string) => namesByCode.get(code) ?? names.get(code) ?? code,
     ...(opening !== undefined ? { opening: { asAt: opening.asAt, accounts: opening.accounts } } : {}),
     ...(belongsToEntity !== undefined ? { belongsToEntity } : {}),

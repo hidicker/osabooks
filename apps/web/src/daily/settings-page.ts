@@ -611,13 +611,13 @@ function hereControls(name: string): HTMLElement | null {
       ...new Set([
         ...registerTypes,
         ...state.chart
-          .filter((a) => /fixed asset/i.test(a.type) && !/accumulated/i.test(a.name) && !covered.has(a.code))
+          .filter((a) => /fixed asset/i.test(a.type) && a.detailType !== "accumulated_depreciation" && !/accumulated/i.test(a.name) && !covered.has(a.code))
           .map((a) => a.name.trim()),
       ]),
     ].filter((t) => t !== "").sort((a, b) => a.localeCompare(b));
     const expenses = state.chart
       .filter((a) => isOperatingExpenseType(a.type) && a.code.trim() !== "")
-      .sort((a, b) => Number(/depreciation/i.test(b.name)) - Number(/depreciation/i.test(a.name)) || a.code.localeCompare(b.code));
+      .sort((a, b) => Number(b.detailType === "depreciation_expense" || /depreciation/i.test(b.name)) - Number(a.detailType === "depreciation_expense" || /depreciation/i.test(a.name)) || a.code.localeCompare(b.code));
     if (types.length === 0) {
       box.append(note("No asset types yet: they come from the fixed asset accounts in the chart."));
       return box;
@@ -641,8 +641,8 @@ function hereControls(name: string): HTMLElement | null {
         return owner === undefined || whose === undefined || whose === owner;
       });
       const groupsOf: [string, Account[]][] = [
-        ["Depreciation accounts", offered.filter((a) => /depreciation/i.test(a.name))],
-        ["Other expense accounts", offered.filter((a) => !/depreciation/i.test(a.name))],
+        ["Depreciation accounts", offered.filter((a) => a.detailType === "depreciation_expense" || /depreciation/i.test(a.name))],
+        ["Other expense accounts", offered.filter((a) => a.detailType !== "depreciation_expense" && !/depreciation/i.test(a.name))],
       ];
       for (const [label, list] of groupsOf) {
         if (list.length === 0) continue;
