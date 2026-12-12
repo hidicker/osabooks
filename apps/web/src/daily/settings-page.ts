@@ -745,6 +745,28 @@ export function renderSettings(): void {
   const body = $("settings-body");
   body.textContent = "";
 
+  // Helpful banner pointing users to Modules for showing/hiding features and pages.
+  const modulesBanner = document.createElement("div");
+  modulesBanner.className = "modules-box";
+  modulesBanner.style.display = "flex";
+  modulesBanner.style.alignItems = "center";
+  modulesBanner.style.justifyContent = "space-between";
+  modulesBanner.style.gap = "0.75rem";
+  modulesBanner.style.flexWrap = "wrap";
+  modulesBanner.style.marginBottom = "1rem";
+  modulesBanner.style.padding = "0.65rem 0.9rem";
+  const bannerText = document.createElement("span");
+  bannerText.textContent = "To show or hide features and pages in the menu, see ";
+  const bannerLink = document.createElement("button");
+  bannerLink.type = "button";
+  bannerLink.className = "link-button";
+  bannerLink.style.fontWeight = "600";
+  bannerLink.textContent = "Modules";
+  bannerLink.addEventListener("click", () => showPage("apps"));
+  bannerText.append(bannerLink, ".");
+  modulesBanner.append(bannerText);
+  body.append(modulesBanner);
+
   // Search box at the top of Settings to filter settings options live without
   // redrawing the DOM or losing focus while typing.
   const searchBar = document.createElement("div");
