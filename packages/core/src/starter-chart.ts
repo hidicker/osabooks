@@ -19,7 +19,7 @@ import { parseChartOfAccounts } from "./chart.js";
  * as an imported chart. A starter chart that took a private path into the app
  * would be the one chart never exercising the code every other chart uses.
  */
-const STARTER_CHART_CSV = `*Code,*Name,*Type,*Tax Code,Description,GST Treatment
+const STARTER_CHART_CSV = `*Code,*Name,*Type,*Tax Code,Description,GST Treatment,Detail Type
 200,Sales,Revenue,15% GST on Income,Income from any normal business activity,standard
 260,Other Revenue,Revenue,15% GST on Income,Any other income that does not relate to normal business activities and is not recurring,standard
 270,Interest Income,Revenue,No GST,"Gross interest income (i.e. before deducting Residential Withholding Tax), such as bank interest",out-of-scope
@@ -33,7 +33,7 @@ const STARTER_CHART_CSV = `*Code,*Name,*Type,*Tax Code,Description,GST Treatment
 412,Consulting & Accounting,Overhead,15% GST on Expenses,Expenses related to paying consultants,standard
 413,Subcontractors (GST Registered),Expense,15% GST on Expenses,,standard
 414,Subcontractors (Not GST Registered),Expense,15% GST on Expenses,,standard
-416,Depreciation,Overhead,No GST,The amount of the asset's cost (based on the useful life) that was consumed during the period,out-of-scope
+416,Depreciation,Overhead,No GST,The amount of the asset's cost (based on the useful life) that was consumed during the period,out-of-scope,depreciation_expense
 420,Entertainment,Overhead,15% GST on Expenses,50% of the total expense relating to business-related entertainment. E.g. shouting clients or employees  a drink or a meal etc.,standard
 424,Entertainment - Non deductible,Overhead,No GST,Expenses paid by company for the business but are not deductable for income tax purposes.,out-of-scope
 425,Freight & Courier,Overhead,15% GST on Expenses,Expenses incurred on courier & freight costs,standard
@@ -65,27 +65,27 @@ const STARTER_CHART_CSV = `*Code,*Name,*Type,*Tax Code,Description,GST Treatment
 625,Withholding tax paid,Current Asset,No GST,Withholding tax paid,out-of-scope
 630,Inventory,Inventory,No GST,Value of tracked items for resale.,out-of-scope
 710,Office Equipment,Fixed Asset,15% GST on Expenses,Office equipment that is owned and controlled by the business,standard
-711,Less Accumulated Depreciation on Office Equipment,Fixed Asset,No GST,The total amount of office equipment cost that has been consumed by the entity (based on the useful life),out-of-scope
+711,Less Accumulated Depreciation on Office Equipment,Fixed Asset,No GST,The total amount of office equipment cost that has been consumed by the entity (based on the useful life),out-of-scope,accumulated_depreciation
 720,Computer Equipment,Fixed Asset,15% GST on Expenses,Computer equipment that is owned and controlled by the business,standard
-721,Less Accumulated Depreciation on Computer Equipment,Fixed Asset,No GST,The total amount of computer equipment cost that has been consumed by the business (based on the useful life),out-of-scope
+721,Less Accumulated Depreciation on Computer Equipment,Fixed Asset,No GST,The total amount of computer equipment cost that has been consumed by the business (based on the useful life),out-of-scope,accumulated_depreciation
 740,Motor Vehicle >1K,Fixed Asset,15% GST on Expenses,Vehicles owned and controlled by the business,standard
-741,Less Accumulated Depreciation – Vehicles,Fixed Asset,No GST,Accumulated Depreciation for Vehicle,out-of-scope
+741,Less Accumulated Depreciation – Vehicles,Fixed Asset,No GST,Accumulated Depreciation for Vehicle,out-of-scope,accumulated_depreciation
 800,Accounts Payable,Accounts Payable,No GST,Outstanding invoices the company has received from suppliers but has not yet paid at balance date,out-of-scope
 801,Unpaid Expense Claims,Unpaid Expense Claims,No GST,Expense claims typically made by employees/shareholder employees still outstanding.,out-of-scope
 814,Wages Payable - Payroll,Current Liability,No GST,"Where this account is set as the nominated Wages Payable account within Payroll Settings, Xero allocates the net wage amount of each pay run created using Payroll to this account",out-of-scope
 816,Wages Deductions Payable,Current Liability,No GST,The amounts deducted from employee's wages due to be paid,out-of-scope
-820,GST,GST,No GST,"The balance in this account represents GST owing to or from the IRD. At the end of the GST period, it is this account that should be used to code against either the 'refunds from' or 'payments to' the IRD that will appear on the bank statement. Xero has been designed to use only one GST account to track GST on income and expenses, so there is no need to add any new GST accounts to Xero.",out-of-scope
+820,GST,GST,No GST,"The balance in this account represents GST owing to or from the IRD. At the end of the GST period, it is this account that should be used to code against either the 'refunds from' or 'payments to' the IRD that will appear on the bank statement. Xero has been designed to use only one GST account to track GST on income and expenses, so there is no need to add any new GST accounts to Xero.",out-of-scope,gst_control
 825,PAYE Payable,Current Liability,No GST,The amount of PAYE tax that is due to be paid,out-of-scope
 830,Income Tax,Current Liability,No GST,"The amount of income tax that is due to be paid, also resident withholding tax paid on interest received.",out-of-scope
 840,Historical Adjustment,Historical,No GST,For accountant adjustments,out-of-scope
 850,Suspense,Current Liability,No GST,"An entry that allows an unknown transaction to be entered, so the accounts can still be worked on in balance and the entry can be dealt with later.",out-of-scope
 860,Rounding,Rounding,No GST,An adjustment entry to allow for rounding,out-of-scope
 877,Tracking Transfers,Tracking,No GST,Transfers between tracking categories,out-of-scope
-900,Loan,Non-current Liability,No GST,Money that has been borrowed from a creditor,out-of-scope
-910,Loan from Director,Non-current Liability,No GST,Loan from directors,out-of-scope
+900,Loan,Non-current Liability,No GST,Money that has been borrowed from a creditor,out-of-scope,loan_payable
+910,Loan from Director,Non-current Liability,No GST,Loan from directors,out-of-scope,shareholder_current
 960,Retained Earnings,Retained Earnings,No GST,Do not Use,out-of-scope
-970,Owner Funds Introduced,Equity,No GST,Funds contributed by the owner,out-of-scope
-980,Owner Drawings,Equity,No GST,Withdrawals by the owners,out-of-scope
+970,Owner Funds Introduced,Equity,No GST,Funds contributed by the owner,out-of-scope,owner_capital
+980,Owner Drawings,Equity,No GST,Withdrawals by the owners,out-of-scope,owner_drawings
 `;
 
 /**

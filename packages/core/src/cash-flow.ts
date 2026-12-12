@@ -1,4 +1,5 @@
 ﻿import { isProfitAndLossType } from "./account-types.js";
+import type { AccountDetailType } from "./chart.js";
 import type { DateRange } from "./dates.js";
 import type { Cents } from "./money.js";
 import type { Transaction } from "./types.js";
@@ -82,8 +83,19 @@ export interface CashFlowOptions {
   opening?: { asAt: string; accounts: Readonly<Record<string, Cents>> };
 }
 
-/** The heading a coded line goes under, from its account's type and name. */
-export function cashFlowActivity(type: string | null, name = ""): CashFlowActivity {
+/** The heading a coded line goes under, from its explicit detailType, type, and name. */
+export function cashFlowActivity(type: string | null, name = "", detailType?: AccountDetailType): CashFlowActivity {
+  if (detailType !== undefined) {
+    if (detailType === "loan_payable" || detailType === "shareholder_current" || detailType === "owner_drawings" || detailType === "owner_capital") {
+      return "financing";
+    }
+    if (detailType === "loan_receivable" || detailType === "accumulated_depreciation") {
+      return "investing";
+    }
+    if (detailType === "depreciation_expense" || detailType === "gst_control" || detailType === "transfers_in_transit") {
+      return "operating";
+    }
+  }
   const t = (type ?? "").trim().toLowerCase();
   const n = name.toLowerCase();
   // Drawings are the owner's money even in a chart that types them an expense.
@@ -217,6 +229,7 @@ export interface GlCashFlowOptions {
   banks: ReadonlySet<string>;
   loanAccounts?: ReadonlySet<string>;
   typeOf: (code: string) => string | null;
+  detailTypeOf?: (code: string) => AccountDetailType | undefined;
   nameOf?: (code: string) => string;
   opening?: { asAt: string; accounts: Readonly<Record<string, Cents>> };
   /**
@@ -300,10 +313,11 @@ export function cashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatem
       const cashImpact = -line.amount;
       let label: string;
       let activity: CashFlowActivity;
-      if (isGstControlCode(line.accountCode)) {
+      const detailType = options.detailTypeOf?.(line.accountCode);
+      if (detailType === "gst_control" || isGstControlCode(line.accountCode)) {
         label = "GST collected / paid";
         activity = "operating";
-      } else if (/in transit/i.test(line.accountName) || line.accountCode === "899") {
+      } else if (detailType === "transfers_in_transit" || /in transit/i.test(line.accountName) || line.accountCode === "899") {
         label = "Transfers in transit";
         activity = "operating";
       } else if (loans.has(line.accountCode)) {
@@ -314,7 +328,7 @@ export function cashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatem
         activity = "financing";
       } else {
         label = options.nameOf?.(line.accountCode) ?? line.accountName ?? line.accountCode;
-        activity = cashFlowActivity(options.typeOf(line.accountCode), label);
+        activity = cashFlowActivity(options.typeOf(line.accountCode), label, detailType);
       }
       // One row for names that differ only in capitals or spacing --
       // "Repairs and maintenance" and "Repairs and Maintenance" across two
@@ -433,11 +447,12 @@ export function indirectCashFlowFromJournals(options: GlCashFlowOptions): CashFl
       // Cash impact of any non-bank line is its opposite sign (Cr = +cash, Dr = -cash).
       const cashImpact = -line.amount;
 
-      if (isGstControlCode(line.accountCode)) {
+      const detailType = options.detailTypeOf?.(line.accountCode);
+      if (detailType === "gst_control" || isGstControlCode(line.accountCode)) {
         addBucket(workingCapital, "wc", "Change in GST", cashImpact);
         continue;
       }
-      if (/in transit/i.test(line.accountName) || line.accountCode === "899") {
+      if (detailType === "transfers_in_transit" || /in transit/i.test(line.accountName) || line.accountCode === "899") {
         addBucket(workingCapital, "wc", "Change in Transfers in transit", cashImpact);
         continue;
       }
@@ -454,11 +469,11 @@ export function indirectCashFlowFromJournals(options: GlCashFlowOptions): CashFl
 
       const type = options.typeOf(line.accountCode);
       const label = options.nameOf?.(line.accountCode) ?? line.accountName ?? line.accountCode;
-      const activity = cashFlowActivity(type, label);
+      const activity = cashFlowActivity(type, label, detailType);
 
       if (isProfitAndLossType(type ?? "") && activity === "operating") {
         netProfit += cashImpact;
-      } else if (activity === "investing" && isAccumulatedDepreciation(label)) {
+      } else if (detailType === "accumulated_depreciation" || (activity === "investing" && isAccumulatedDepreciation(label))) {
         depreciationAddBack += cashImpact;
       } else if (activity === "operating") {
         addBucket(workingCapital, "wc", `Change in ${label}`, cashImpact);

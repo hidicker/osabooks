@@ -1,4 +1,5 @@
 import { ACCOUNT_CODE } from "./account-code.js";
+import { canonicalType } from "./account-types.js";
 import { findHeaderRow, parseCsvRecords, spreadsheetCell } from "./csv.js";
 import { ColumnReader } from "./importers/shared.js";
 import type { GstSide, GstTreatment } from "./gst.js";
@@ -15,12 +16,95 @@ import type { GstSide, GstTreatment } from "./gst.js";
  * information our rules have been maintaining by hand.
  */
 
+/**
+ * Structured sub-classification for accounts whose behaviour in Cash Flow,
+ * Fixed Assets, or Tax depends on more than their top-level account type.
+ * When set, it takes precedence over account-name heuristics.
+ */
+export type AccountDetailType =
+  | "accumulated_depreciation"
+  | "depreciation_expense"
+  | "loan_payable"
+  | "loan_receivable"
+  | "shareholder_current"
+  | "owner_drawings"
+  | "owner_capital"
+  | "gst_control"
+  | "transfers_in_transit";
+
+export const ACCOUNT_DETAIL_TYPES: readonly AccountDetailType[] = [
+  "accumulated_depreciation",
+  "depreciation_expense",
+  "loan_payable",
+  "loan_receivable",
+  "shareholder_current",
+  "owner_drawings",
+  "owner_capital",
+  "gst_control",
+  "transfers_in_transit",
+] as const;
+
+export function parseAccountDetailType(raw: string): AccountDetailType | undefined {
+  const norm = raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return (ACCOUNT_DETAIL_TYPES as readonly string[]).includes(norm)
+    ? (norm as AccountDetailType)
+    : undefined;
+}
+
+/** Context-aware sub-type options relevant to a given top-level account type. */
+export function detailTypesForAccountType(
+  type: string,
+): readonly { value: AccountDetailType; label: string }[] {
+  const canon = canonicalType(type);
+  if (canon === "fixed asset" || canon === "non-current asset") {
+    return [
+      { value: "accumulated_depreciation", label: "Accumulated depreciation" },
+      { value: "loan_receivable", label: "Loan receivable" },
+    ];
+  }
+  if (canon === "current asset") {
+    return [
+      { value: "loan_receivable", label: "Loan receivable" },
+      { value: "transfers_in_transit", label: "Transfers in transit" },
+    ];
+  }
+  if (canon === "current liability" || canon === "liability") {
+    return [
+      { value: "loan_payable", label: "Loan / finance lease" },
+      { value: "shareholder_current", label: "Shareholder current account" },
+      { value: "gst_control", label: "GST / sales tax control" },
+    ];
+  }
+  if (canon === "non-current liability" || canon === "term liability") {
+    return [
+      { value: "loan_payable", label: "Loan / finance lease" },
+      { value: "shareholder_current", label: "Shareholder current account" },
+    ];
+  }
+  if (canon === "gst") {
+    return [{ value: "gst_control", label: "GST / sales tax control" }];
+  }
+  if (canon === "equity") {
+    return [
+      { value: "owner_drawings", label: "Owner drawings" },
+      { value: "owner_capital", label: "Funds introduced / capital" },
+      { value: "shareholder_current", label: "Shareholder current account" },
+    ];
+  }
+  if (canon === "expense" || canon === "expenses" || canon === "overhead" || canon === "overheads" || canon === "depreciation") {
+    return [{ value: "depreciation_expense", label: "Depreciation" }];
+  }
+  return [];
+}
+
 export interface Account {
   /** Chart code, e.g. `200`. Bank accounts in Xero's export have none. */
   code: string;
   name: string;
   /** The account type, e.g. `Revenue`, `Overhead`, `Current Liability`. */
   type: string;
+  /** Optional structured sub-type (overrides name heuristics in Cash Flow, Fixed Assets, and Tax). */
+  detailType?: AccountDetailType;
   /** Tax code as the source names it, e.g. `15% GST on Income`. */
   taxCode: string;
   description: string;
@@ -120,6 +204,7 @@ export function parseChartOfAccounts(text: string): ChartImportResult {
     const ledgerAccount = cells.get("Ledger Account");
     const parent = cells.get("Parent");
     const inactive = cells.get("Inactive");
+    const detailType = parseAccountDetailType(cells.get("Detail Type"));
 
     // Xero exports its payroll clearing account ("Wage Payables") with no
     // type at all; a payable is a current liability.
@@ -129,6 +214,7 @@ export function parseChartOfAccounts(text: string): ChartImportResult {
       code,
       name,
       type,
+      ...(detailType !== undefined ? { detailType } : {}),
       taxCode: cells.get("*Tax Code"),
       description: cells.get("Description"),
       ...(entity !== "" ? { entity } : {}),
@@ -277,6 +363,7 @@ const OUR_COLUMNS = [
   "Ledger Account",
   "Parent",
   "Inactive",
+  "Detail Type",
 ] as const;
 
 /** A cell kept as text where it starts like a formula: see `spreadsheetCell`. */
@@ -313,6 +400,7 @@ export function formatChartOfAccounts(accounts: readonly Account[]): string {
         account.ledgerAccount ?? "",
         account.parent ?? "",
         account.inactive === true ? "yes" : "",
+        account.detailType ?? "",
       ]
         .map(csvCell)
         .join(","),

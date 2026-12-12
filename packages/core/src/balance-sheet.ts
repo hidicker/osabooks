@@ -331,7 +331,7 @@ export function computeBalanceSheet(options: {
     if (
       (gathered === true || (typeof gathered === "function" && gathered(code))) &&
       account !== undefined &&
-      isShareholderCurrentAccount(code, account.name, type, account.shareholderCurrentAccount)
+      isShareholderCurrentAccount(code, account.name, type, account.shareholderCurrentAccount ?? (account.detailType === "shareholder_current" ? true : undefined))
     ) {
       shareholder.opening += openingAmount;
       shareholder.movement += movement;

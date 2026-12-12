@@ -1,4 +1,4 @@
-import { canonicalType } from "@nzosa/core";
+import { canonicalType, detailTypesForAccountType, parseAccountDetailType } from "@nzosa/core";
 import { needsAttentionSection } from "./needs-attention.js";
 import { isIncomeType, isProfitAndLossType, placeOfType } from "@nzosa/core";
 import { moduleOn } from "../modules.js";
@@ -1626,6 +1626,38 @@ export function renderEntities(): void {
       void setAccountType(account, label, typeSelect.value);
     });
     typeCell.append(typeSelect);
+    const detailChoices = detailTypesForAccountType(account.type);
+    if (detailChoices.length > 0 || account.detailType !== undefined) {
+      const detailSelect = document.createElement("select");
+      detailSelect.setAttribute("aria-label", `Sub-type of ${accountSaid}`);
+      detailSelect.title = "Optional sub-type for Cash Flow, Fixed Assets, and Tax";
+      detailSelect.style.display = "block";
+      detailSelect.style.marginTop = "0.25rem";
+      detailSelect.style.fontSize = "0.85em";
+      const standard = document.createElement("option");
+      standard.value = "";
+      standard.textContent = "Standard";
+      standard.selected = account.detailType === undefined;
+      detailSelect.append(standard);
+      for (const choice of detailChoices) {
+        const opt = document.createElement("option");
+        opt.value = choice.value;
+        opt.textContent = choice.label;
+        opt.selected = account.detailType === choice.value;
+        detailSelect.append(opt);
+      }
+      if (account.detailType !== undefined && !detailChoices.some((c) => c.value === account.detailType)) {
+        const extra = document.createElement("option");
+        extra.value = account.detailType;
+        extra.textContent = account.detailType.replace(/_/g, " ");
+        extra.selected = true;
+        detailSelect.append(extra);
+      }
+      detailSelect.addEventListener("change", () => {
+        void setAccountDetailType(account, detailSelect.value);
+      });
+      typeCell.append(detailSelect);
+    }
     tr.append(typeCell);
 
     // GST treatment. This is the value the returns actually use, so an account
@@ -3024,6 +3056,34 @@ async function setAccountType(account: Account, label: string, type: string): Pr
   await record(
     "chart",
     `${account.code || account.name} type set to ${type === "" ? "no type" : type}`,
+    wasAccount,
+    chart[index >= 0 ? index : chart.length - 1] ?? null,
+    `${account.code}|${account.name}`,
+  );
+  redraw("entities");
+}
+
+async function setAccountDetailType(account: Account, raw: string): Promise<void> {
+  const detailType = parseAccountDetailType(raw);
+  const chart = [...state.chart];
+  const index = chart.findIndex((a) => a.code === account.code && a.name === account.name);
+  const next = (base: Account): Account => {
+    const { detailType: _drop, ...rest } = base;
+    return detailType === undefined ? rest : { ...rest, detailType };
+  };
+  if (index >= 0) {
+    const existing = chart[index];
+    if (existing) chart[index] = next(existing);
+  } else {
+    chart.push(next(account));
+  }
+  const wasAccount = index >= 0 ? (state.chart[index] ?? null) : null;
+  state.chart = chart;
+  state.ledger = { ...state.ledger, chart };
+  state.persistent = await savePart(state.ledger, "chart");
+  await record(
+    "chart",
+    `${account.code || account.name} sub-type set to ${detailType ?? "standard"}`,
     wasAccount,
     chart[index >= 0 ? index : chart.length - 1] ?? null,
     `${account.code}|${account.name}`,

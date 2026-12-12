@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cashFlowActivity, cashFlowFromJournals, cashFlowStatement, indirectCashFlowFromJournals } from "../dist/index.js";
+import {
+  cashFlowActivity,
+  cashFlowFromJournals,
+  cashFlowStatement,
+  formatChartOfAccounts,
+  indirectCashFlowFromJournals,
+  parseChartOfAccounts,
+  starterChartFor,
+} from "../dist/index.js";
 
 const line = (id, account, date, amount, code) => ({ id, account, date, amount, otherParty: "", code });
 const types = {
@@ -185,4 +193,26 @@ test("indirect cash flow reconciles Net Profit + depreciation + working capital 
   assert.equal(indirect.sections[1].total, -1200000);
   assert.equal(indirect.sections[2].total, 1700000);
   assert.equal(indirect.closingCash, 6750000);
+});
+
+test("detailType overrides account-name heuristics in Cash Flow and round-trips through default COAs", () => {
+  // Custom-named accounts without matching keywords
+  assert.equal(cashFlowActivity("Current Liability", "ANZ Business Facility"), "operating");
+  assert.equal(cashFlowActivity("Current Liability", "ANZ Business Facility", "loan_payable"), "financing");
+  assert.equal(cashFlowActivity("Current Asset", "Intercompany Advance"), "operating");
+  assert.equal(cashFlowActivity("Current Asset", "Intercompany Advance", "loan_receivable"), "investing");
+
+  // Default charts carry detailType and round-trip cleanly through CSV export/import
+  for (const country of ["nz", "au", "us", "kr"]) {
+    const chart = starterChartFor(country);
+    assert.ok(chart.some((a) => a.detailType === "accumulated_depreciation"), `${country} starter chart has accumulated_depreciation`);
+    assert.ok(chart.some((a) => a.detailType === "depreciation_expense"), `${country} starter chart has depreciation_expense`);
+    assert.ok(chart.some((a) => a.detailType === "owner_drawings"), `${country} starter chart has owner_drawings`);
+    const roundTripped = parseChartOfAccounts(formatChartOfAccounts(chart)).accounts;
+    assert.deepEqual(
+      roundTripped.map((a) => [a.code, a.detailType]),
+      chart.map((a) => [a.code, a.detailType]),
+      `${country} detailType round-trips`,
+    );
+  }
 });
