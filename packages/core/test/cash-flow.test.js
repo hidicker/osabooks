@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cashFlowActivity, cashFlowStatement } from "../dist/index.js";
+import { cashFlowActivity, cashFlowFromJournals, cashFlowStatement, indirectCashFlowFromJournals } from "../dist/index.js";
 
 const line = (id, account, date, amount, code) => ({ id, account, date, amount, otherParty: "", code });
 const types = {
@@ -94,4 +94,95 @@ test("a loan account is not cash: money moved to it is financing, by loan", () =
   assert.equal(financing.total, -97170);
   // The loan's own lines -- interest charged to it -- are not cash moving.
   assert.equal(s.netChange, 200000 - 97170);
+});
+
+test("indirect cash flow reconciles Net Profit + depreciation + working capital to Direct cash flow to the cent", () => {
+  const typeMap = {
+    "200": "Revenue",
+    "400": "Expense",
+    "416": "Depreciation",
+    "610": "Current Asset",
+    "720": "Fixed Asset",
+    "721": "Fixed Asset",
+    "800": "Current Liability",
+    "820": "Current Liability",
+    "900": "Non-current Liability",
+    "980": "Equity",
+  };
+  const nameMap = {
+    "200": "Sales",
+    "400": "General Expenses",
+    "416": "Depreciation",
+    "610": "Accounts Receivable",
+    "720": "Computer Equipment",
+    "721": "Less Accumulated Depreciation on Equipment",
+    "800": "Accounts Payable",
+    "820": "GST",
+    "900": "Bank Loan",
+    "980": "Owner Drawings",
+  };
+  const j = (id, date, lines) => ({
+    transactionId: id,
+    date,
+    narration: id,
+    source: "manual",
+    lines: lines.map(([accountCode, amount]) => ({
+      accountCode,
+      accountName: nameMap[accountCode] ?? accountCode,
+      amount,
+      taxType: "NONE",
+    })),
+  });
+
+  const journals = [
+    // Sales invoice: $100,000 + $15,000 GST = $115,000
+    j("inv-1", "2025-05-01", [["610", 11500000], ["200", -10000000], ["820", -1500000]]),
+    // Customer pays $92,000 (leaves $23,000 in AR)
+    j("pay-1", "2025-06-01", [["bank1", 9200000], ["610", -9200000]]),
+    // Supplier bill: $40,000 + $6,000 GST = $46,000
+    j("bill-1", "2025-07-01", [["400", 4000000], ["820", 600000], ["800", -4600000]]),
+    // Paid supplier $34,500 (leaves $11,500 in AP)
+    j("bpay-1", "2025-08-01", [["800", 3450000], ["bank1", -3450000]]),
+    // Paid $5,000 GST to IRD (net GST owed increased by $4,000)
+    j("gst-1", "2025-09-01", [["820", 500000], ["bank1", -500000]]),
+    // Non-cash depreciation: $8,000
+    j("dep-1", "2026-03-31", [["416", 800000], ["721", -800000]]),
+    // Investing: bought equipment for $12,000 cash
+    j("fa-1", "2025-10-01", [["720", 1200000], ["bank1", -1200000]]),
+    // Financing: loan drawdown $20,000 and owner drawings $3,000
+    j("loan-1", "2025-11-01", [["bank1", 2000000], ["900", -2000000]]),
+    j("draw-1", "2025-12-01", [["980", 300000], ["bank1", -300000]]),
+  ];
+
+  const opts = {
+    journals,
+    period: { from: "2025-04-01", to: "2026-03-31" },
+    banks: new Set(["bank1"]),
+    typeOf: (c) => typeMap[c] ?? null,
+    nameOf: (c) => nameMap[c] ?? c,
+    opening: { asAt: "2025-04-01", accounts: { bank1: 1000000 } },
+  };
+
+  const direct = cashFlowFromJournals(opts);
+  const indirect = indirectCashFlowFromJournals(opts);
+
+  // Exact 0-cent match on totals and cash balances
+  assert.equal(indirect.openingCash, direct.openingCash);
+  assert.equal(indirect.netChange, direct.netChange);
+  assert.equal(indirect.closingCash, direct.closingCash);
+  assert.equal(indirect.sections[0].total, direct.sections[0].total);
+  assert.equal(indirect.sections[1].total, direct.sections[1].total);
+  assert.equal(indirect.sections[2].total, direct.sections[2].total);
+
+  // Verify exact indirect line breakdown
+  const op = new Map(indirect.sections[0].lines.map((l) => [l.label, l.amount]));
+  assert.equal(op.get("Net profit"), 5200000);
+  assert.equal(op.get("Depreciation & amortisation (non-cash)"), 800000);
+  assert.equal(op.get("Change in Accounts Receivable"), -2300000);
+  assert.equal(op.get("Change in Accounts Payable"), 1150000);
+  assert.equal(op.get("Change in GST"), 400000);
+  assert.equal(indirect.sections[0].total, 5250000);
+  assert.equal(indirect.sections[1].total, -1200000);
+  assert.equal(indirect.sections[2].total, 1700000);
+  assert.equal(indirect.closingCash, 6750000);
 });

@@ -1,4 +1,4 @@
-import { isProfitAndLossType } from "./account-types.js";
+﻿import { isProfitAndLossType } from "./account-types.js";
 import type { DateRange } from "./dates.js";
 import type { Cents } from "./money.js";
 import type { Transaction } from "./types.js";
@@ -225,6 +225,12 @@ export interface GlCashFlowOptions {
    * a cost: a loan's is financing, and another entity's is between entities.
    */
   otherBanks?: ReadonlyMap<string, string>;
+  /**
+   * For multi-entity books filtered to one entity: whether a non-bank chart
+   * account code belongs to this entity (used by the indirect method to skip
+   * other entities' non-cash accrual journals).
+   */
+  belongsToEntity?: (accountCode: string) => boolean;
 }
 
 /**
@@ -330,6 +336,169 @@ export function cashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatem
     const total = lines.reduce((s, l) => s + l.amount, 0) + (activity === "operating" ? uncoded : 0);
     return { activity, title: TITLES[activity], lines, total: total as Cents };
   });
+
+  return {
+    period,
+    sections,
+    uncoded: uncoded as Cents,
+    uncodedCount,
+    netChange: netChange as Cents,
+    openingCash: openingCash as Cents,
+    closingCash: (openingCash + netChange) as Cents,
+    openingKnown,
+  };
+}
+
+/** Whether a fixed-asset contra account represents accumulated depreciation/amortisation. */
+function isAccumulatedDepreciation(name: string): boolean {
+  return /accumulated\s+(depreciation|amorti[sz]ation)|accum\.?\s*dep|depreciation\s+provision/i.test(name);
+}
+
+/**
+ * Indirect-method Cash Flow Statement derived from posted General Ledger journals.
+ *
+ * Starts Operating Activities from accrual Net Profit, adds back non-cash
+ * depreciation/amortisation movements, and adjusts for working-capital changes
+ * (Accounts Receivable, Accounts Payable, GST, inventory, prepayments, etc.).
+ * Investing and Financing activities show the non-operating balance-sheet
+ * movements. Because every posted journal balances to zero, Operating +
+ * Investing + Financing ties to `closingCash - openingCash` to the exact cent.
+ */
+export function indirectCashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatement {
+  const loans = options.loanAccounts ?? new Set<string>();
+  const banks = new Set([...options.banks].filter((b) => !loans.has(b)));
+  const { period } = options;
+
+  let openingCash = 0;
+  let openingKnown = false;
+  if (options.opening !== undefined && options.opening.asAt <= period.to) {
+    const held = options.opening.accounts;
+    for (const [acc, bal] of Object.entries(held)) {
+      if (banks.has(acc)) openingCash += bal;
+    }
+    openingKnown = banks.size > 0 && [...banks].every((bank) => held[bank] !== undefined);
+  }
+  const openAt = options.opening?.asAt;
+
+  let netChange = 0;
+  let netProfit = 0;
+  let depreciationAddBack = 0;
+  let uncoded = 0;
+  let uncodedCount = 0;
+
+  const workingCapital = new Map<string, number>();
+  const investing = new Map<string, number>();
+  const financing = new Map<string, number>();
+  const spelled = new Map<string, string>();
+
+  const addBucket = (bucket: Map<string, number>, scope: string, label: string, delta: number): void => {
+    const key = `${scope}|${label.trim().replace(/\s+/g, " ").toLowerCase()}`;
+    const name = spelled.get(key) ?? label;
+    spelled.set(key, name);
+    bucket.set(name, (bucket.get(name) ?? 0) + delta);
+  };
+
+  for (const journal of options.journals) {
+    if (openAt !== undefined && journal.date < openAt) continue;
+
+    const cashDelta = journal.lines
+      .filter((l) => banks.has(l.accountCode))
+      .reduce((s, l) => s + l.amount, 0);
+
+    if (journal.date < period.from) {
+      openingCash += cashDelta;
+      continue;
+    }
+    if (journal.date > period.to) continue;
+
+    const touchesBank = journal.lines.some((l) => banks.has(l.accountCode));
+    if (!touchesBank && options.belongsToEntity !== undefined) {
+      // Skip non-cash journals belonging exclusively to other entities.
+      const touchesOtherBank = journal.lines.some((l) => options.otherBanks?.has(l.accountCode) === true);
+      const touchesMine = journal.lines.some((l) => l.accountCode.trim() !== "" && options.belongsToEntity!(l.accountCode));
+      if (touchesOtherBank || !touchesMine) continue;
+    }
+
+    netChange += cashDelta;
+
+    const nonBankLines = journal.lines.filter((l) => !banks.has(l.accountCode));
+    if (touchesBank && nonBankLines.some((l) => l.amount !== 0 && l.accountCode.trim() === "")) uncodedCount += 1;
+
+    for (const line of nonBankLines) {
+      if (line.amount === 0) continue;
+      if (line.accountCode.trim() === "") {
+        uncoded += -line.amount;
+        continue;
+      }
+      // Cash impact of any non-bank line is its opposite sign (Cr = +cash, Dr = -cash).
+      const cashImpact = -line.amount;
+
+      if (isGstControlCode(line.accountCode)) {
+        addBucket(workingCapital, "wc", "Change in GST", cashImpact);
+        continue;
+      }
+      if (/in transit/i.test(line.accountName) || line.accountCode === "899") {
+        addBucket(workingCapital, "wc", "Change in Transfers in transit", cashImpact);
+        continue;
+      }
+      if (loans.has(line.accountCode)) {
+        const label = options.otherBanks?.get(line.accountCode) ?? options.nameOf?.(line.accountCode) ?? line.accountCode;
+        addBucket(financing, "financing", label, cashImpact);
+        continue;
+      }
+      if (options.otherBanks?.has(line.accountCode) === true) {
+        const label = `Transfers with ${options.otherBanks.get(line.accountCode) ?? line.accountCode}`;
+        addBucket(financing, "financing", label, cashImpact);
+        continue;
+      }
+
+      const type = options.typeOf(line.accountCode);
+      const label = options.nameOf?.(line.accountCode) ?? line.accountName ?? line.accountCode;
+      const activity = cashFlowActivity(type, label);
+
+      if (isProfitAndLossType(type ?? "") && activity === "operating") {
+        netProfit += cashImpact;
+      } else if (activity === "investing" && isAccumulatedDepreciation(label)) {
+        depreciationAddBack += cashImpact;
+      } else if (activity === "operating") {
+        addBucket(workingCapital, "wc", `Change in ${label}`, cashImpact);
+      } else if (activity === "investing") {
+        addBucket(investing, "investing", label, cashImpact);
+      } else {
+        addBucket(financing, "financing", label, cashImpact);
+      }
+    }
+  }
+
+  const operatingLines: CashFlowLine[] = [];
+  operatingLines.push({ label: "Net profit", amount: netProfit as Cents });
+  if (depreciationAddBack !== 0) {
+    operatingLines.push({ label: "Depreciation & amortisation (non-cash)", amount: depreciationAddBack as Cents });
+  }
+  const wcLines = [...workingCapital.entries()]
+    .filter(([, amount]) => amount !== 0)
+    .map(([label, amount]) => ({ label, amount: amount as Cents }))
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
+  operatingLines.push(...wcLines);
+
+  const sortSection = (bucket: Map<string, number>): CashFlowLine[] =>
+    [...bucket.entries()]
+      .filter(([, amount]) => amount !== 0)
+      .map(([label, amount]) => ({ label, amount: amount as Cents }))
+      .sort((a, b) => (b.amount > 0 ? 1 : 0) - (a.amount > 0 ? 1 : 0) || Math.abs(b.amount) - Math.abs(a.amount));
+
+  const investingLines = sortSection(investing);
+  const financingLines = sortSection(financing);
+
+  const operatingTotal = operatingLines.reduce((s, l) => s + l.amount, 0) + uncoded;
+  const investingTotal = investingLines.reduce((s, l) => s + l.amount, 0);
+  const financingTotal = financingLines.reduce((s, l) => s + l.amount, 0);
+
+  const sections: CashFlowSection[] = [
+    { activity: "operating", title: TITLES.operating, lines: operatingLines, total: operatingTotal as Cents },
+    { activity: "investing", title: TITLES.investing, lines: investingLines, total: investingTotal as Cents },
+    { activity: "financing", title: TITLES.financing, lines: financingLines, total: financingTotal as Cents },
+  ];
 
   return {
     period,
