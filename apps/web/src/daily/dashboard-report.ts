@@ -9,6 +9,7 @@ import { amountCell, nameCell, note } from "../ui.js";
 import { agedFor, agedTotal } from "./aged-report.js";
 import { accountingLines } from "../fx-books.js";
 import { reportRange } from "./report-period.js";
+import { taxYearOf } from "../tax-year.js";
 import { balanceSheetOn, currentReport, monthsOfYear, reportLookups } from "./reports.js";
 
 /**
@@ -44,6 +45,73 @@ function settingsKey(year: number): string {
   const gst = document.querySelector<HTMLSelectElement>("#report-gst")?.value ?? "";
   const unadjusted = document.querySelector<HTMLInputElement>("#report-unadjusted")?.checked === true;
   return [year, state.entityFilter, basis, gst, unadjusted].join("|");
+}
+
+export function renderDashboardSummary(onOpenFull: () => void): HTMLElement | null {
+  if (state.ledger.transactions.length === 0 && (state.ledger.invoices ?? []).length === 0) return null;
+  const today = localToday();
+  const year = taxYearOf(today);
+  const { from: yearFrom, to: yearTo } = reportRange(year);
+  const asAt = today < yearTo ? today : yearTo;
+  const whole = currentReport({ from: yearFrom, to: asAt });
+  if (whole === null) return null;
+
+  const { report } = whole;
+  const owedToYou = agedFor("sales", asAt);
+  const youOwe = agedFor("purchase", asAt);
+  const overdue = owedToYou.total - owedToYou.totals.current;
+  const overdueItems = owedToYou.contacts.flatMap((c) => c.items.filter((i) => i.daysOverdue > 0 && i.owing > 0));
+
+  const box = document.createElement("section");
+  box.className = "dashboard";
+  box.style.marginBottom = "1.25rem";
+
+  const head = document.createElement("div");
+  head.style.display = "flex";
+  head.style.alignItems = "baseline";
+  head.style.justifyContent = "space-between";
+  head.style.gap = "0.75rem";
+  head.style.flexWrap = "wrap";
+  head.style.marginBottom = "0.5rem";
+
+  const title = document.createElement("h3");
+  title.style.margin = "0";
+  title.textContent = `At a glance — FY${year}`;
+
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "link-button";
+  more.textContent = "Full dashboard →";
+  more.addEventListener("click", onOpenFull);
+
+  head.append(title, more);
+  box.append(
+    head,
+    tiles([
+      { label: "Bank balance", value: booksMoney(bankOn(asAt)), note: "Every bank account" },
+      { label: "Owed to you", value: booksMoney(owedToYou.total), note: "Invoices not yet paid" },
+      { label: "You owe", value: booksMoney(youOwe.total), note: "Bills not yet paid" },
+      { label: "Income", value: booksMoney(report.totalIncome), note: `FY${year} so far` },
+      { label: "Expenses", value: booksMoney(Math.abs(report.totalExpenses)), note: `FY${year} so far` },
+      {
+        label: report.netProfit >= 0 ? "Net profit" : "Net loss",
+        value: booksMoney(report.netProfit),
+        note: `FY${year} so far`,
+        tone: report.netProfit >= 0 ? "good" : "warn",
+      },
+      ...(overdue > 0
+        ? [
+            {
+              label: "Overdue to you",
+              value: booksMoney(overdue),
+              note: `${overdueItems.length} invoice${overdueItems.length === 1 ? "" : "s"} past due`,
+              tone: "warn" as const,
+            },
+          ]
+        : []),
+    ]),
+  );
+  return box;
 }
 
 export function renderDashboard(body: HTMLElement, year: number): void {

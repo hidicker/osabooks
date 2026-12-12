@@ -2999,6 +2999,63 @@ a.import-subnav-link.active,
 }
 .menu-search {
   margin: 0 0 2px;
+  position: relative;
+}
+.menu-search-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.menu-search-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.quick-add-btn {
+  flex: none;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.quick-add-btn:hover {
+  filter: brightness(1.08);
+}
+.quick-add-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 40;
+  min-width: 170px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.quick-add-menu[hidden] {
+  display: none;
+}
+.quick-add-menu button[role="menuitem"] {
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.quick-add-menu button[role="menuitem"]:hover {
+  background: var(--surface-alt, rgba(128, 128, 128, 0.12));
 }
 .menu-search input {
   width: 100%;

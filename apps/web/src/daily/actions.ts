@@ -1,8 +1,9 @@
 import { owingInBooks } from "../fx-books.js";
 import { remindersCanSend, remindersDueCount } from "./reminders-ui.js";
-import { anyModuleOn, moduleOn, yearEndFigure } from "../modules.js";
+import { anyModuleOn } from "../modules.js";
 import { showPage } from "../app.js";
 import { showBetween } from "./between-report.js";
+import { renderDashboardSummary } from "./dashboard-report.js";
 import { openReport } from "../menu.js";
 import {
   invoiceBalanceMap,
@@ -40,7 +41,7 @@ import { morningNow } from "../nightly.js";
 import { codingReconciliationWaiting, unmatchedReferenceWaiting } from "../migrate/coding-reconciliation.js";
 import { bankLinkState, setupSteps } from "../migrate/setup-wizard.js";
 import { $, state } from "../state.js";
-import { amountCell, nameCell, note } from "../ui.js";
+import { note } from "../ui.js";
 import { accountEntityKey, banksNeedingOwner, isShareholderCurrentAccount, emptyEntityModel, owedBetween, gstDueDate, gstPeriods, isCreditNote, isPosted, matchInvoices, storedFor, overdueTasks, endedWithMoneyLeft, grantOpen, reportsDue, localToday } from "@nzosa/core";
 import type { Cents, IsoDate } from "@nzosa/core";
 import { booksLocale, moneyPlaces, signedMoney } from "../country.js";
@@ -903,6 +904,8 @@ function snoozeControl(item: ActionItem): HTMLElement {
 export function renderActions(): void {
   const body = $("actions-body");
   body.textContent = "";
+  const summary = renderDashboardSummary(() => openReport("dashboard"));
+  if (summary !== null) body.append(summary);
   const all = actionItems();
   const items = all.filter((item) => snoozedUntil(item.key) === undefined);
   const resting = all.filter((item) => snoozedUntil(item.key) !== undefined);
@@ -987,26 +990,31 @@ export function renderActions(): void {
   if (hasBank) body.append(renderMilestonesSection());
 }
 
-/** Each bank account's 31 March balance against Xero's and the bank feed's. */
+/** Compact one-line summary of year-end bank balances, linking to Bank reconciliation. */
 function renderMilestonesSection(): HTMLElement {
   const container = document.createElement("section");
   container.className = "milestones-card";
+  container.style.padding = "0.75rem 1rem";
 
   const milestones = checkFinancialYearMilestones();
   const compared = milestones.filter((m) => m.compared);
   const off = compared.filter((m) => !m.agrees);
 
-  const header = document.createElement("div");
-  header.className = "milestones-head";
-  const titleWrap = document.createElement("div");
-  const title = document.createElement("h3");
+  const row = document.createElement("div");
+  row.style.display = "flex";
+  row.style.alignItems = "center";
+  row.style.justifyContent = "space-between";
+  row.style.gap = "0.75rem";
+  row.style.flexWrap = "wrap";
+
+  const left = document.createElement("div");
+  left.style.display = "flex";
+  left.style.alignItems = "center";
+  left.style.gap = "0.65rem";
+  left.style.flexWrap = "wrap";
+
+  const title = document.createElement("strong");
   title.textContent = "Year-end bank balances";
-  titleWrap.append(
-    title,
-    note(
-      `Each bank account's ${taxYearEndSaid(2000).replace(/ 2000$/, "")} balance in these books, against ${moduleOn("xero") ? "Xero's year-end figure" : "the year-end figure in Opening balances"}${booksCountry().id === "nz" ? " and the bank feed's balance worked back" : ""}.`,
-    ),
-  );
 
   const badge = document.createElement("span");
   if (milestones.length === 0) {
@@ -1022,65 +1030,20 @@ function renderMilestonesSection(): HTMLElement {
     badge.className = "status-pill off";
     badge.textContent = `${off.length} not agreeing`;
   }
-  header.append(titleWrap, badge);
-  container.append(header);
+  left.append(title, badge);
 
-  if (milestones.length > 0 && compared.length === 0) {
-    container.append(
-      note(`Load a trial balance${moduleOn("xero") ? " from Xero" : ""}, or connect the bank feed, to check these balances.`),
-    );
-  }
+  const view = document.createElement("button");
+  view.type = "button";
+  view.className = "link-button";
+  view.textContent = "View bank reconciliation →";
+  view.addEventListener("click", () => {
+    const target = off[0]?.accountId ?? milestones[0]?.accountId;
+    if (target) openBankReconcileReport(target);
+    else openReport("bankreconcile");
+  });
 
-  if (milestones.length > 0) {
-    const tableWrap = document.createElement("div");
-    tableWrap.className = "table-scroll";
-    const table = document.createElement("table");
-    table.className = "report-table match-table";
-    table.innerHTML =
-      "<thead><tr><th>Year end</th><th>Account</th><th class=\"report-amount\">These books</th>" +
-      `<th class="report-amount">${yearEndFigure()}</th><th class="report-amount">Bank feed</th><th>Status</th><th></th></tr></thead>`;
-    const tbody = document.createElement("tbody");
-    for (const m of milestones) {
-      const tr = document.createElement("tr");
-      const status = document.createElement("td");
-      const pill = document.createElement("span");
-      pill.className = `status-pill ${!m.compared ? "none" : m.agrees ? "ok" : "off"}`;
-      pill.textContent = m.notes;
-      status.append(pill);
-
-      const action = document.createElement("td");
-      action.className = "report-amount";
-      const view = document.createElement("button");
-      view.type = "button";
-      view.className = "link-button";
-      view.textContent = "View report";
-      view.addEventListener("click", () => openBankReconcileReport(m.accountId));
-      action.append(view);
-
-      tr.append(
-        nameCell(m.closeDate),
-        nameCell(m.accountLabel),
-        amountCell(dollars(m.ledgerBalance)),
-        amountCell(m.xeroBalance !== null ? dollars(m.xeroBalance) : "—"),
-        amountCell(m.akahuBalance !== null ? dollars(m.akahuBalance) : "—"),
-        status,
-        action,
-      );
-      tbody.append(tr);
-    }
-    table.append(tbody);
-    tableWrap.append(table);
-    if (compared.length === 0) {
-      const fold = document.createElement("details");
-      const summary = document.createElement("summary");
-      summary.textContent = `The ${milestones.length} year-end balance${milestones.length === 1 ? "" : "s"} in these books`;
-      fold.append(summary, tableWrap);
-      container.append(fold);
-    } else {
-      container.append(tableWrap);
-    }
-  }
-
+  row.append(left, view);
+  container.append(row);
   return container;
 }
 
