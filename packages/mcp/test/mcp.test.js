@@ -84,7 +84,8 @@ test("the server lists its tools, and every one is read-only by name", () => {
   const names = answer.result.tools.map((t) => t.name);
   assert.deepEqual(names, [
     "list_entities", "search_transactions", "get_unreconciled_transactions",
-    "get_coding_progress", "check_daily_balances", "search_invoices", "list_accounts",
+    "get_coding_progress", "check_daily_balances", "search_invoices",
+    "search_manual_journals", "get_director_expense_claims", "get_account_balances", "get_profit_and_loss", "get_gst_summary", "list_accounts",
   ]);
   for (const name of names) assert.doesNotMatch(name, /^(set|write|post|delete|update|create)_/);
 });
@@ -368,4 +369,95 @@ test("search_invoices finds invoices by contact, number or line description and 
 
   const wrongEntity = call(ctx, "search_invoices", { entity: "personal", query: "James" });
   assert.equal(wrongEntity.total, 0);
+});
+
+// the ledger tools read manual journals, attachments and the posted ledger, and write nothing.
+test("director expense claims and ledger balances are read from journals and postings", async () => {
+  const { PartsSource } = await import("../dist/source.js");
+  const parts = {
+    entities: { entities: [{ id: "co", name: "Co Ltd" }], accounts: {}, banks: {} },
+    chart: [
+      { code: "485", name: "Subscriptions" },
+      { code: "910", name: "Loan from Director" },
+      { code: "960", name: "Retained Earnings" },
+    ],
+    decisions: {
+      openingBalances: { asAt: "2026-04-01", accounts: { "910": -1000, "960": 1000 } },
+      manualJournals: [
+        { id: "J1", date: "2026-05-02", narration: "Paid by director: hosting", lines: [
+          { code: "Subscriptions - 485", amount: 2300, description: "Host", gst: "INPUT2" },
+          { code: "Loan from Director - 910", amount: -2300, description: "Host" },
+        ] },
+        { id: "J2", date: "2026-06-02", narration: "Paid by director: tool", lines: [
+          { code: "Subscriptions - 485", amount: 500 },
+          { code: "Loan from Director - 910", amount: -500 },
+        ], deleted: { at: "2026-06-03T00:00:00Z" } },
+      ],
+      attachments: [{ id: "att-1", name: "host.pdf", size: 10, type: "application/pdf", added: "2026-06-01", owner: { kind: "journal", id: "J1" } }],
+    },
+    posted: { entries: { e1: { id: "ent_1_manual_J1", seq: 1, date: "2026-05-02", sourceRef: "manual:J1", lines: [
+      { accountCode: "485", amount: 2300 }, { accountCode: "910", amount: -2300 },
+    ] } } },
+  };
+  const ctx = { shelf: new BookShelf(new PartsSource(parts, "Co Ltd")), allowed: undefined, maxRows: 200 };
+  const claims = call(ctx, "get_director_expense_claims");
+  assert.equal(claims.summary.claims, 1);
+  assert.equal(claims.summary.deletedClaims, 1);
+  assert.equal(claims.summary.total, "23.00");
+  assert.equal(claims.summary.gstClaimed, "3.00");
+  assert.equal(claims.summary.withReceipt, 1);
+  assert.deepEqual(claims.summary.openingBalanceOwed.map((o) => o.owed), ["10.00"]);
+  assert.equal(claims.rows[0].status, "posted");
+  assert.equal(claims.rows[0].receipts[0].text.name, "host.pdf");
+  assert.equal(call(ctx, "search_manual_journals", { includeDeleted: true }).total, 2);
+  assert.equal(call(ctx, "search_manual_journals", { hasReceipt: false }).total, 0);
+  const tb = call(ctx, "get_account_balances", { account: "910" });
+  assert.equal(tb.balanced, true);
+  assert.deepEqual(tb.balances.find((b) => b.accountCode === "910").balance, "-33.00");
+  assert.equal(tb.entries.length, 1);
+});
+
+// Profit and loss and GST summary read the posted ledger and write nothing.
+test("profit and loss and the GST summary are worked from the posted ledger", async () => {
+  const { PartsSource } = await import("../dist/source.js");
+  const parts = {
+    entities: { entities: [{ id: "co", name: "Co Ltd", kind: "company", gstRegistered: true, gstBasis: "cash", gstFrequency: 2 }], accounts: {}, banks: {} },
+    chart: [
+      { code: "200", name: "Sales", type: "Revenue" },
+      { code: "485", name: "Subscriptions", type: "Expense" },
+      { code: "820", name: "GST", type: "Current Liability" },
+      { code: "910", name: "Loan from Director", type: "Non-current Liability" },
+    ],
+    decisions: { openingBalances: { asAt: "2026-04-01", accounts: { "910": -1000, "485": 0 } } },
+    posted: { version: 1, nextSeq: 3, migratedAt: "2026-04-01", reversals: {}, entries: {
+      a: { id: "a", seq: 1, date: "2026-05-02", source: "manual", sourceRef: "manual:J1", taxBasis: "both", lines: [
+        { accountCode: "485", accountType: "Expense", amount: 2000 },
+        { accountCode: "820", accountType: "Current Liability", amount: 300, taxType: "INPUT2", taxBase: -2300 },
+        { accountCode: "910", accountType: "Non-current Liability", amount: -2300 },
+      ] },
+      b: { id: "b", seq: 2, date: "2026-05-10", source: "manual", sourceRef: "manual:J2", taxBasis: "both", lines: [
+        { accountCode: "910", accountType: "Non-current Liability", amount: 11500 },
+        { accountCode: "200", accountType: "Revenue", amount: -10000 },
+        { accountCode: "820", accountType: "Current Liability", amount: -1500, taxType: "OUTPUT2", taxBase: 11500 },
+      ] },
+    } },
+  };
+  const ctx = { shelf: new BookShelf(new PartsSource(parts, "Co Ltd")), allowed: undefined, maxRows: 200 };
+  const ents = call(ctx, "list_entities");
+  assert.equal(ents.transactions, 0);
+  assert.equal(ents.bankTransactions, 0);
+  assert.equal(ents.postedEntries, 2);
+  assert.match(ents.notes[0], /bank lines only/);
+  const pl = call(ctx, "get_profit_and_loss", { from: "2026-04-01", to: "2027-03-31" });
+  assert.equal(pl.totalIncome, "100.00");
+  assert.equal(pl.totalExpenses, "20.00");
+  assert.equal(pl.netProfit, "80.00");
+  assert.deepEqual(pl.expenses.map((e) => e.accountCode), ["485"]);
+  assert.equal(call(ctx, "get_profit_and_loss", { from: "2026-06-01", to: "2026-06-30" }).netProfit, "0.00");
+  const gst = call(ctx, "get_gst_summary", { from: "2026-04-01", to: "2026-05-31" });
+  assert.equal(gst.gstRegistered, true);
+  assert.equal(gst.periods.length, 1);
+  assert.equal(gst.periods[0].gstOnSales, "15.00");
+  assert.equal(gst.periods[0].gstOnPurchases, "3.00");
+  assert.equal(gst.periods[0].outcome, "to pay");
 });
