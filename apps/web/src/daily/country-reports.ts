@@ -177,13 +177,14 @@ export function renderScheduleC(body: HTMLElement, year: number): void {
     (entity) => (entity.kind ?? "business") === "business" && entity.structure !== "company",
     "No sole proprietorship in these books. A corporation's tax is on the tax estimate.",
   );
-  const dates = estimatedTaxDates(year);
-  body.append(
-    note(
-      `Estimated tax for ${year} is paid in four instalments: ${dates.join(", ")}. ` +
-        "A date that falls on a federal holiday moves too; check the IRS calendar.",
-    ),
-  );
+  // The owners' dates where a sole proprietor's Schedule C is here; a
+  // corporation pays its own, with the last in December, not January.
+  const proprietors = entities().some((e) => (e.kind ?? "business") === "business" && e.structure !== "company");
+  const corporations = entities().some((e) => (e.kind ?? "business") === "business" && e.structure === "company");
+  const said: string[] = [];
+  if (proprietors) said.push(`Estimated tax for ${year} is paid in four instalments: ${estimatedTaxDates(year).join(", ")}.`);
+  if (corporations) said.push(`A corporation's estimated tax for ${year} is due ${estimatedTaxDates(year, "corporation").join(", ")}.`);
+  if (said.length > 0) body.append(note(`${said.join(" ")} A date that falls on a federal holiday moves too; check the IRS calendar.`));
 }
 
 /**
@@ -1282,7 +1283,7 @@ export function renderUsTax(body: HTMLElement, year: number): void {
       estimateTable([
         ["Profit in these books", money(company.profit)],
         ["Federal income tax at 21% (Form 1120)", money(tax), true],
-        ...[`April 15, ${year}`, `June 15, ${year}`, `September 15, ${year}`, `December 15, ${year}`].map(
+        ...estimatedTaxDates(year, "corporation").map(
           (day, i) => [`Estimated payment ${i + 1}, due ${day}`, money(i === 3 ? tax - quarter * 3 : quarter)] as const,
         ),
       ]),
