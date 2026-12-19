@@ -2152,18 +2152,31 @@ export async function restartLocalServer(previousStartedAt: string): Promise<boo
  * A reload is a few hundred milliseconds and is obviously correct, which is
  * worth more here than saving them.
  */
-export async function switchLedger(id: string, name?: string): Promise<boolean> {
-  if (backend !== "folder") return false;
-  try {
-    const response = await api("ledger/switch", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ledger: id, ...(name !== undefined ? { name } : {}) }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
+export async function switchLedger(id: string, name?: string): Promise<StoredLedger | null> {
+  if (backend !== "folder") return null;
+  // In the write queue: a change to the books being left is written to them
+  // before the switch, and none can land in the new ones after it.
+  return oneAtATime(async () => {
+    try {
+      const response = await api("ledger/switch", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ledger: id, ...(name !== undefined ? { name } : {}) }),
+      });
+      if (!response.ok) return null;
+    } catch {
+      return null;
+    }
+    // What was held about the old books goes, and the new ones are read, so
+    // a write carries their versions: with the old ones, the demo's first
+    // writes were refused as changed somewhere else (F1).
+    versions.clear();
+    lastWritten.clear();
+    loadedParts.clear();
+    changedParts.clear();
+    retryParts.clear();
+    return loadFromFolder();
+  });
 }
 
 /** Copy a set of books into a new folder, leaving the original as it was. */
