@@ -109,6 +109,8 @@ export {
   parseFixedAssets,
   depreciationSchedule,
   formatDepreciationSchedule,
+  fixedLifeYears,
+  isMidMonth,
 } from "./assets.js";
 export type {
   FixedAsset,

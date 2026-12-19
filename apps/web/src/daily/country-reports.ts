@@ -115,6 +115,8 @@ function formFor(
   form: FormDefinition,
   pick: (entity: Entity) => boolean,
   none: string,
+  /** Said under one entity's form, where something about it needs saying. */
+  sayAfter?: (filled: FormSchedule) => string | null,
 ): void {
   const chosen = entities().filter(pick);
   if (chosen.length === 0) {
@@ -129,6 +131,12 @@ function formFor(
     const owners = (entity.owners ?? []).map((o) => `${o.name} ${o.percent}%`).join(" / ");
     heading.textContent = `${entity.name}${owners === "" ? "" : ` — ${owners}`}`;
     body.append(heading, formTable(filled));
+    const said = sayAfter?.(filled) ?? null;
+    if (said !== null) {
+      const warn = note(said);
+      warn.classList.add("warn");
+      body.append(warn);
+    }
   }
   for (const said of form.notes ?? []) body.append(note(said));
 }
@@ -138,7 +146,22 @@ export function renderScheduleE(body: HTMLElement, year: number): void {
   const title = document.createElement("h3");
   title.textContent = `Schedule E, Part I — ${year}`;
   body.append(title);
-  formFor(body, year, SCHEDULE_E, isRental, "No rental properties in these books. Add one on Entities & accounts.");
+  formFor(
+    body,
+    year,
+    SCHEDULE_E,
+    isRental,
+    "No rental properties in these books. Add one on Entities & accounts.",
+    // Depreciation not claimed is still taken off the building's basis
+    // ("allowed or allowable"), so leaving line 18 empty costs the owner at sale.
+    (filled) =>
+      (filled.lines.find((l) => l.id === "18")?.amount ?? 0) !== 0
+        ? null
+        : "No depreciation (line 18) for this property in the books. The building, not the land, is depreciated " +
+          "over 27.5 years, mid-month, from the month it was placed in service, and the basis is reduced by the " +
+          "depreciation allowable whether or not it is claimed. Add the building on Fixed assets with the method " +
+          '"Residential rental building: 27.5 years, mid-month", then post its depreciation.',
+  );
 }
 
 /** Schedule C: one per business. */
