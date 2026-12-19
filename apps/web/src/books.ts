@@ -45,7 +45,7 @@ import { activeEntries, documentRevaluationJournals, entriesForSource, isForeign
 import type { PostedWatermarks } from "@nzosa/core";
 import type { DocumentPayment } from "@nzosa/core";
 import type { StoredLedger } from "./store.js";
-import { LockedChange, resetLockBaseline } from "./lock.js";
+import { LockedChange, MissingRateChange, resetLockBaseline } from "./lock.js";
 import { canonicalSourceRef, isPersistedGl, syncSourceToPosted } from "./posted-gl.js";
 import { applyModules } from "./modules.js";
 import { chosenStartDate } from "./migrate/onboarding-state.js";
@@ -4408,7 +4408,7 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
         assertFxRatesPresent(foreignCurrencies, booksCurrency(), fxRates());
       } catch (fxErr) {
         state.ledger = prev;
-        throw new LockedChange((fxErr as Error).message);
+        throw new MissingRateChange((fxErr as Error).message);
       }
     }
 

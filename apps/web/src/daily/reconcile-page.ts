@@ -2,7 +2,7 @@ import { businessOf, heldByLock, isCostType, canonicalType } from "@nzosa/core";
 import { keepAsCustomerCredit } from "./invoices.js";
 import { accountingLines, exchangeAccounts } from "../fx-books.js";
 import { changesByLine } from "../events.js";
-import { LockedChange, ReadOnlyChange } from "../lock.js";
+import { RefusedChange } from "../lock.js";
 import { afterNextFrame } from "../busy.js";
 import { xeroSettles } from "../migrate/coding-reconciliation.js";
 import { booksCountry, booksCurrency, booksLocale, noSalesTax, gstPercent, sayTax, taxTypeLabel } from "../country.js";
@@ -3059,7 +3059,7 @@ export async function confirmLine(
       ).catch(() => undefined);
     },
     (err) => {
-      if (err instanceof LockedChange || err instanceof ReadOnlyChange) throw err;
+      if (err instanceof RefusedChange) throw err;
       state.persistent = false;
     },
   );
@@ -3246,7 +3246,7 @@ async function ruleFromDecision(
     return;
   }
   void persisted.catch((err) => {
-    if (err instanceof LockedChange || err instanceof ReadOnlyChange) throw err;
+    if (err instanceof RefusedChange) throw err;
     return undefined;
   });
   reclassify();
