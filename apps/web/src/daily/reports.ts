@@ -4207,8 +4207,7 @@ function renderGstReturn(body: HTMLElement, year: number): void {
     was.textContent = `It was ${entity.name}'s return`;
     was.addEventListener("click", async () => {
       // The same record, now saying whose it is: not a second one beside it.
-      state.filed = state.filed.filter((f) => f !== unplaced);
-      await recordFiledReturn({ ...unplaced, entityId: entity.id });
+      await recordFiledReturn({ ...unplaced, entityId: entity.id }, unplaced);
       redraw("reports");
     });
     body.append(

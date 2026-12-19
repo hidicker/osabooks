@@ -1516,17 +1516,33 @@ export function returnsOfEntity(entity: { id: string; gstNumber?: string | undef
  * return marked as filed from either is kept the same way and compared the same
  * way afterwards.
  */
-export async function recordFiledReturn(one: FiledReturn): Promise<void> {
+export async function recordFiledReturn(one: FiledReturn, replaces?: FiledReturn): Promise<void> {
   // The same registration however it was written: a co-owner's return marked
   // as filed under their GST number replaces the one myIR's file named by its
-  // account, and leaves the other owner's alone.
-  const kept = state.filed.filter((f) => !(f.periodEnd === one.periodEnd && sameFiler(f, one)));
+  // account, and leaves the other owner's alone. `replaces` is a record this
+  // one is instead of, under another key (an older one now said to be an
+  // entity's).
+  const before = state.filed;
+  const was =
+    replaces ?? before.find((f) => f.periodEnd === one.periodEnd && sameFiler(f, one)) ?? null;
+  const kept = before.filter((f) => f !== replaces && !(f.periodEnd === one.periodEnd && sameFiler(f, one)));
   const byPeriod = new Map(kept.map((f) => [filedKey(f), f]));
   byPeriod.set(filedKey(one), one);
   state.filed = [...byPeriod.values()].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
   state.ledger = { ...state.ledger, filedReturns: state.filed };
   state.persistent = await save(state.ledger);
   recomputeVariance();
+  // On History, with Undo, only once it is kept: a save refused records nothing.
+  if (state.persistent) {
+    const who = one.registration ?? (one.entityId !== undefined ? state.ledger.entities?.entities.find((e) => e.id === one.entityId)?.name : undefined);
+    await record(
+      "filedReturn",
+      `GST return to ${one.periodEnd}${who !== undefined && who !== "" ? ` (${who})` : ""} marked as filed`,
+      was,
+      one,
+      filedKey(one),
+    );
+  }
 }
 
 /**

@@ -150,3 +150,16 @@ test("undoing a credit note's link takes away only that link, and never puts a b
   assert.equal(canReverse([{ ...old, kind: "creditNoteLinks" }, created], created).ok, false);
   assert.deepEqual(canReverse([{ ...old, kind: "creditNoteLinks", reverted: true }, created], created), { ok: true });
 });
+
+// F7: a GST return marked as filed is on History, and its Undo moves that return only.
+test("undoing a filed GST return takes out that return and puts back what it replaced", () => {
+  const base = { periodStart: "2025-04-01", basis: "Invoice basis", boxes: { box15: 100 }, lines: [], core: 100 };
+  const kea = { ...base, periodEnd: "2025-05-31", status: "Filed", entityId: "kea" };
+  const matai = { ...base, periodEnd: "2025-05-31", status: "Filed", entityId: "matai" };
+  const older = { ...base, periodEnd: "2025-05-31", status: "Filed" };
+  const marked = { id: "e1", at: "e1", who: "x", kind: "filedReturn", targetId: "2025-05-31|entity:kea", summary: "s", before: older, after: kea };
+  const undone = reverse({ filedReturns: [kea, matai] }, marked);
+  assert.deepEqual(undone.filedReturns, [matai, older]);
+  const fresh = { ...marked, before: null };
+  assert.deepEqual(reverse({ filedReturns: [kea, matai] }, fresh).filedReturns, [matai]);
+});

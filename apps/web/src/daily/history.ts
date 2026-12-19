@@ -1,5 +1,5 @@
 import { redraw } from "../app.js";
-import { persistRules, reclassify, record } from "../books.js";
+import { persistRules, recomputeVariance, reclassify, record } from "../books.js";
 import { KIND_LABELS, MAX_EVENTS, canReverse, isCreditNoteLinks, isGlUpgrade, movableBooks, reverse, reverseRule } from "../events.js";
 import type { DepositHeld, LedgerEvent } from "../events.js";
 import type { RuleFileShape } from "../rules-ui.js";
@@ -179,7 +179,9 @@ The ${event.kind === "codingBatch" || event.kind === "transferBatch" ? "lines go
   } else {
     state.ledger = reverse(state.ledger, event);
     state.chart = state.ledger.chart ?? [];
+    state.filed = state.ledger.filedReturns ?? [];
     state.persistent = await save(state.ledger);
+    if (event.kind === "filedReturn") recomputeVariance();
   }
 
   await markUndone(event);
