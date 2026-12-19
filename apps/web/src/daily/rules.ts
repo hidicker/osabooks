@@ -6,7 +6,7 @@ import type { RuleDraft } from "../rules-editor.js";
 import { describeRules, mergeRules } from "../rules-ui.js";
 import type { RuleFileShape } from "../rules-ui.js";
 import { $, state } from "../state.js";
-import { saveRulesArchive } from "../store.js";
+import { saveRulesArchive, backendKind } from "../store.js";
 import { askOnPage, download, note } from "../ui.js";
 import { combobox } from "../combobox.js";
 import { knownCodes } from "../reconcile.js";
@@ -234,7 +234,10 @@ export function renderRules(): void {
     (dead.size > 0
       ? `${dead.size} match no line in these books — marked below. `
       : "") +
-    "Changes are kept in this browser as you make them.";
+    // Folder and online books keep the rules with the books (F24).
+    (backendKind() === "folder" || backendKind() === "cloud"
+      ? "Changes are kept with these books as you make them."
+      : "Changes are kept in this browser as you make them.");
 
   const addButton = document.createElement("button");
   addButton.type = "button";
