@@ -989,7 +989,8 @@ export function renderBas(body: HTMLElement, year: number): void {
             "still owing is not here yet, whichever basis the reports show. ") +
         "G1 includes GST, and GST-free and input taxed sales such as interest. Due dates are for lodging yourself; a registered " +
         "tax agent lodging electronically usually has longer. T1 is the quarter's business and investment income in these books, " +
-        "GST out, without salary or capital gains: income from elsewhere goes on top." +
+        "GST out, without salary or capital gains: income from elsewhere goes on top. It is on the basis the reports show, as " +
+        "income tax is, so it can differ from G1 less GST by invoices not yet paid when the two bases differ." +
         (withPay ? " W1 and W2 are the pay runs on the Payroll page." : ""),
     ),
   );
