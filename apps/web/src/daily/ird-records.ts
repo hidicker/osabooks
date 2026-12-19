@@ -1,3 +1,4 @@
+import { offerGstLock } from "./lock-dates.js";
 import { redraw } from "../app.js";
 import { sameFiler } from "@nzosa/core";
 import { allMyirCards } from "./myir-cards.js";
@@ -613,6 +614,7 @@ export async function keepIrdRecord(
   // year's brought forward, and its residual income tax sets next year's
   // provisional tax.
   let alsoKept = "";
+  let latestFiled: string | undefined;
   if (held.record.kind === "ir3" && owner !== undefined) {
     const balanceDate = taxYearEnd(held.record.year) as IsoDate;
     const returns = state.ledger.incomeReturns ?? [];
@@ -643,6 +645,7 @@ export async function keepIrdRecord(
       state.filed = [...state.filed, ...fresh].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
       state.ledger = { ...state.ledger, filedReturns: state.filed };
       alsoKept = ` and ${fresh.length} period${fresh.length === 1 ? "" : "s"} kept as filed GST returns`;
+      latestFiled = fresh.map((r) => r.periodEnd).sort().pop();
     }
   }
 
@@ -656,6 +659,9 @@ export async function keepIrdRecord(
     after,
   );
   redraw("ird");
+  // Returns now known to be filed: offered the GST lock to the latest, as
+  // marking one as filed does (F32). Asked, not done.
+  if (state.persistent && latestFiled !== undefined) await offerGstLock(latestFiled);
   return `Kept: ${describe(held.record)}${alsoKept}.`;
 }
 

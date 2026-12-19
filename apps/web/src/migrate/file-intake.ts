@@ -1,3 +1,4 @@
+import { offerGstLock } from "../daily/lock-dates.js";
 import { looksLikeBankFile } from "../daily/bank-columns.js";
 import { chosenStartDate } from "./onboarding-state.js";
 import { forgetExports } from "./xero-export-store.js";
@@ -88,6 +89,10 @@ export async function loadFiledReturns(files: File[]): Promise<void> {
   state.persistent = await save(state.ledger);
   recomputeVariance();
   redraw("variance");
+  // Returns now known to be filed: offered the GST lock to the latest, as
+  // marking one as filed does (F32). Asked, not done.
+  const latest = returns.map((r) => r.periodEnd).sort().pop();
+  if (state.persistent && latest !== undefined) await offerGstLock(latest);
 }
 
 /**
