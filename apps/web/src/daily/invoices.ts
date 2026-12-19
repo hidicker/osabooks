@@ -28,8 +28,7 @@ import {
   proposalState,
   reclassify,
   stockAccounts,
-  stockTracked,
-} from "../books.js";
+  stockTracked, stockShortRefusal } from "../books.js";
 import { combobox } from "../combobox.js";
 import { renderRecurring } from "./recurring.js";
 import type { Combobox } from "../combobox.js";
@@ -1273,7 +1272,9 @@ export function renderInvoiceEditor(): void {
         }
       }
       if (warnings.length > 0) {
-        stockWarn.textContent = `Low stock warning: ${warnings.join("; ")}.`;
+        stockWarn.textContent =
+          `Not enough on hand: ${warnings.join("; ")}. A draft can be saved; approving it is refused ` +
+          "until the stock is in (a bill, or opening stock on Products and services).";
         stockWarn.hidden = false;
       } else {
         stockWarn.hidden = true;
@@ -1995,6 +1996,13 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined): Promi
   const at = existing ? invoices.indexOf(existing) : -1;
   if (at >= 0) invoices[at] = built;
   else invoices.push(built);
+  // Selling stock not on hand is refused, as Xero does (F35): for a sale, an
+  // edit that moves one earlier, or a bill changed so less comes in.
+  const short = stockShortRefusal(invoices);
+  if (short !== null) {
+    await tellOnPage(short);
+    return;
+  }
 
   // Held only once validation passes, so a refused save's redraw keeps the form
   // without leaking cancelled drafts into the next new document.
@@ -2104,13 +2112,19 @@ export async function voidDocument(doc: Invoice, options: { ask: boolean; why?: 
     );
     return false;
   }
+  const after: Invoice = { ...doc, status: "Voided" };
+  const before = state.ledger.invoices ?? [];
+  // A bill voided takes its stock back out: refused if what it brought in is sold.
+  const short = stockShortRefusal(before.map((i) => (documentKey(i) === documentKey(doc) ? after : i)));
+  if (short !== null) {
+    await tellOnPage(short);
+    return false;
+  }
   if (options.ask && !(await askOnPage(`Void ${doc.number}? It comes out of the books and stays listed, marked Voided. The change log can undo it.`))) {
     return false;
   }
   await closePayLink(doc);
-  const after: Invoice = { ...doc, status: "Voided" };
   if (after.payLink !== undefined && after.payLink.paidAt === undefined) delete after.payLink;
-  const before = state.ledger.invoices ?? [];
   state.ledger = { ...state.ledger, invoices: before.map((i) => (documentKey(i) === documentKey(doc) ? after : i)) };
   state.persistent = await savePart(state.ledger, "invoices");
   await record(
@@ -2130,6 +2144,11 @@ export async function voidDocument(doc: Invoice, options: { ask: boolean; why?: 
 async function deleteInvoice(invoice: Invoice): Promise<void> {
   // By key: deleting a bill took the sale of the same number with it.
   const invoices = (state.ledger.invoices ?? []).filter((i) => documentKey(i) !== documentKey(invoice));
+  const short = stockShortRefusal(invoices);
+  if (short !== null) {
+    await tellOnPage(short);
+    return;
+  }
   state.ledger = { ...state.ledger, invoices };
   state.persistent = await savePart(state.ledger, "invoices");
   await record(
@@ -2315,6 +2334,11 @@ function editInvoiceCell(invoice: Invoice): HTMLTableCellElement {
           const number = suggestInvoiceNumber("sales");
           const made: Invoice = { ...invoice, number, status: "Awaiting Payment", outstanding: invoice.total - invoice.paid };
           const all = (state.ledger.invoices ?? []).map((i) => (i === invoice ? made : i));
+          const short = stockShortRefusal(all);
+          if (short !== null) {
+            await tellOnPage(short);
+            return;
+          }
           state.ledger = { ...state.ledger, invoices: all };
           state.persistent = await savePart(state.ledger, "invoices");
           await record("invoice", `${invoice.number} made invoice ${number} — ${invoice.contact}`, invoice, made, number);

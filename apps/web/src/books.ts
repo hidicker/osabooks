@@ -1,4 +1,5 @@
 import { isCostOfSalesType, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
+import { newStockShortfalls, stockShortfalls } from "@nzosa/core";
 import { redraw, showPage } from "./app.js";
 import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, type ReturnsOf,
   betweenEntityJournals,
@@ -2986,10 +2987,16 @@ export function openingStockAccount(): { code: string; name: string } | undefine
 /** Each stocked product's invoices and bills, as the stock tracking reads them. */
 export function stockTracked(
   adjustments: readonly StockAdjustment[] = state.ledger.stockAdjustments ?? [],
+  /** The invoices and bills to read, where not the books' own: a change being weighed. */
+  invoices?: readonly Invoice[],
 ): ReturnType<typeof trackStock> | null {
   const items = state.ledger.items ?? [];
   if (!items.some((i) => isTrackedItem(i))) return null;
-  const documents = invoicesInPlay()
+  const inPlay =
+    invoices === undefined
+      ? invoicesInPlay()
+      : documentsInPlay([...invoices], booksStartKnown() as IsoDate | undefined, state.ledger.openingDocuments ?? []);
+  const documents = inPlay
     .filter(isPosted)
     .map((i) => ({
       number: i.number,
@@ -3004,6 +3011,30 @@ export function stockTracked(
       })),
     }));
   return trackStock(items, documents, state.ledger.stockCounts ?? [], adjustments);
+}
+
+/**
+ * Why saving these invoices and bills in place of the books' own is refused,
+ * or null: when it would take a tracked product below nothing on hand, as
+ * Xero refuses, on any day from then on. Selling it before it is bought,
+ * deleting the bill that brought it in, or moving a sale earlier all count.
+ * A product already short is held to no worse.
+ */
+export function stockShortRefusal(next: readonly Invoice[]): string | null {
+  const before = stockTracked();
+  if (before === null) return null;
+  const after = stockTracked(undefined, next);
+  if (after === null) return null;
+  const items = state.ledger.items ?? [];
+  const made = newStockShortfalls(stockShortfalls(items, before.history), stockShortfalls(items, after.history));
+  if (made.length === 0) return null;
+  const said = made
+    .map((s) => `${s.name}: ${Math.round(s.onHand * 100) / 100} on hand on ${s.date}`)
+    .join("; ");
+  return (
+    `Not saved: this would leave less than nothing on hand (${said}). ` +
+    "Enter the bill that brings the stock in first, or record opening stock on Products and services."
+  );
 }
 
 /**
