@@ -163,3 +163,21 @@ test("undoing a filed GST return takes out that return and puts back what it rep
   const fresh = { ...marked, before: null };
   assert.deepEqual(reverse({ filedReturns: [kea, matai] }, fresh).filedReturns, [matai]);
 });
+
+// F26: a posting run is on History, and its Undo reverses what it posted (P3).
+test("undoing a posting run reverses its entries and puts the watermarks back", async () => {
+  const { activeEntries, commitEntries, emptyPostedPart } = await import("@nzosa/core");
+  const line = (accountCode, amount) => ({ accountCode, accountName: accountCode, accountType: "expense", entityId: "", amount, taxType: "NONE", description: "Depreciation" });
+  const draft = { date: "2026-03-31", narration: "Depreciation", source: "depreciation", sourceRef: "dep:2026-03-31", taxBasis: "invoice", lines: [line("416", 16000), line("710", -16000)] };
+  const { posted, created } = commitEntries({ ...emptyPostedPart(), watermarks: { depreciationTo: "2026-03-31" } }, [draft], { postedAt: "2026-04-01T00:00:00Z" });
+  const ran = { id: "e1", at: "e1", who: "x", kind: "postingRun", targetId: "Depreciation run", summary: "Depreciation run: 1 journal posted", before: { watermarks: {} }, after: { entryIds: created.map((e) => e.id) } };
+  const undone = reverse({ transactions: [], posted }, ran, "Ana");
+  assert.equal(activeEntries(undone.posted).length, 0, "reversed");
+  assert.equal(Object.keys(undone.posted.entries).length, 2, "the entry stays, with its reversal beside it");
+  assert.equal(undone.posted.entries[created[0].id].lines[0].amount, 16000, "the original is untouched");
+  assert.deepEqual(undone.posted.watermarks, {});
+  const reversal = Object.values(undone.posted.entries).find((e) => e.reversesId === created[0].id);
+  assert.equal(reversal.postedBy, "Ana");
+  // Under a year lock, refused.
+  assert.throws(() => reverse({ transactions: [], posted, lockDates: { year: "2026-03-31" } }, ran, "Ana"));
+});

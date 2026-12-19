@@ -3877,21 +3877,35 @@ async function postRunOnce(journals: readonly PostedJournal[], reason: string, w
   let current = start;
   let posted = 0;
   let locked = 0;
+  const entryIds: string[] = [];
   for (const [ref, group] of byRef) {
     if (entriesForSource(current.posted!, ref).length > 0) continue;
     try {
       const res = syncSourceToPosted(current, ref, group, { companions: betweenJournalsFor, reason });
       current = res.ledger;
+      entryIds.push(...res.created.map((e) => e.id));
       if (res.created.length > 0) posted += group.length;
     } catch (error) {
       if (!(error instanceof PostedLedgerError)) throw error;
       locked += group.length;
     }
   }
+  const wasWatermarks = start.posted.watermarks;
   current = { ...current, posted: { ...current.posted!, watermarks } };
   partChanged("posted");
   state.ledger = current;
   state.persistent = await savePart(state.ledger, "posted");
+  // In History, to be seen and undone as one (F26). Undo reverses what it
+  // posted and puts the watermarks back.
+  if (entryIds.length > 0 && state.persistent) {
+    await record(
+      "postingRun",
+      `${reason}: ${posted} journal${posted === 1 ? "" : "s"} posted`,
+      wasWatermarks === undefined ? {} : { watermarks: wasWatermarks },
+      { entryIds },
+      reason,
+    );
+  }
   return { posted, locked };
 }
 
