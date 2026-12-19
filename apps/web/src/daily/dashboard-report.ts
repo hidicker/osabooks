@@ -50,7 +50,13 @@ function settingsKey(year: number): string {
 export function renderDashboardSummary(onOpenFull: () => void): HTMLElement | null {
   if (state.ledger.transactions.length === 0 && (state.ledger.invoices ?? []).length === 0) return null;
   const today = localToday();
-  const year = taxYearOf(today);
+  // The latest year with anything in it, not today's: a year just begun, or
+  // a demo whose trading is all last year, showed no sales and a loss (F18).
+  const latest = [
+    ...state.ledger.transactions.map((t) => t.date),
+    ...(state.ledger.invoices ?? []).map((i) => i.issued),
+  ].reduce((a, b) => (b > a && b <= today ? b : a), "");
+  const year = taxYearOf(latest === "" ? today : latest);
   const { from: yearFrom, to: yearTo } = reportRange(year);
   const asAt = today < yearTo ? today : yearTo;
   const whole = currentReport({ from: yearFrom, to: asAt });
