@@ -1,3 +1,4 @@
+import { unconfirmedFor, unconfirmedWarning } from "./grants-page.js";
 import { redraw } from "../app.js";
 import { banksOfEntity, bookYears, postedJournals, record, saveManualJournals } from "../books.js";
 import { $, state } from "../state.js";
@@ -191,6 +192,10 @@ export function renderIr6Page(): void {
   });
   pick.append(when);
   body.append(pick);
+  // Said as IR9 says it (F44): a profit without them, or with only their
+  // suggestions, disagrees with the balance sheet without a word.
+  const waiting = unconfirmedWarning(unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)), "this IR6");
+  if (waiting !== null) body.append(waiting);
 
   // What is stored now: a field changed without a redraw must not undo another.
   const patch = (change: (draft: TrustInputs) => void, what: string): void => {
