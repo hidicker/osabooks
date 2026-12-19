@@ -79,8 +79,14 @@ const USER_KEY = "user";
  */
 export interface PayrollData {
   employerIrd?: string | undefined;
-  /** Small or large employer, which decides how soon each payday is filed. Small where unset. */
+  /**
+   * No longer read: it once set how soon each payday was filed, but the
+   * deadline depends on how it is filed (`filing`), not on size. Kept so
+   * books that hold it still load as they are.
+   */
   employerSize?: "small" | "large" | undefined;
+  /** How employment information is filed: a myIR upload (two working days) where unset, or paper (ten). */
+  filing?: "electronic" | "paper" | undefined;
   /** Who IR should contact about the payday filing return. */
   contact?: PayrollContact | undefined;
   /** Chart codes a pay run posts to; until wages, wages payable and PAYE payable are set, none post. */
