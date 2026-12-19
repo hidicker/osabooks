@@ -464,12 +464,31 @@ function ruleEditor(draft: RuleDraft, saveLabel: string): HTMLElement {
   save.className = "primary";
   save.textContent = saveLabel;
   save.addEventListener("click", () => {
-    const found = validateDraft(draft);
-    if (found.length > 0) {
-      problems.textContent = found.map((p) => p.message).join(" ");
-      return;
-    }
-    commitRule(draft);
+    void (async () => {
+      const found = validateDraft(draft);
+      if (found.length > 0) {
+        problems.textContent = found.map((p) => p.message).join(" ");
+        return;
+      }
+      // A rule looking for exactly what another does: only one of them ever
+      // codes a line, so the other is dead weight nobody sees (F23).
+      const twin = sameMatchAs(draft);
+      if (twin !== null) {
+        const { rule, index } = twin;
+        const edit = await askOnPage(
+          `Rule ${index + 1} already looks for ${matchSaid(rule) || "every line"} and codes it to ${rule.code}, ` +
+            `at priority ${rule.priority ?? 0}. Two rules for the same lines leave one that never codes anything.`,
+          "Edit that rule instead",
+          "Save this one as well",
+        );
+        if (edit) {
+          state.ruleDraft = toDraft(rule, index);
+          redraw("rules");
+          return;
+        }
+      }
+      commitRule(draft);
+    })();
   });
 
   const cancel = document.createElement("button");
@@ -487,6 +506,18 @@ function ruleEditor(draft: RuleDraft, saveLabel: string): HTMLElement {
   refresh();
   wrap.append(impact, problems, buttons);
   return wrap;
+}
+
+/** Another rule that looks for the same lines as this draft, if there is one. */
+function sameMatchAs(draft: RuleDraft): { rule: CategoryRule; index: number } | null {
+  const file = state.rules as RuleFileShape | undefined;
+  const mine = fromDraft(draft);
+  const key = (r: CategoryRule): string =>
+    JSON.stringify([matchSaid(r).toLowerCase(), r.account ?? "", r.sign ?? "", r.minAmount ?? null, r.maxAmount ?? null]);
+  const wanted = key(mine);
+  const rules = file?.rules ?? [];
+  const index = rules.findIndex((r, i) => i !== draft.index && key(r) === wanted);
+  return index < 0 ? null : { rule: rules[index]!, index };
 }
 
 /** Put an edited or new rule back into the set, in memory only. */
