@@ -1947,6 +1947,17 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined): Promi
     await tellOnPage(`Give the ${noun} a number.`);
     return;
   }
+  // Who it is for, and something on it: asked of a quote as of an invoice. A
+  // quote with neither was saved from an untouched form (F36).
+  const what = isEstimate(built) ? quoteWord().toLowerCase() : noun;
+  if (built.kind === "sales" && built.contact.trim() === "") {
+    await tellOnPage(`Who is the ${what} for? Choose or type the customer.`);
+    return;
+  }
+  if (!built.lines.some((l) => l.gross !== 0 || l.description.trim() !== "")) {
+    await tellOnPage(`The ${what} has nothing on it. Add a line.`);
+    return;
+  }
   const unreadable = unreadableAmounts();
   if (unreadable.length > 0) {
     await tellOnPage(`"${unreadable[0]}" is not an amount. Correct it, and save the ${noun} again.`);
