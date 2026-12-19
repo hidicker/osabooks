@@ -41,6 +41,24 @@ function deadRules(rules: readonly CategoryRule[]): Set<number> {
 }
 
 /**
+ * What a rule looks for, in words: its keyword, and each narrower condition.
+ * A rule from Xero that matches only on the other party's bank account has no
+ * keyword, and the list showed it blank, as if it matched everything (F11).
+ */
+function matchSaid(rule: CategoryRule): string {
+  const where = rule.where ?? {};
+  const said = [
+    rule.keyword ?? "",
+    where.otherParty ? `payee has "${where.otherParty}"` : "",
+    where.particulars ? `particulars has "${where.particulars}"` : "",
+    where.code ? `bank code has "${where.code}"` : "",
+    where.reference ? `reference has "${where.reference}"` : "",
+    where.otherPartyAccount ? `paid to/from ${where.otherPartyAccount}` : "",
+  ].filter((part) => part.trim() !== "");
+  return said.join(" + ");
+}
+
+/**
  * The coding rules, and editing them.
  *
  * A rule is a keyword and the code it implies. Together they are the reason a
@@ -199,7 +217,7 @@ export function renderRules(): void {
     .map((rule, index) => ({ rule, index }))
     .filter(({ rule }) =>
       matches(
-        `${rule.keyword ?? ""} ${rule.code} ${rule.account ?? ""} ${rule.contact ?? ""} ${rule.note ?? ""} ${rule.description ?? ""}`,
+        `${matchSaid(rule)} ${rule.code} ${rule.account ?? ""} ${rule.contact ?? ""} ${rule.note ?? ""} ${rule.description ?? ""}`,
       ),
     )
     .sort((a, b) => (b.rule.priority ?? 0) - (a.rule.priority ?? 0) || a.index - b.index);
@@ -262,7 +280,7 @@ export function renderRules(): void {
     const tr = document.createElement("tr");
     const cells = [
       String(rule.priority ?? 0),
-      rule.keyword ?? "",
+      matchSaid(rule),
       rule.account ?? "",
       rule.code,
       rule.contact ?? "",
