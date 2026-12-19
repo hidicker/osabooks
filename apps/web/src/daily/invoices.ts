@@ -28,7 +28,7 @@ import {
   proposalState,
   reclassify,
   stockAccounts,
-  stockTracked, stockShortRefusal } from "../books.js";
+  stockTracked, stockShortRefusal, inChosenEntity, chosenEntityName } from "../books.js";
 import { combobox } from "../combobox.js";
 import { renderRecurring } from "./recurring.js";
 import type { Combobox } from "../combobox.js";
@@ -2619,12 +2619,7 @@ export function renderInvoices(): void {
   // And with an entity chosen at the top, that entity's only, as Bills and the
   // aged reports have it: by the invoice's own entity, or its lines' accounts.
   const model = state.ledger.entities ?? emptyEntityModel();
-  const inEntity = (invoice: Invoice): boolean =>
-    state.entityFilter === "" ||
-    (invoice.entityId !== undefined
-      ? invoice.entityId === state.entityFilter
-      : invoice.lines.some((l) => model.accounts[l.accountCode.trim()] === state.entityFilter));
-  const shows = (invoice: Invoice): boolean => (!billsAvailable() || invoice.kind === "sales") && inEntity(invoice);
+  const shows = (invoice: Invoice): boolean => (!billsAvailable() || invoice.kind === "sales") && inChosenEntity(invoice);
   // Invoices that belong to no entity at all are seen only under All entities: said, not hidden.
   if (state.entityFilter !== "") {
     // Of those in play: one settled before the books start is not shown under
@@ -2658,6 +2653,21 @@ export function renderInvoices(): void {
           `the opening aged list does not have ${settledBefore === 1 ? "it" : "them"} as still owing.`,
       ),
     );
+  }
+  // With an entity chosen, said as that entity's, and how many the others hold.
+  const otherEntities =
+    state.entityFilter === ""
+      ? 0
+      : invoicesInPlay().filter((i) => (!billsAvailable() || i.kind === "sales") && !inChosenEntity(i)).length;
+  if (invoices.length === 0 && otherEntities > 0) {
+    body.append(
+      note(
+        `No invoices for ${chosenEntityName() || "the entity chosen"}. Choose All entities at the top to see ` +
+          `the other ${otherEntities}.`,
+      ),
+    );
+    customerPrepaymentsSection(body, new Map());
+    return;
   }
   if (invoices.length === 0) {
     body.append(
@@ -3601,7 +3611,13 @@ function customerPrepaymentsSection(
 
   if (list.length === 0) {
     if (!addingPrepayment) {
-      section.append(note("No customer deposits recorded. Use + Record Deposit on the bank line a deposit arrived on, then use it on the invoice when you raise one."));
+      section.append(
+        note(
+          all.length > 0
+            ? `No customer deposits for ${chosenEntityName() || "the entity chosen"}. Choose All entities at the top to see the other ${all.length}.`
+            : "No customer deposits recorded. Use + Record Deposit on the bank line a deposit arrived on, then use it on the invoice when you raise one.",
+        ),
+      );
     }
     body.append(section);
     return;

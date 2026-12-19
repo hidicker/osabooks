@@ -2984,6 +2984,25 @@ export function openingStockAccount(): { code: string; name: string } | undefine
   return found === undefined ? undefined : { code: found.code.trim(), name: found.name };
 }
 
+/**
+ * Whether a document is the chosen entity's, with one chosen at the top: by
+ * its own entity, or its lines' accounts. Every list of invoices narrows by
+ * this, so a page and its pickers agree (F34).
+ */
+export function inChosenEntity(invoice: Invoice): boolean {
+  if (state.entityFilter === "") return true;
+  const model = state.ledger.entities ?? emptyEntityModel();
+  return invoice.entityId !== undefined
+    ? invoice.entityId === state.entityFilter
+    : invoice.lines.some((l) => model.accounts[l.accountCode.trim()] === state.entityFilter);
+}
+
+/** The chosen entity's name, or "" with none chosen. */
+export function chosenEntityName(): string {
+  if (state.entityFilter === "") return "";
+  return (state.ledger.entities?.entities ?? []).find((e) => e.id === state.entityFilter)?.name ?? "";
+}
+
 /** Each stocked product's invoices and bills, as the stock tracking reads them. */
 export function stockTracked(
   adjustments: readonly StockAdjustment[] = state.ledger.stockAdjustments ?? [],
