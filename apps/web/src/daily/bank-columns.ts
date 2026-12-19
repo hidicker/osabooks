@@ -214,7 +214,7 @@ function card(one: Waiting, host: HTMLElement, importFiles: (files: File[]) => P
     count.textContent =
       `${read.transactions.length} line${read.transactions.length === 1 ? "" : "s"} would come in` +
       (several ? `, on ${accounts.size} accounts` : "") +
-      (read.problems.length > 0 ? `, ${read.problems.length} left out (totals and lines with no date)` : "") +
+      (read.problems.length > 0 ? `, ${read.problems.length} left out (totals, and lines with an unreadable date or amount, or 0.00)` : "") +
       ". Check the amounts: money out should be minus.";
     preview.append(count);
   } else {
