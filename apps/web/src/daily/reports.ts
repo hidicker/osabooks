@@ -4096,6 +4096,14 @@ function renderGstReturn(body: HTMLElement, year: number): void {
         `Confirm ${excluded.length === 1 ? "it" : "them"} on Reconcile before filing, or tick "Include unconfirmed (preview)".`;
       body.append(warn);
     }
+  } else {
+    // Said, since the provisional banner is not shown on this page (F5).
+    const warn = document.createElement("p");
+    warn.className = "journal-out";
+    warn.textContent =
+      "Preview: lines not yet confirmed on Reconcile are in these figures, as their suggestions code them. " +
+      "Confirm them before filing; the return as filed holds confirmed lines only.";
+    body.append(warn);
   }
   const assumed = result.lines.filter((line) => line.classification.assumed === true);
   if (assumed.length > 0) {
@@ -6197,7 +6205,11 @@ export function renderReportsPage(): void {
   // suggestion. Not held back: the figures are more useful with the likely
   // answer in them than without it, as long as nobody mistakes them for final.
   const entryPage = kind === "manual" || kind === "agents" || kind === "yearend" || kind === "gst";
-  if (basisNow !== "accrual" && chosenYearNow !== undefined && !entryPage) {
+  // The GST return leaves unconfirmed lines out unless "Include unconfirmed"
+  // is ticked, and says so for its own period: the banner's "included in these
+  // figures", for the whole year, contradicted it (F5).
+  const ownNote = kind === "gstreturn";
+  if (basisNow !== "accrual" && chosenYearNow !== undefined && !entryPage && !ownNote) {
     const provisional = provisionalNote(chosenYearNow);
     if (provisional) body.append(provisional);
   }
