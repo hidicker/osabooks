@@ -4241,6 +4241,15 @@ function renderGstReturn(body: HTMLElement, year: number): void {
         result.boxes.outcome === "refund"
           ? `a refund of ${money(result.boxes.box15)}`
           : `${money(result.boxes.box15)} to pay`;
+      // A preview holds lines nobody has confirmed: kept as filed, the record
+      // would say they were taxed as their suggestions guessed (P8).
+      if (gstIncludeUnconfirmed) {
+        await tellOnPage(
+          'This is a preview with unconfirmed lines in it. Untick "Include unconfirmed (preview)" to mark the ' +
+            "return as filed: the record is of confirmed lines only.",
+        );
+        return;
+      }
       // Lines left out of the return are left out of the filed record too,
       // and the GST lock then makes them hard to put in.
       if (
