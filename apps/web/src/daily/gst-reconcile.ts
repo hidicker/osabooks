@@ -1,5 +1,5 @@
 import { booksCountry, booksCurrency, booksMoney } from "../country.js";
-import { confirmedVarianceInput, gstBasis, varianceInput, recomputeVariance, record, recordFiledReturn, saveEntities, varianceStale } from "../books.js";
+import { confirmedVarianceInput, filedReturnsOf, gstBasis, returnsOfEntity, varianceInput, recomputeVariance, record, recordFiledReturn, saveEntities, varianceStale } from "../books.js";
 import { bookYearsEnded, gstContexts, myirCard } from "./myir-cards.js";
 import { gstAccountSection } from "./gst-account-panel.js";
 import { $, state } from "../state.js";
@@ -15,7 +15,6 @@ import {
   gstWithin,
   parseAmount,
   localToday,
-  sameRegistration,
 } from "@nzosa/core";
 import type { FiledReturn, GstReturnResult, VarianceNote } from "@nzosa/core";
 import { loadFiledReturns } from "../migrate/file-intake.js";
@@ -440,12 +439,8 @@ function filedReturnTools(): HTMLElement {
     ours = [];
   }
   const ended = ours.filter((r) => r.period.to < today);
-  const activeGst = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter)?.gstNumber?.trim() || undefined;
-  const held = new Set(
-    state.filed
-      .filter((f) => activeGst === undefined || f.registration === undefined || sameRegistration(f.registration, activeGst))
-      .map((f) => f.periodEnd),
-  );
+  const active = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter);
+  const held = new Set(filedReturnsOf(returnsOfEntity(active)).map((f) => f.periodEnd));
   const unfiled = ended.filter((r) => !held.has(r.period.to)).slice(-12).reverse();
 
   const actions = document.createElement("div");

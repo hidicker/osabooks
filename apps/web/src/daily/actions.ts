@@ -26,6 +26,8 @@ import {
   postedJournals,
   shareholderClosings,
   shareholderPositions,
+  filedReturnsOf,
+  returnsOfEntity,
 } from "../books.js";
 import { DIRECTORY_VIA, aiSuggestionFor, suggestFromDirectory } from "../ai.js";
 import { feedTieNow } from "./opening-balances.js";
@@ -106,9 +108,12 @@ function plural(n: number, one: string, many = `${one}s`): string {
 /** The GST periods whose returns fall due around now, for registered entities. */
 function gstDue(now: IsoDate): { periodEnd: IsoDate; due: IsoDate }[] {
   const model = state.ledger.entities ?? emptyEntityModel();
-  const registered = model.entities.some((e) => e.gstRegistered === true && e.kind !== "personal");
-  if (!registered || state.ledger.transactions.length === 0) return [];
-  const filed = new Set(state.filed.map((f) => f.periodEnd));
+  const registered = model.entities.filter((e) => e.gstRegistered === true && e.kind !== "personal");
+  if (registered.length === 0 || state.ledger.transactions.length === 0) return [];
+  // A period is done when every registered entity has filed for it: one
+  // entity's return does not file another's.
+  const filedBy = registered.map((e) => new Set(filedReturnsOf(returnsOfEntity(e)).map((f) => f.periodEnd)));
+  const filed = { has: (end: string): boolean => filedBy.every((s) => s.has(end)) };
   const from = state.ledger.transactions.reduce((min, t) => (t.date < min ? t.date : min), now);
   // A period the bank lines never reach is not one these books are doing.
   const last = state.ledger.transactions.reduce((max, t) => (t.date > max ? t.date : max), from);

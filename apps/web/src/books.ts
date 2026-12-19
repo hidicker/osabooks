@@ -1,6 +1,6 @@
 import { isCostOfSalesType, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
 import { redraw, showPage } from "./app.js";
-import { filedByPeriod, filedKey, sameRegistration,
+import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, type ReturnsOf,
   betweenEntityJournals,
   lineOwners,
   isSeparatePerson,
@@ -1488,6 +1488,27 @@ function settlementOf(transactionId: string): Settlement | undefined {
   };
 }
 
+/** How many entities in these books file GST returns of their own. */
+export function gstEntityCount(): number {
+  // Counted generously: one too many only keeps an older, unattributed
+  // record from being shown as an entity's; one too few would show it as two.
+  return (state.ledger.entities?.entities ?? []).filter((e) => reportsNetOfGst(e)).length;
+}
+
+/**
+ * The filed returns that are `who`'s: an entity's (its id and GST number),
+ * or every one when `who` is empty, as the books as a whole.
+ */
+export function filedReturnsOf(who: ReturnsOf): FiledReturn[] {
+  const n = gstEntityCount();
+  return state.filed.filter((f) => filedReturnIsFor(f, who, n));
+}
+
+/** An entity as the one whose returns are wanted. */
+export function returnsOfEntity(entity: { id: string; gstNumber?: string | undefined } | undefined): ReturnsOf {
+  return entity === undefined ? {} : { entityId: entity.id, gstNumber: entity.gstNumber?.trim() || undefined };
+}
+
 /**
  * Keep a filed return with the books, replacing any held for the same period.
  *
@@ -1499,7 +1520,7 @@ export async function recordFiledReturn(one: FiledReturn): Promise<void> {
   // The same registration however it was written: a co-owner's return marked
   // as filed under their GST number replaces the one myIR's file named by its
   // account, and leaves the other owner's alone.
-  const kept = state.filed.filter((f) => !(f.periodEnd === one.periodEnd && sameRegistration(f.registration, one.registration)));
+  const kept = state.filed.filter((f) => !(f.periodEnd === one.periodEnd && sameFiler(f, one)));
   const byPeriod = new Map(kept.map((f) => [filedKey(f), f]));
   byPeriod.set(filedKey(one), one);
   state.filed = [...byPeriod.values()].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));

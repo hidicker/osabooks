@@ -1,5 +1,5 @@
 import { redraw } from "../app.js";
-import { sameRegistration } from "@nzosa/core";
+import { sameFiler } from "@nzosa/core";
 import { allMyirCards } from "./myir-cards.js";
 import { asCsvText, confirmedVarianceInput, entityBankAccounts, recomputeVariance, record } from "../books.js";
 import { gstSummaryReturns } from "@nzosa/core";
@@ -637,7 +637,7 @@ export async function keepIrdRecord(
     // The same registration however it was written: a share already marked as
     // filed under the owner's GST number is the one myIR names by its account.
     const fresh = returns.filter(
-      (r) => !state.filed.some((f) => f.periodEnd === r.periodEnd && sameRegistration(f.registration, r.registration)),
+      (r) => !state.filed.some((f) => f.periodEnd === r.periodEnd && sameFiler(f, r)),
     );
     if (fresh.length > 0) {
       state.filed = [...state.filed, ...fresh].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));

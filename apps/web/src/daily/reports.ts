@@ -58,6 +58,9 @@ import {
   invoiceAssignments,
   betweenPlan,
   accountDecided,
+  gstEntityCount,
+  filedReturnsOf,
+  returnsOfEntity,
 } from "../books.js";
 import { renderBetweenReport } from "./between-report.js";
 import { accountingLines, currencyWarnings } from "../fx-books.js";
@@ -3874,9 +3877,7 @@ function renderGstReturn(body: HTMLElement, year: number): void {
         : state.filed.find((f) => f.periodEnd === result.period.to && sameRegistration(f.registration, filer.gstNumber))
       : filers.length > 0
         ? undefined
-        : entityGst !== undefined
-          ? state.filed.find((f) => f.periodEnd === result.period.to && (sameRegistration(f.registration, entityGst) || f.registration === undefined))
-          : state.filed.find((f) => f.periodEnd === result.period.to);
+        : filedReturnsOf(returnsOfEntity(entity)).find((f) => f.periodEnd === result.period.to);
   const money = (cents: Cents): string =>
     booksMoney(cents);
 
@@ -4180,10 +4181,46 @@ function renderGstReturn(body: HTMLElement, year: number): void {
   // other owners' for the same period.
   const asFiled = (status?: string): FiledReturn => {
     const reg = filer?.gstNumber ?? entityGst;
-    return reg !== undefined
-      ? { ...filedReturnFromOurs(result, status), registration: reg }
-      : filedReturnFromOurs(result, status);
+    // Who it was filed for, kept with it: with no GST number set, the entity
+    // is all that tells one entity's return from another's.
+    const ours = filedReturnFromOurs(result, status);
+    return {
+      ...ours,
+      ...(reg !== undefined ? { registration: reg } : {}),
+      ...(filer === undefined && entity !== undefined ? { entityId: entity.id } : {}),
+    };
   };
+  // A return marked as filed before returns were kept per entity says neither
+  // its registration nor its entity, so on books with several GST entities it
+  // is shown as nobody's. Whoever knows says whose it was, once.
+  const unplaced =
+    filed === undefined && filer === undefined && entity !== undefined && gstEntityCount() > 1
+      ? state.filed.find(
+          (f) => f.periodEnd === result.period.to && (f.registration ?? "") === "" && f.entityId === undefined,
+        )
+      : undefined;
+  if (unplaced !== undefined && entity !== undefined) {
+    const tie = document.createElement("div");
+    tie.className = "page-actions";
+    const was = document.createElement("button");
+    was.type = "button";
+    was.textContent = `It was ${entity.name}'s return`;
+    was.addEventListener("click", async () => {
+      // The same record, now saying whose it is: not a second one beside it.
+      state.filed = state.filed.filter((f) => f !== unplaced);
+      await recordFiledReturn({ ...unplaced, entityId: entity.id });
+      redraw("reports");
+    });
+    body.append(
+      note(
+        `A return for ${result.period.from} to ${result.period.to} (${money(unplaced.boxes.box15)}) was marked as filed ` +
+          "before these books kept which entity each return was for. If it was this entity's, say so; " +
+          "otherwise choose the entity it was for at the top of the page.",
+      ),
+      tie,
+    );
+    tie.append(was);
+  }
   if (filed === undefined && result.period.to < today) {
     const actions = document.createElement("div");
     actions.className = "page-actions";
@@ -5784,9 +5821,7 @@ function renderReportsHome(body: HTMLElement): void {
       const entity = reportingEntity();
       const agedAr = agedFor("sales", currentRange.to);
       const agedAp = agedFor("purchase", currentRange.to);
-      const entityGst = entity?.gstNumber?.trim() || undefined;
-      const gstRows = [...state.filed]
-        .filter((f) => entityGst === undefined || f.registration === undefined || sameRegistration(f.registration, entityGst))
+      const gstRows = filedReturnsOf(returnsOfEntity(entity))
         .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))
         .map((f) => ({
           periodEnd: f.periodEnd,
