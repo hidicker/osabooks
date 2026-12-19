@@ -3,7 +3,7 @@ import { redraw } from "../app.js";
 import { banksOfEntity, bookYears, postedJournals, record, saveManualJournals } from "../books.js";
 import { $, state } from "../state.js";
 import { savePart } from "../store.js";
-import { amountCell, download, nameCell, note } from "../ui.js";
+import { amountCell, download, nameCell, nameTableInputs, note } from "../ui.js";
 import { openMyirCopyView, type MyirCopyRow } from "./myir-copy-ui.js";
 import {
   BALANCE_PLACES,
@@ -117,6 +117,7 @@ function heading(text: string): HTMLElement {
 function wrapTable(table: HTMLElement): HTMLElement {
   const wrap = document.createElement("div");
   wrap.className = "table-scroll";
+  nameTableInputs(table);
   wrap.append(table);
   return wrap;
 }

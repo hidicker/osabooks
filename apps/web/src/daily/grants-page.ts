@@ -318,7 +318,7 @@ function linkPanel(grant: Grant, entity: Entity | undefined): HTMLElement {
 function reportBox(position: GrantPosition, entityName: string): HTMLElement {
   const box = document.createElement("div");
   box.className = "grant-report";
-  const rows = grantReportRows(position, entityName, today());
+  const rows = grantReportRows(position, entityName, today(), money);
   const table = document.createElement("table");
   table.className = "report-table";
   const body = document.createElement("tbody");

@@ -1,4 +1,5 @@
 import { confirmedJournals, confirmedVarianceInput, gstBasis, isPostedBankLine, reportEngine } from "../books.js";
+import { booksMoney } from "../country.js";
 import { chosenStartDate } from "../migrate/onboarding-state.js";
 import { agedFor } from "./aged-report.js";
 import { state } from "../state.js";
@@ -7,7 +8,6 @@ import { computeOurReturns } from "../variance.js";
 import {
   accountEntityKey,
   emptyEntityModel,
-  formatAmount,
   gstAccountReconciliation,
   isGstControlCode,
   signedBox15,
@@ -162,14 +162,14 @@ export function gstAccountSection(): HTMLElement | null {
     const tr = document.createElement("tr");
     const cells = [
       r.periodEnd,
-      formatAmount(r.returnsToDate),
-      formatAmount(r.paidToDate),
-      formatAmount(r.shouldOwe),
-      formatAmount(r.booksOwe),
-      ...(cashBasis ? [formatAmount(r.unpaidGst)] : []),
-      Math.abs(r.booksDifference) <= 100 ? "✓" : formatAmount(r.booksDifference),
-      r.irOwe === null ? "not loaded" : formatAmount(r.irOwe),
-      r.irDifference === null ? "" : Math.abs(r.irDifference) <= 100 ? "✓" : formatAmount(r.irDifference),
+      booksMoney(r.returnsToDate),
+      booksMoney(r.paidToDate),
+      booksMoney(r.shouldOwe),
+      booksMoney(r.booksOwe),
+      ...(cashBasis ? [booksMoney(r.unpaidGst)] : []),
+      Math.abs(r.booksDifference) <= 100 ? "✓" : booksMoney(r.booksDifference),
+      r.irOwe === null ? "not loaded" : booksMoney(r.irOwe),
+      r.irDifference === null ? "" : Math.abs(r.irDifference) <= 100 ? "✓" : booksMoney(r.irDifference),
     ];
     cells.forEach((text, i) => {
       const td = document.createElement("td");
@@ -207,8 +207,8 @@ export function gstAccountSection(): HTMLElement | null {
   if (last !== undefined && last.shouldOwe < 0 && last.paidToDate > last.returnsToDate * 1.5) {
     box.append(
       note(
-        `${formatAmount(last.paidToDate)} is coded to the GST account as paid to Inland Revenue, ` +
-          `against ${formatAmount(last.returnsToDate)} the returns ask for. Lines coded to the GST ` +
+        `${booksMoney(last.paidToDate)} is coded to the GST account as paid to Inland Revenue, ` +
+          `against ${booksMoney(last.returnsToDate)} the returns ask for. Lines coded to the GST ` +
           "account are taken as GST payments and refunds: check that each one is.",
       ),
     );
