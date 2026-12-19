@@ -8,7 +8,7 @@ import { depreciationStillToPost } from "@nzosa/core";
 import { bestAccountMatch, cashForecast, changeShare, dateLooksWrong, daysSalesOutstanding, grossMarginByItem, gstReturnFingerprint, isCreditNote, isPosted, formatChartOfAccounts, formatFixedAssets, periodSaid, salesBy, spreadsheetCell, localToday, documentKey, documentNumberOf } from "@nzosa/core";
 import type { IsoDate, OpeningBalances, OwingDocument, XeroHistoryEntry } from "@nzosa/core";
 import { manualJournalHistory } from "@nzosa/core";
-import { computeOurReturns } from "../variance.js";
+import { computeOurReturns, lineInReturnScope } from "../variance.js";
 import { renderCashFlow } from "./cash-flow-report.js";
 import { lockDateExceptionsCsv, renderLockDateExceptionsReport } from "./lock-dates.js";
 import { INCOME_HEAD, incomeRows } from "./income-rows.js";
@@ -4070,8 +4070,11 @@ function renderGstReturn(body: HTMLElement, year: number): void {
       }),
     );
     const transfers = state.ledger.transfers ?? {};
-    const excluded = varianceInput().transactions.filter(
+    const input = varianceInput();
+    const inScope = lineInReturnScope(input);
+    const excluded = input.transactions.filter(
       (t) =>
+        inScope(t) &&
         t.date >= result.period.from &&
         t.date <= result.period.to &&
         overrides[t.id]?.confirmed !== true &&
