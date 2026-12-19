@@ -3494,6 +3494,11 @@ function depositFitsInvoice(p: CustomerPrepayment, invoice: Invoice): boolean {
   return theirs === undefined || theirs === mine;
 }
 
+/** Whether an invoice is to the customer who paid the deposit. */
+function depositIsTheirs(p: CustomerPrepayment, invoice: Invoice): boolean {
+  return whoKey(invoice) === contactKey(p.contact);
+}
+
 /** Money received that is free to record as a deposit: in, unsettled, not yet coded by a person. */
 function depositLineChoices(): Transaction[] {
   const settled = invoiceAssignments();
@@ -3632,14 +3637,22 @@ function customerPrepaymentsSection(
     } else if (rem > 0 && openSales.some((b) => depositFitsInvoice(p, b.invoice))) {
       const sel = document.createElement("select");
       const fits = openSales.filter((b) => depositFitsInvoice(p, b.invoice));
-      const sameCustomer = fits.filter(
-        (b) => whoKey(b.invoice) === contactKey(p.contact),
-      );
-      for (const b of sameCustomer.length > 0 ? sameCustomer : fits) {
+      // The customer's own invoices first; another's are offered apart, and
+      // asked about, since using it there leaves both accounts wrong (F22).
+      const sameCustomer = fits.filter((b) => depositIsTheirs(p, b.invoice));
+      const others = fits.filter((b) => !depositIsTheirs(p, b.invoice));
+      const option = (b: (typeof fits)[number]): HTMLOptionElement => {
         const opt = document.createElement("option");
         opt.value = documentKey(b.invoice);
         opt.textContent = `${b.invoice.number} — ${b.invoice.contact} (${booksMoney(b.remaining)} owing)`;
-        sel.append(opt);
+        return opt;
+      };
+      sel.append(...sameCustomer.map(option));
+      if (others.length > 0) {
+        const group = document.createElement("optgroup");
+        group.label = `Not ${p.contact}'s`;
+        group.append(...others.map(option));
+        sel.append(group);
       }
       const applyBtn = document.createElement("button");
       applyBtn.type = "button";
@@ -3874,6 +3887,18 @@ async function useDeposit(
   if (target === undefined || before === undefined || p.liabilityAccount === undefined) return;
   if (!depositFitsInvoice(p, before)) {
     await tellOnPage(`${before.number} is another entity's invoice. A deposit pays only invoices of the entity whose bank it arrived in.`);
+    return;
+  }
+  if (
+    !depositIsTheirs(p, before) &&
+    !(await askOnPage(
+      `This deposit came from ${p.contact}, and ${before.number} is ${before.contact}'s. Used on it, ${before.contact}'s ` +
+        `invoice shows paid by money ${before.contact} never sent, and ${p.contact}'s deposit is that much less. ` +
+        "Use it there only if they asked for that.",
+      `Use it on ${before.contact}'s invoice`,
+      "Go back",
+    ))
+  ) {
     return;
   }
   let payment: OutsidePayment;
