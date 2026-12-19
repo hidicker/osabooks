@@ -327,6 +327,7 @@ function statementDisplay(): { label: (text: string) => string; money: (cents: n
 function lineRoles(): (code: string) => string {
   const lookups = reportLookups();
   const held = new Set<string>();
+  const banks = [...new Set(state.ledger.transactions.map((t) => t.account.trim()))].filter((id) => id !== "");
   for (const account of new Set(state.ledger.transactions.map((t) => t.account))) {
     const named = bankLabel(account);
     held.add(named);
@@ -344,6 +345,11 @@ function lineRoles(): (code: string) => string {
   }
   return (code) => {
     if (held.has(code)) return balanceSheetRole("Bank", code);
+    // A transfer coded to a bank account's chart entry reads "<id> <name>",
+    // with a name the import never used ("02-0536-0051930-001 Arrow Rock
+    // Trading"): a bank by its id, not an account to be given a type (F16).
+    const text = code.trim();
+    if (banks.some((id) => text.startsWith(`${id} `))) return balanceSheetRole("Bank", code);
     if (code.trim() === "(uncoded)") return "Not coded to an account yet";
     return lookups.roleOf(code) ?? "No account type set";
   };
