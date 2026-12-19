@@ -48,7 +48,7 @@ import { note } from "../ui.js";
 import { accountEntityKey, banksNeedingOwner, isShareholderCurrentAccount, emptyEntityModel, owedBetween, gstDueDate, gstPeriods, isCreditNote, isPosted, matchInvoices, storedFor, overdueTasks, endedWithMoneyLeft, grantOpen, reportsDue, localToday } from "@nzosa/core";
 import type { Cents, IsoDate } from "@nzosa/core";
 import { booksLocale, moneyPlaces, signedMoney } from "../country.js";
-import { booksCountry, noSalesTax } from "../country.js";
+import { booksCountry, noSalesTax, sayTax } from "../country.js";
 import { societyFiguresEntered } from "./society-report-page.js";
 import { taxYearEnd, taxYearEndSaid, taxYearOf, taxYearStart } from "../tax-year.js";
 import { suggestionsSection, suggestionsToLookAt } from "../suggested-inbox.js";
@@ -935,7 +935,7 @@ export function renderActions(): void {
       what.textContent = `${item.what} (${item.count})`;
       const detail = document.createElement("span");
       detail.className = "actions-detail";
-      detail.textContent = item.detail;
+      detail.textContent = sayTax(item.detail);
       go.append(dot, what, detail);
       go.addEventListener("click", () => {
         item.go();

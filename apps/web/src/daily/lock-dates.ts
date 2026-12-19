@@ -262,9 +262,9 @@ export function renderLockDates(): void {
     return input;
   };
   const gst = field(
-    "GST locked up to",
+    sayTax("GST locked up to"),
     locks.gst,
-    lastFiled === undefined ? "" : `Last GST return marked as filed: period to ${lastFiled}.`,
+    lastFiled === undefined ? "" : sayTax(`Last GST return marked as filed: period to ${lastFiled}.`),
   );
   // No sales tax, no returns to lock.
   if (noSalesTax()) gst.closest("label")!.hidden = true;
