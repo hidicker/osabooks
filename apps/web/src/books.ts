@@ -1717,10 +1717,13 @@ function claimCarriesGst(): CarriesGst {
  * Bank lines and split parts, from the same assignments the balances use.
  * Payments outside the bank are on the documents themselves.
  */
-export function datedInvoicePayments(): DatedPayment[] {
+export function datedInvoicePayments(options: { postedOnly?: boolean } = {}): DatedPayment[] {
   const byId = new Map(state.ledger.transactions.map((t) => [t.id, t]));
   const out: DatedPayment[] = [];
   for (const [id, document] of invoiceAssignments()) {
+    // Posted only: a receipt matched by a suggestion nobody has confirmed has
+    // no journal, so in the ledger the document is still owing.
+    if (options.postedOnly === true && !isPostedBankLine(bankLineOf(id))) continue;
     const colon = id.lastIndexOf(":");
     const direct = byId.get(id);
     if (direct !== undefined) {

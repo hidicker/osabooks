@@ -44,11 +44,16 @@ function controlCodes(): Set<string> {
  * Sales owing positive, bills claimable negative; an unapplied credit note
  * the other way. The GST account holds it from the day each was raised, and
  * no return counts it until it is paid.
+ *
+ * Paid means paid in the ledger: by a receipt or payment whose bank line is
+ * posted, as the postings and returns beside it are. A receipt matched only
+ * by a suggestion leaves the document owing here, so its GST is timing and
+ * not an unexplained difference.
  */
 function unpaidGstAt(day: string): Cents {
   let sum = 0;
   for (const [kind, sign] of [["sales", 1], ["purchase", -1]] as const) {
-    for (const contact of agedFor(kind, day).contacts) {
+    for (const contact of agedFor(kind, day, { postedPaymentsOnly: true }).contacts) {
       for (const item of contact.items) {
         const total = Math.abs(item.invoice.total);
         if (total === 0 || item.invoice.tax === 0) continue;
