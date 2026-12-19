@@ -425,13 +425,26 @@ function receiptAccounts(): { value: string; label: string }[] {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
-/** A Cash on hand account, added to the chart for takings to sit in. */
-async function addCashOnHand(): Promise<string> {
-  const taken = new Set(state.chart.map((a) => a.code.trim()));
+/**
+ * A Cash on hand account, added to the chart for takings to sit in: the
+ * sale's entity's, with its code ending (090KC), so its lines are posted
+ * with that entity frozen on them (P9). Made with a plain code and no owner,
+ * its line was posted with no entity at all (F33).
+ */
+async function addCashOnHand(entityId: string | undefined): Promise<string> {
+  const model = state.ledger.entities ?? emptyEntityModel();
+  const owner =
+    model.entities.find((e) => e.id === entityId) ?? (model.entities.length === 1 ? model.entities[0] : undefined);
+  if (owner === undefined && model.entities.length > 1) {
+    await tellOnPage("Choose whose sale this is at the top of the page first, so the cash account is that entity's.");
+    return "";
+  }
+  const ending = owner?.codeSuffix ?? "";
+  const taken = new Set(state.chart.map((a) => a.code.trim().toUpperCase()));
   let code = "";
   for (let n = 90; n < 100 && code === ""; n += 1) {
-    const candidate = String(n).padStart(3, "0");
-    if (!taken.has(candidate)) code = candidate;
+    const candidate = `${String(n).padStart(3, "0")}${ending}`;
+    if (!taken.has(candidate.toUpperCase())) code = candidate;
   }
   const account: Account = {
     code,
@@ -443,8 +456,14 @@ async function addCashOnHand(): Promise<string> {
   };
   const chart = [...state.chart, account];
   state.chart = chart;
-  state.ledger = { ...state.ledger, chart };
-  state.persistent = await savePart(state.ledger, "chart");
+  if (owner !== undefined && model.entities.length > 0) {
+    const entities = { ...model, accounts: { ...model.accounts, [accountEntityKey(account)]: owner.id } };
+    state.ledger = { ...state.ledger, chart, entities };
+    state.persistent = await savePart(state.ledger, "chart", "entities");
+  } else {
+    state.ledger = { ...state.ledger, chart };
+    state.persistent = await savePart(state.ledger, "chart");
+  }
   await record("chart", `${code} Cash on hand added, for sales receipts`, null, account, `${code}|Cash on hand`);
   return code === "" ? account.name : `${account.name} - ${code}`;
 }
@@ -971,7 +990,7 @@ export function renderInvoiceEditor(): void {
     }
     into.addEventListener("change", () => {
       if (into.value !== "new") return;
-      void addCashOnHand().then((made) => fillInto(made));
+      void addCashOnHand(draft.entityId ?? (state.entityFilter !== "" ? state.entityFilter : undefined)).then((made) => fillInto(made));
     });
     field(
       "Paid into",
