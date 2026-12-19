@@ -3466,7 +3466,7 @@ export async function keepAsCustomerCredit(t: Transaction, contact: string, sett
     code = free;
   }
   const overrides = state.ledger.overrides ?? {};
-  const label = canonicalCodeFor(code, knownCodes(state.rules, overrides)) ?? code;
+  const label = canonicalCodeFor(code, knownCodes(state.rules, overrides)) ?? accountLabelOf(code);
   const id = splitPartId(t.id, index);
   const nextParts: SplitPart[] = parts.map((p, i) =>
     i === index
@@ -3881,7 +3881,7 @@ function depositForm(list: readonly CustomerPrepayment[]): HTMLElement {
     const before = overrides[t.id] ?? null;
     const coded = {
       ...(before ?? {}),
-      code: canonicalCodeFor(code, knownCodes(state.rules, overrides)) ?? code,
+      code: canonicalCodeFor(code, knownCodes(state.rules, overrides)) ?? accountLabelOf(code),
       contact: who,
       treatment: (taxable ? "standard" : "out-of-scope") as GstTreatment,
       side: (taxable ? "sales" : "none") as GstSide,
