@@ -1138,6 +1138,7 @@ function varianceKey(): unknown[] {
     led.splits,
     led.transfers,
     led.entities,
+    led.posted,
     led.invoiceMatches,
     led.varianceNotes,
     led.journals,
@@ -1160,7 +1161,10 @@ export function recomputeVariance(): void {
     state.varianceRows = [];
     return;
   }
-  state.varianceRows = buildRows(filedByPeriod(state.filed), varianceInput());
+  // Confirmed lines only, as the GST return, the GST account and the returns
+  // listed to mark as filed are worked (P8): a filed return is set against what
+  // these books would have filed, so a line still unconfirmed is no difference.
+  state.varianceRows = buildRows(filedByPeriod(state.filed), confirmedVarianceInput().input);
 }
 
 /**

@@ -196,6 +196,25 @@ export function renderVariance(): void {
     body.append(warning);
   }
 
+  // "Ours" is what these books would file now: confirmed lines only, as the
+  // return itself is worked. Lines still to confirm are no difference yet,
+  // and said here so a gap that is only waiting on them reads as that.
+  const froms = rows.map((row) => row.computed?.period.from).filter((d): d is string => d !== undefined).sort();
+  const ends = rows.map((row) => row.periodEnd).sort();
+  const firstFrom = froms[0];
+  const lastEnd = ends[ends.length - 1];
+  if (firstFrom !== undefined && lastEnd !== undefined) {
+    const { unconfirmedCount: waiting } = confirmedVarianceInput({ from: firstFrom, to: lastEnd });
+    if (waiting > 0) {
+      const left = document.createElement("p");
+      left.className = "variance-note";
+      left.textContent =
+        `${waiting} bank line${waiting === 1 ? " in these periods is" : "s in these periods are"} not confirmed yet, ` +
+        "so, as on the GST return, they are not in Ours. Confirm them on Reconcile to bring them in.";
+      body.append(left);
+    }
+  }
+
   hint.textContent =
     "Box 8 less Box 12 on both sides, so late claims and year-end adjustments do not distort it. Click a period for its lines.";
 
