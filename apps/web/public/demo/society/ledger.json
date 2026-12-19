@@ -2883,7 +2883,8 @@
     "550": 100
    },
    "deductionApproved": true,
-   "incorporated": true
+   "incorporated": true,
+   "exemptKind": true
   }
  },
  "grants": [
