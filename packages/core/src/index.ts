@@ -575,3 +575,4 @@ export type {
   ReceiptBankMatch,
   ScannedReceipt,
 } from "./receipt-scan.js";
+export * from "./lock-watch.js";

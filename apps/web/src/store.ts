@@ -1192,6 +1192,17 @@ async function putPartNow(part: string, data: unknown): Promise<boolean> {
       });
       return false;
     }
+    if (response.status === 423) {
+      // Refused because it would change a locked period, as hosted books refuse
+      // with 42501. Not tried again: the same write would be refused again.
+      const body = (await response.json().catch(() => ({}))) as { error?: string };
+      markUnsaved(part);
+      tellAboutTrouble({
+        kind: "refused",
+        why: `${body.error ?? "That period is locked; move the lock date first."} Nothing was saved.`,
+      });
+      return false;
+    }
     if (!response.ok) {
       markUnsaved(part);
       tellAboutTrouble({
