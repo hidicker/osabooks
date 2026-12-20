@@ -4694,6 +4694,8 @@
       "711KC": "kea-coffee-roasters-limited",
       "720KC": "kea-coffee-roasters-limited",
       "721KC": "kea-coffee-roasters-limited",
+      "730KC": "kea-coffee-roasters-limited",
+      "731KC": "kea-coffee-roasters-limited",
       "740KC": "kea-coffee-roasters-limited",
       "741KC": "kea-coffee-roasters-limited",
       "800KC": "kea-coffee-roasters-limited",
@@ -4772,1195 +4774,1217 @@
       "code": "200KC",
       "name": "Sales",
       "type": "Revenue",
+      "detailType": "standard",
       "taxCode": "15% GST on Income",
       "description": "Income from any normal business activity",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "260KC",
       "name": "Other Revenue",
       "type": "Revenue",
+      "detailType": "standard",
       "taxCode": "15% GST on Income",
       "description": "Any other income that does not relate to normal business activities and is not recurring",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "270KC",
       "name": "Interest Income",
       "type": "Revenue",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Gross interest income (i.e. before deducting Residential Withholding Tax), such as bank interest",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "300KC",
       "name": "Depreciation Recovered",
       "type": "Other Income",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "301KC",
       "name": "Capital Gain (Loss) on Disposal of Assets",
       "type": "Revenue",
+      "detailType": "standard",
       "taxCode": "15% GST on Income",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "310KC",
       "name": "Cost of Goods Sold",
       "type": "Direct Costs",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Cost of goods sold by the business",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "400KC",
       "name": "Advertising",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred for advertising while trying to increase sales",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "401KC",
       "name": "ACC Levy Expenses",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "404KC",
       "name": "Bank Fees",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Fees charged by your bank for transactions regarding your bank account(s).",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "408KC",
       "name": "Cleaning",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred for cleaning  business property.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "412KC",
       "name": "Consulting & Accounting",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses related to paying consultants",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "413KC",
       "name": "Subcontractors (GST Registered)",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "414KC",
       "name": "Subcontractors (Not GST Registered)",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "416KC",
       "name": "Depreciation",
       "type": "Overhead",
+      "detailType": "depreciation_expense",
       "taxCode": "No GST",
       "description": "The amount of the asset's cost (based on the useful life) that was consumed during the period",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "depreciation_expense"
+      "entityKind": "business"
     },
     {
       "code": "420KC",
       "name": "Entertainment",
       "type": "Overhead",
+      "detailType": "non_deductible_expense",
       "taxCode": "15% GST on Expenses",
       "description": "50% of the total expense relating to business-related entertainment. E.g. shouting clients or employees  a drink or a meal etc.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "non_deductible_expense"
+      "entityKind": "business"
     },
     {
       "code": "424KC",
       "name": "Entertainment - Non deductible",
       "type": "Overhead",
+      "detailType": "non_deductible_expense",
       "taxCode": "No GST",
       "description": "Expenses paid by company for the business but are not deductable for income tax purposes.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "non_deductible_expense"
+      "entityKind": "business"
     },
     {
       "code": "425KC",
       "name": "Freight & Courier",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred on courier & freight costs",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "429KC",
       "name": "General Expenses",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "General expenses related to the running of the business.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "433KC",
       "name": "Insurance",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred for insuring the business' assets",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "437KC",
       "name": "Interest Expense",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Any interest expenses paid to IRD, business bank accounts or credit card accounts.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "441KC",
       "name": "Legal expenses",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred on any legal matters",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "445KC",
       "name": "Light, Power, Heating",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred for lighting, powering or heating the premises",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "446KC",
       "name": "Low Value Assets <1K",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "449KC",
       "name": "Motor Vehicle Expenses",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred on the running of company motor vehicles",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "453KC",
       "name": "Office Expenses",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "General expenses related to the running of the business office.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "461KC",
       "name": "Printing & Stationery",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred by the entity as a result of printing and stationery",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "469KC",
       "name": "Rent",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "The payment to lease a building or area.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "470KC",
       "name": "Loss on sale of Fixed Assets",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "473KC",
       "name": "Repairs and Maintenance",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred on a damaged or run down asset that will bring the asset back to its original condition.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "477KC",
       "name": "Salaries",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Payment to employees in exchange for their resources",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "478KC",
       "name": "KiwiSaver Employer Contributions",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "KiwiSaver employer contributions",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "485KC",
       "name": "Subscriptions",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "E.g. Magazines, professional bodies.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "489KC",
       "name": "Telephone & Internet",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenditure incurred from any business-related phone calls, phone lines, or internet connections",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "493KC",
       "name": "Travel - National",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Expenses incurred from domestic travel which has a business purpose",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "494KC",
       "name": "Travel - International",
       "type": "Overhead",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Expenses incurred from international travel which has a business purpose",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "495KC",
       "name": "Staff Training Expense",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "505KC",
       "name": "Income Tax Expense",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "A percentage of total earnings paid to the government.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "506KC",
       "name": "Stripe Fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "507KC",
       "name": "PayPal fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "PayPal fees",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "610KC",
       "name": "Accounts Receivable",
       "type": "Accounts Receivable",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Outstanding invoices the company has issued out to the client but has not yet received in cash at balance date.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "611KC",
       "name": "less Provision for Doubtful Debts",
       "type": "Current Asset",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "A provision anticipating that some of the accounts receivables will become bad debts.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "620KC",
       "name": "Prepayments",
       "type": "Current Asset",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "An expenditure that has been paid for in advance.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "625KC",
       "name": "Withholding tax paid",
       "type": "Current Asset",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Withholding tax paid",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "630KC",
       "name": "Inventory",
       "type": "Inventory",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Value of tracked items for resale.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "710KC",
       "name": "Office Equipment",
       "type": "Fixed Asset",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Office equipment that is owned and controlled by the business",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "711KC",
       "name": "Less Accumulated Depreciation on Office Equipment",
       "type": "Fixed Asset",
+      "detailType": "accumulated_depreciation",
       "taxCode": "No GST",
       "description": "The total amount of office equipment cost that has been consumed by the entity (based on the useful life)",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "accumulated_depreciation"
+      "entityKind": "business"
     },
     {
       "code": "720KC",
       "name": "Computer Equipment",
       "type": "Fixed Asset",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Computer equipment that is owned and controlled by the business",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "721KC",
       "name": "Less Accumulated Depreciation on Computer Equipment",
       "type": "Fixed Asset",
+      "detailType": "accumulated_depreciation",
       "taxCode": "No GST",
       "description": "The total amount of computer equipment cost that has been consumed by the business (based on the useful life)",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "accumulated_depreciation"
+      "entityKind": "business"
+    },
+    {
+      "code": "730KC",
+      "name": "Plant and Equipment",
+      "type": "Fixed Asset",
+      "detailType": "standard",
+      "taxCode": "15% GST on Expenses",
+      "description": "Machinery the business owns and uses to make what it sells",
+      "entity": "Kea Coffee Roasters Limited",
+      "gstTreatment": "standard",
+      "entityKind": "business"
+    },
+    {
+      "code": "731KC",
+      "name": "Less Accumulated Depreciation on Plant and Equipment",
+      "type": "Fixed Asset",
+      "detailType": "accumulated_depreciation",
+      "taxCode": "No GST",
+      "description": "The total amount of plant cost that has been consumed by the business (based on the useful life)",
+      "entity": "Kea Coffee Roasters Limited",
+      "gstTreatment": "out-of-scope",
+      "entityKind": "business"
     },
     {
       "code": "740KC",
       "name": "Motor Vehicle >1K",
       "type": "Fixed Asset",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Vehicles owned and controlled by the business",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "standard",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "741KC",
       "name": "Less Accumulated Depreciation – Vehicles",
       "type": "Fixed Asset",
+      "detailType": "accumulated_depreciation",
       "taxCode": "No GST",
       "description": "Accumulated Depreciation for Vehicle",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "accumulated_depreciation"
+      "entityKind": "business"
     },
     {
       "code": "800KC",
       "name": "Accounts Payable",
       "type": "Accounts Payable",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Outstanding invoices the company has received from suppliers but has not yet paid at balance date",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "801KC",
       "name": "Unpaid Expense Claims",
       "type": "Unpaid Expense Claims",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Expense claims typically made by employees/shareholder employees still outstanding.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "814KC",
       "name": "Wages Payable - Payroll",
       "type": "Current Liability",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Where this account is set as the nominated Wages Payable account within Payroll Settings, Xero allocates the net wage amount of each pay run created using Payroll to this account",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "816KC",
       "name": "Wages Deductions Payable",
       "type": "Current Liability",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "The amounts deducted from employee's wages due to be paid",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "820KC",
       "name": "GST",
       "type": "GST",
+      "detailType": "gst_control",
       "taxCode": "No GST",
       "description": "The balance in this account represents GST owing to or from the IRD. At the end of the GST period, it is this account that should be used to code against either the 'refunds from' or 'payments to' the IRD that will appear on the bank statement. Xero has been designed to use only one GST account to track GST on income and expenses, so there is no need to add any new GST accounts to Xero.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "gst_control"
+      "entityKind": "business"
     },
     {
       "code": "825KC",
       "name": "PAYE Payable",
       "type": "Current Liability",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "The amount of PAYE tax that is due to be paid",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "830KC",
       "name": "Income Tax",
       "type": "Current Liability",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "The amount of income tax that is due to be paid, also resident withholding tax paid on interest received.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "840KC",
       "name": "Historical Adjustment",
       "type": "Historical",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "For accountant adjustments",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "850KC",
       "name": "Suspense",
       "type": "Current Liability",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "An entry that allows an unknown transaction to be entered, so the accounts can still be worked on in balance and the entry can be dealt with later.",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "860KC",
       "name": "Rounding",
       "type": "Rounding",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "An adjustment entry to allow for rounding",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "877KC",
       "name": "Tracking Transfers",
       "type": "Tracking",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Transfers between tracking categories",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "900KC",
       "name": "Loan",
       "type": "Non-current Liability",
+      "detailType": "loan_payable",
       "taxCode": "No GST",
       "description": "Money that has been borrowed from a creditor",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "loan_payable"
+      "entityKind": "business"
     },
     {
       "code": "910KC",
       "name": "Loan from Director",
       "type": "Non-current Liability",
+      "detailType": "loan_payable",
       "taxCode": "No GST",
       "description": "Loan from directors",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "loan_payable"
+      "entityKind": "business"
     },
     {
       "code": "960KC",
       "name": "Retained Earnings",
       "type": "Retained Earnings",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Do not Use",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "standard"
+      "entityKind": "business"
     },
     {
       "code": "970KC",
       "name": "Owner Funds Introduced",
       "type": "Equity",
+      "detailType": "owner_capital",
       "taxCode": "No GST",
       "description": "Funds contributed by the owner",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "owner_capital"
+      "entityKind": "business"
     },
     {
       "code": "980KC",
       "name": "Owner Drawings",
       "type": "Equity",
+      "detailType": "owner_drawings",
       "taxCode": "No GST",
       "description": "Withdrawals by the owners",
       "entity": "Kea Coffee Roasters Limited",
       "gstTreatment": "out-of-scope",
-      "entityKind": "business",
-      "detailType": "owner_drawings"
+      "entityKind": "business"
     },
     {
       "code": "200RL",
       "name": "Rent received",
       "type": "Revenue",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Rent from tenants",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "260RL",
       "name": "Other rental income",
       "type": "Other Income",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Water recharged, insurance payouts, bond kept for damage",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "404RL",
       "name": "Bank fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Account and loan fees",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "412RL",
       "name": "Accounting fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Preparing the accounts and return",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "416RL",
       "name": "Depreciation",
       "type": "Depreciation",
+      "detailType": "depreciation_expense",
       "taxCode": "No GST",
       "description": "Chattels and fit-out, posted from the asset register",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "depreciation_expense"
+      "entityKind": "residential"
     },
     {
       "code": "420RL",
       "name": "Rates and water",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Council rates and water charges",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "429RL",
       "name": "Other expenses",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Advertising for tenants, travel to inspect, sundry costs",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "433RL",
       "name": "Insurance",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Building, contents and landlord insurance",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "437RL",
       "name": "Interest",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Mortgage interest on money borrowed for the property",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "441RL",
       "name": "Legal fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Tenancy and property legal costs",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "450RL",
       "name": "Property management fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Letting agent's collection and management fees",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "473RL",
       "name": "Repairs and maintenance",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Restoring the property to its condition; not improvements",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "493RL",
       "name": "Travel",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Travel to inspect or look after the property, including mileage",
       "entity": "17 Rimu Lane",
       "gstTreatment": "exempt",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "615RL",
       "name": "Held by property manager",
       "type": "Current Asset",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Rent a property manager has collected and not yet paid out; their payments to you are coded here",
       "entity": "17 Rimu Lane",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "740RL",
       "name": "Chattels and fit-out",
       "type": "Fixed Asset",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Depreciable items bought for the property",
       "entity": "17 Rimu Lane",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "802RL",
       "name": "Tenant bonds held",
       "type": "Current Liability",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Bond received from a tenant and paid to Tenancy Services",
       "entity": "17 Rimu Lane",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "standard"
+      "entityKind": "residential"
     },
     {
       "code": "970RL",
       "name": "Funds introduced",
       "type": "Equity",
+      "detailType": "owner_capital",
       "taxCode": "No GST",
       "description": "Owner's money paid into the property's accounts",
       "entity": "17 Rimu Lane",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "owner_capital"
+      "entityKind": "residential"
     },
     {
       "code": "980RL",
       "name": "Drawings",
       "type": "Equity",
+      "detailType": "owner_drawings",
       "taxCode": "No GST",
       "description": "Money taken out of the property's accounts by the owner",
       "entity": "17 Rimu Lane",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "residential",
-      "detailType": "owner_drawings"
+      "entityKind": "residential"
     },
     {
       "code": "200MS",
       "name": "Rent received",
       "type": "Revenue",
+      "detailType": "standard",
       "taxCode": "15% GST on Income",
       "description": "Rent from tenants",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "250MS",
       "name": "Outgoings recovered",
       "type": "Revenue",
+      "detailType": "standard",
       "taxCode": "15% GST on Income",
       "description": "Rates, insurance and running costs recharged to tenants",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "260MS",
       "name": "Other rental income",
       "type": "Other Income",
+      "detailType": "standard",
       "taxCode": "15% GST on Income",
       "description": "Insurance payouts and other property income",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "404MS",
       "name": "Bank fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Account and loan fees",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "412MS",
       "name": "Accounting fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Preparing the accounts and return",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "416MS",
       "name": "Depreciation",
       "type": "Depreciation",
+      "detailType": "depreciation_expense",
       "taxCode": "No GST",
       "description": "Chattels and fit-out, posted from the asset register",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "depreciation_expense"
+      "entityKind": "commercial"
     },
     {
       "code": "420MS",
       "name": "Rates and water",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Council rates and water charges",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "429MS",
       "name": "Other expenses",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Advertising for tenants, travel to inspect, sundry costs",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "433MS",
       "name": "Insurance",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Building, contents and landlord insurance",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "437MS",
       "name": "Interest",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Mortgage interest on money borrowed for the property",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "441MS",
       "name": "Legal fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Tenancy and property legal costs",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "450MS",
       "name": "Property management fees",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Letting agent's collection and management fees",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "473MS",
       "name": "Repairs and maintenance",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Restoring the property to its condition; not improvements",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "493MS",
       "name": "Travel",
       "type": "Expense",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Travel to inspect or look after the property, including mileage",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "615MS",
       "name": "Held by property manager",
       "type": "Current Asset",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Rent a property manager has collected and not yet paid out; their payments to you are coded here",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "740MS",
       "name": "Chattels and fit-out",
       "type": "Fixed Asset",
+      "detailType": "standard",
       "taxCode": "15% GST on Expenses",
       "description": "Depreciable items bought for the property",
       "entity": "4 Matai Street",
       "gstTreatment": "standard",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "802MS",
       "name": "Tenant bonds held",
       "type": "Current Liability",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Bond received from a tenant and paid to Tenancy Services",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "970MS",
       "name": "Funds introduced",
       "type": "Equity",
+      "detailType": "owner_capital",
       "taxCode": "No GST",
       "description": "Owner's money paid into the property's accounts",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "owner_capital"
+      "entityKind": "commercial"
     },
     {
       "code": "980MS",
       "name": "Drawings",
       "type": "Equity",
+      "detailType": "owner_drawings",
       "taxCode": "No GST",
       "description": "Money taken out of the property's accounts by the owner",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "owner_drawings"
+      "entityKind": "commercial"
     },
     {
       "code": "800MS",
       "name": "Accounts Payable",
       "type": "Accounts Payable",
+      "detailType": "standard",
       "taxCode": "No GST",
       "description": "Approved bills not yet paid",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "standard"
+      "entityKind": "commercial"
     },
     {
       "code": "820MS",
       "name": "GST",
       "type": "Current Liability",
+      "detailType": "gst_control",
       "taxCode": "No GST",
       "description": "GST owing to or from Inland Revenue",
       "entity": "4 Matai Street",
       "gstTreatment": "out-of-scope",
       "entityOwners": "Ana Whitcombe 50%; Tom Whitcombe 50%",
-      "entityKind": "commercial",
-      "detailType": "gst_control"
+      "entityKind": "commercial"
     }
   ],
   "openingBalances": {
@@ -5968,8 +5992,8 @@
     "source": "Last year's financial statements",
     "accounts": {
       "02-1234-0056789-000": 1800000,
-      "710KC": 1850000,
-      "711KC": -240500,
+      "730KC": 1850000,
+      "731KC": -240500,
       "740KC": 2400000,
       "610KC": 126500,
       "741KC": -320000,
@@ -5981,13 +6005,13 @@
     {
       "number": "FA-0001",
       "name": "Probat 12kg shop roaster",
-      "type": "Office Equipment",
+      "type": "Plant and Equipment",
       "status": "Registered",
       "purchased": "2024-04-12",
       "depreciationFrom": "2024-04-12",
       "cost": 1850000,
       "rate": 13,
-      "method": "Straight Line",
+      "method": "Diminishing Value",
       "averaging": "Full Month",
       "disposed": null
     },
@@ -6000,14 +6024,14 @@
       "depreciationFrom": "2024-08-03",
       "cost": 2400000,
       "rate": 20,
-      "method": "Straight Line",
+      "method": "Diminishing Value",
       "averaging": "Full Month",
       "disposed": null
     },
     {
       "number": "FA-0003",
       "name": "Packaging sealer",
-      "type": "Office Equipment",
+      "type": "Plant and Equipment",
       "status": "Registered",
       "purchased": "2025-09-19",
       "depreciationFrom": "2025-09-19",
@@ -6038,7 +6062,7 @@
       "narration": "Packaging sealer (FA-0003) paid for by the director personally, added to the director's loan",
       "lines": [
         {
-          "code": "Office Equipment - 710KC",
+          "code": "Plant and Equipment - 730KC",
           "amount": 368000,
           "description": "Packaging sealer",
           "gst": "INPUT2"
@@ -6529,7 +6553,7 @@
   "exampleAiSuggestions": [
     {
       "id": "3be726384a8b18f4",
-      "code": "710KC",
+      "code": "730KC",
       "confidence": 0.74,
       "because": "A coffee grinder at $2,500 before GST is equipment the roastery will use for years: an asset, not a cost.",
       "caution": "Over $1,000, so it is depreciated rather than written off. Add it to the fixed asset register."
