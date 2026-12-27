@@ -1,6 +1,14 @@
 import { markSidebar } from "./menu.js";
 import { returnBorrowed } from "./borrow.js";
+import {
+  confirmLeaveDirty,
+  isRestoringRoute,
+  syncRoute,
+  type ParsedRoute,
+  type RouteParams,
+} from "./router.js";
 import { $, state } from "./state.js";
+import { openCloudBookId } from "./store.js";
 import { keepingFocus } from "./ui.js";
 
 /**
@@ -157,7 +165,51 @@ const BOOK_WIDE_PAGES = new Set([
   "rules", "currencies", "items", "time", "opening", "import",
 ]);
 
-export function showPage(page: string, scrollTo?: "top" | "bottom" | number): void {
+export interface ShowPageOptions {
+  /** Optional record identifier (e.g. invoice number, report kind, transaction id). */
+  record?: string | undefined;
+  /** Whether to push, replace, or skip updating the URL hash. Defaults to push on page change. */
+  history?: "push" | "replace" | "none" | undefined;
+  /** Skip the unsaved-editor confirmation (e.g. after saving or forced reload). */
+  skipDirtyCheck?: boolean | undefined;
+}
+
+/** Build the canonical deep-link route for `page` and an optional `record` id. */
+export function routeFor(page: string, record?: string): ParsedRoute {
+  const bookId = openCloudBookId();
+  const params: RouteParams = {};
+  if (!BOOK_WIDE_PAGES.has(page) && state.entityFilter && state.entityFilter !== "all") {
+    params.entity = state.entityFilter;
+  }
+  let resolvedRecord = record;
+  if (page === "reports") {
+    const kind = document.querySelector<HTMLSelectElement>("#report-kind")?.value ?? "";
+    if (resolvedRecord === undefined && kind !== "" && kind !== "home") {
+      resolvedRecord = kind;
+    }
+    const year = document.querySelector<HTMLSelectElement>("#report-year")?.value ?? "";
+    if (/^\d{4}$/.test(year)) params.year = year;
+    const basis = document.querySelector<HTMLSelectElement>("#report-basis")?.value ?? "";
+    if (basis === "posted" || basis === "cash") params.basis = basis;
+  }
+  return {
+    ...(bookId !== "" ? { bookId } : {}),
+    page,
+    ...(resolvedRecord !== undefined && resolvedRecord !== "" ? { record: resolvedRecord } : {}),
+    params,
+  };
+}
+
+/** Update the current URL hash (push or replace) for the active page and optional record. */
+export function syncCurrentRoute(record?: string, mode: "push" | "replace" = "replace"): void {
+  syncRoute(routeFor(state.page, record), mode);
+}
+
+export function showPage(
+  page: string,
+  scrollTo?: "top" | "bottom" | number,
+  options?: ShowPageOptions,
+): void {
   // Arriving at a page half way down it is disorienting: the sections are all
   // one scrolling document, so the position simply carried over from wherever
   // you were on the last one. Only on an actual change of page, because this
@@ -166,6 +218,10 @@ export function showPage(page: string, scrollTo?: "top" | "bottom" | number): vo
   // The bank feed used to be a page of its own and is now a section of the
   // import page. A ledger saved before that still names it.
   if (page === "feed") page = "import";
+  const moved = state.page !== page;
+  if (moved && !isRestoringRoute() && options?.skipDirtyCheck !== true) {
+    if (!confirmLeaveDirty()) return;
+  }
   // The entity picker at the top only where the page follows it: on a page
   // that is the same for every entity, such as Settings, it read as though
   // the settings were the chosen entity's.
@@ -174,10 +230,13 @@ export function showPage(page: string, scrollTo?: "top" | "bottom" | number): vo
   // own steps, by moving them. Whatever it has, it gives back before anything
   // else draws -- including before the guided start draws again.
   returnBorrowed();
-  const moved = state.page !== page;
   state.page = page;
   for (const section of document.querySelectorAll<HTMLElement>("section.page")) {
     section.hidden = section.id !== `page-${page}`;
+  }
+  if (options?.history !== "none") {
+    const mode = options?.history ?? (moved ? "push" : "replace");
+    syncRoute(routeFor(page, options?.record), mode);
   }
   // A page's sub-links open under its menu item while it shows.
   for (const [id, owners] of [

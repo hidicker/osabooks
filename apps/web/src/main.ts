@@ -4,10 +4,18 @@ import { wirePresentation } from "./presentation.js";
 import { afterPress, watchBusyButtons } from "./busy.js";
 import { INBOX_FRESH_HOURS, readMorning, restoreMorning } from "./nightly.js";
 import { watchForSuggestions } from "./suggested-inbox.js";
-import { redraw, registerPages, showPage } from "./app.js";
+import { redraw, registerPages, routeFor, showPage, syncCurrentRoute } from "./app.js";
 import type { PageName } from "./app.js";
+import {
+  confirmLeaveDirty,
+  lastSyncedHash,
+  parseRoute,
+  routeUrl,
+  runInPopstate,
+  type ParsedRoute,
+} from "./router.js";
 import { pageAfterReload, reloadOnto } from "./reload-onto.js";
-import { authenticators, currentSession, passwordRecoveryPending, signedInWithCode, wireCloudIdleTimeout } from "./cloud.js";
+import { authenticators, currentSession, listBooks, passwordRecoveryPending, signedInWithCode, wireCloudIdleTimeout } from "./cloud.js";
 import { twoFactorOffered } from "./daily/two-factor-ui.js";
 import { applyModules } from "./modules.js";
 import {
@@ -71,6 +79,7 @@ import {
 } from "./daily/opening-balances.js";
 import {
   renderReconcile,
+  showOneLine,
   wireReconcile,
 } from "./daily/reconcile-page.js";
 import {
@@ -78,6 +87,9 @@ import {
   wireReports,
 } from "./daily/reports.js";
 import {
+  closeDocumentEditor,
+  editBill,
+  editInvoice,
   renderInvoiceEditor,
   renderInvoices,
   wireInvoices,
@@ -87,7 +99,7 @@ import { markActions, renderActions } from "./daily/actions.js";
 import { renderIrdRecords, wireIrdRecords } from "./daily/ird-records.js";
 import { renderRentalsPage } from "./daily/rentals-page.js";
 import { renderGrantsPage } from "./daily/grants-page.js";
-import { renderContacts } from "./daily/contacts-page.js";
+import { closeContactEditor, editContact, renderContacts } from "./daily/contacts-page.js";
 import { renderStatements } from "./daily/statements-page.js";
 import { renderBudgets } from "./daily/budgets-page.js";
 import { renderRegister, wireRegister } from "./daily/register-page.js";
@@ -96,7 +108,7 @@ import { renderClasses } from "./daily/classes-page.js";
 import { renderJobs } from "./daily/jobs-page.js";
 import { renderCurrencies } from "./daily/currencies-page.js";
 import { renderApps } from "./daily/apps-page.js";
-import { applyReportDefaults, renderSettings } from "./daily/settings-page.js";
+import { applyReportDefaults, openSetting, renderSettings } from "./daily/settings-page.js";
 import { renderTime } from "./daily/time-page.js";
 import { renderAuPayroll } from "./daily/au-payroll-page.js";
 import { renderUsPayroll } from "./daily/us-payroll-page.js";
@@ -169,6 +181,7 @@ import {
   setBeforeSave,
   keepBooksInMemory,
   backendKind,
+  openCloudBook,
   openCloudBookId,
   ledgerId,
   savesPending,
@@ -320,6 +333,23 @@ async function init(): Promise<void> {
     });
   }
   try {
+    // Capture any deep-link hash (`#/...`) before load() so cloud book links
+    // (`#/b/<bookId>/...`) open the target book on first load.
+    const initialRoute = parseRoute(location.hash);
+    let linkedBookMissing = false;
+    if (
+      initialRoute?.bookId !== undefined &&
+      signedIn() &&
+      initialRoute.bookId !== openCloudBookId().toLowerCase()
+    ) {
+      const available = await listBooks();
+      const targetBook = available.find((b) => b.id.toLowerCase() === initialRoute.bookId);
+      if (targetBook !== undefined) {
+        openCloudBook({ id: targetBook.id, name: targetBook.name });
+      } else {
+        linkedBookMissing = true;
+      }
+    }
     const loaded = await load();
     state.ledger = loaded.ledger;
     // The copy left at an old address (moved.ts), with nothing kept in this
@@ -587,17 +617,150 @@ async function init(): Promise<void> {
     // The copy left at an old address (moved.ts): nothing kept in this
     // browser, straight on to the new one; books kept here, offered as a
     // backup to restore there.
+    const forcedPage =
+      onto !== null ||
+      visitor ||
+      refused !== null ||
+      passwordRecoveryPending() ||
+      moved() ||
+      state.page === "books";
     if (moved()) {
       document.body.prepend(movedNotice(() => downloadBackupNow(ledgerName())));
       state.page = "books";
     }
 
-    showPage(state.page);
+    if (linkedBookMissing) {
+      state.startupMessage =
+        "That link points to a set of books you do not have access to. Showing your current books instead.";
+    }
+
+    if (!forcedPage && initialRoute !== null && !linkedBookMissing) {
+      runInPopstate(() => applyParsedRoute(initialRoute));
+      syncCurrentRoute(initialRoute.record, "replace");
+    } else {
+      showPage(state.page, undefined, { history: "replace", skipDirtyCheck: true });
+    }
     // Restored books that came back on the derived ledger move to the
     // Immutable General Ledger now, with their own rules and chart loaded.
     void upgradeRestoredBooks();
   } finally {
     dismissLoading();
+  }
+}
+
+/** Apply a parsed `#/...` deep link to the UI (used on initial load and browser Back/Forward). */
+function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean }): void {
+  const validPage = document.getElementById(`page-${route.page}`) !== null ? route.page : "reconcile";
+  if (validPage !== route.page) {
+    state.startupMessage = `Page “${route.page}” does not exist. Showing Reconcile instead.`;
+  }
+
+  // Restore entity filter if the entity exists in these books.
+  const entityIds = new Set((state.ledger.entities?.entities ?? []).map((e) => e.id));
+  const nextEntity = route.params.entity !== undefined && entityIds.has(route.params.entity)
+    ? route.params.entity
+    : "all";
+  if (state.entityFilter !== nextEntity) {
+    state.entityFilter = nextEntity;
+    const filterEl = document.getElementById("entity-filter");
+    if (filterEl instanceof HTMLSelectElement) filterEl.value = nextEntity;
+    state.reconcileAccounts = [];
+    state.checkAccounts = [];
+    state.varianceAccounts = [];
+    recomputeVariance();
+  }
+
+  // Restore report selector, year and basis before drawing Reports.
+  if (validPage === "reports") {
+    const kindEl = document.getElementById("report-kind");
+    if (kindEl instanceof HTMLSelectElement) {
+      const targetKind = route.record ?? "home";
+      const hasOption = [...kindEl.options].some((o) => o.value === targetKind);
+      kindEl.value = hasOption ? targetKind : "home";
+    }
+    if (route.params.year !== undefined) {
+      const yearEl = document.getElementById("report-year");
+      if (yearEl instanceof HTMLSelectElement && [...yearEl.options].some((o) => o.value === route.params.year)) {
+        yearEl.value = route.params.year;
+      }
+    }
+    if (route.params.basis !== undefined) {
+      const basisEl = document.getElementById("report-basis");
+      if (basisEl instanceof HTMLSelectElement) basisEl.value = route.params.basis;
+    }
+  }
+
+  showPage(validPage, "top", {
+    record: route.record,
+    history: options?.fromPopstate ? "none" : "replace",
+    skipDirtyCheck: true,
+  });
+
+  // On a cold load into #/reports/<kind>?year=..., #report-year options are
+  // populated by the first renderReportsPage() call above; apply year now if needed.
+  if (validPage === "reports" && route.params.year !== undefined) {
+    const yearEl = document.getElementById("report-year");
+    if (
+      yearEl instanceof HTMLSelectElement &&
+      yearEl.value !== route.params.year &&
+      [...yearEl.options].some((o) => o.value === route.params.year)
+    ) {
+      yearEl.value = route.params.year;
+      redraw("reports");
+    }
+  }
+
+  // Open or close record-level editors / focus views to match the URL.
+  if (validPage === "invoices") {
+    if (route.record !== undefined) {
+      const match = (state.ledger.invoices ?? []).find(
+        (i) => i.kind !== "purchase" && i.number.toLowerCase() === route.record?.toLowerCase(),
+      );
+      if (match !== undefined) editInvoice(match.number);
+      else {
+        closeDocumentEditor();
+        state.startupMessage = `Invoice ${route.record} was not found in these books.`;
+        showPage("invoices", "top", { history: "replace", skipDirtyCheck: true });
+      }
+    } else {
+      closeDocumentEditor();
+    }
+  } else if (validPage === "bills") {
+    if (route.record !== undefined) {
+      const match = (state.ledger.invoices ?? []).find(
+        (i) => i.kind === "purchase" && i.number.toLowerCase() === route.record?.toLowerCase(),
+      );
+      if (match !== undefined) editBill(match.number);
+      else {
+        closeDocumentEditor();
+        state.startupMessage = `Bill ${route.record} was not found in these books.`;
+        showPage("bills", "top", { history: "replace", skipDirtyCheck: true });
+      }
+    } else {
+      closeDocumentEditor();
+    }
+  } else if (validPage === "contacts") {
+    if (route.record !== undefined) {
+      const match = (state.ledger.contacts ?? []).find((c) => c.id === route.record);
+      if (match !== undefined) editContact(match.id);
+      else closeContactEditor();
+    } else {
+      closeContactEditor();
+    }
+  } else if (validPage === "reconcile") {
+    if (route.record !== undefined) {
+      const exists = state.ledger.transactions.some((t) => t.id === route.record);
+      if (exists) showOneLine(route.record);
+      else {
+        state.reconcileFocus = null;
+        redraw("reconcile");
+      }
+    } else if (state.reconcileFocus !== null) {
+      state.reconcileFocus = null;
+      redraw("reconcile");
+    }
+  } else if (validPage === "settings" && route.record !== undefined) {
+    openSetting(route.record);
   }
 }
 
@@ -614,13 +777,56 @@ function wireUp(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     ".sidebar-nav button[data-page], .sidebar-foot button[data-page]",
   )) {
-    button.addEventListener("click", () =>
+    button.addEventListener("click", (event) => {
+      const target = button.dataset["page"] ?? "reconcile";
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        window.open(routeUrl(routeFor(target)), "_blank");
+        return;
+      }
       afterPress(button, () => {
-        if (button.dataset["page"] === "reports") reportsFromMenu();
-        showPage(button.dataset["page"] ?? "reconcile");
-      }),
-    );
+        if (target === "reports") reportsFromMenu();
+        showPage(target);
+      });
+    });
+    button.addEventListener("auxclick", (event) => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      const target = button.dataset["page"] ?? "reconcile";
+      window.open(routeUrl(routeFor(target)), "_blank");
+    });
   }
+
+  window.addEventListener("popstate", () => {
+    const route = parseRoute(location.hash);
+    if (route === null) return;
+    if (!confirmLeaveDirty()) {
+      const prev = lastSyncedHash();
+      if (prev !== "") {
+        try {
+          history.pushState(null, "", `${location.pathname}${location.search}${prev}`);
+        } catch {
+          // Ignore in restricted origins.
+        }
+      }
+      return;
+    }
+    if (
+      route.bookId !== undefined &&
+      signedIn() &&
+      route.bookId !== openCloudBookId().toLowerCase()
+    ) {
+      void listBooks().then((available) => {
+        const targetBook = available.find((b) => b.id.toLowerCase() === route.bookId);
+        if (targetBook !== undefined) {
+          openCloudBook({ id: targetBook.id, name: targetBook.name });
+          location.reload();
+        }
+      });
+      return;
+    }
+    runInPopstate(() => applyParsedRoute(route, { fromPopstate: true }));
+  });
 
   $<HTMLSelectElement>("entity-filter").addEventListener("change", () => {
     state.entityFilter = $<HTMLSelectElement>("entity-filter").value;

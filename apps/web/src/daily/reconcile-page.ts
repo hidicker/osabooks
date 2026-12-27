@@ -7,7 +7,8 @@ import { afterNextFrame } from "../busy.js";
 import { xeroSettles } from "../migrate/coding-reconciliation.js";
 import { booksCountry, booksCurrency, booksLocale, noSalesTax, gstPercent, sayTax, taxTypeLabel } from "../country.js";
 import { offerAsset } from "./assets.js";
-import { redraw, showPage } from "../app.js";
+import { redraw, routeFor, showPage, syncCurrentRoute } from "../app.js";
+import { copyRouteLink } from "../router.js";
 import { lastFeedStatus } from "../feed-route.js";
 import {
   accountsForEditing,
@@ -234,17 +235,27 @@ export function renderReconcile(): void {
 
   // One line on its own, from "Show it": said, with the way back.
   if (state.reconcileFocus !== null) {
+    const focusedId = state.reconcileFocus;
     const back = document.createElement("button");
     back.type = "button";
     back.className = "small primary";
     back.textContent = "Show all lines";
     back.addEventListener("click", () => {
       state.reconcileFocus = null;
+      syncCurrentRoute(undefined, "replace");
       redraw("reconcile");
+    });
+    const copyLinkBtn = document.createElement("button");
+    copyLinkBtn.type = "button";
+    copyLinkBtn.className = "small";
+    copyLinkBtn.textContent = "Copy link";
+    copyLinkBtn.title = "Copy a direct link to this transaction";
+    copyLinkBtn.addEventListener("click", () => {
+      copyRouteLink(routeFor("reconcile", focusedId), copyLinkBtn);
     });
     const said = document.createElement("p");
     said.className = "loose-focus";
-    said.append("Showing one line", back);
+    said.append("Showing one line", back, copyLinkBtn);
     body.append(said);
   }
 
@@ -2898,6 +2909,7 @@ function looseEnds(
 /** Put one line on the screen by itself, and open what it needs. */
 export function showOneLine(id: string): void {
   state.reconcileFocus = id;
+  syncCurrentRoute(id, "push");
   redraw("reconcile");
   requestAnimationFrame(() => {
     const row = document.querySelector<HTMLElement>(`#reconcile-body [data-id="${CSS.escape(id)}"]`);

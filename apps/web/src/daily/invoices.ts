@@ -10,7 +10,8 @@ import { ensureSharedInvoicesLoaded, openOnlineInvoiceDialog, sharedMetaFor, sto
 import { COMMON_CURRENCIES } from "./currencies-page.js";
 import { giveDocument, heldJobs, jobChoices } from "./jobs-page.js";
 import type { InvoiceMessage } from "../store.js";
-import { redraw } from "../app.js";
+import { redraw, routeFor, syncCurrentRoute } from "../app.js";
+import { copyRouteLink, registerDirtyGuard } from "../router.js";
 import {
   addPostedAccount,
   bankLabel,
@@ -665,14 +666,31 @@ export function renderInvoiceEditor(): void {
 
   const box = document.createElement("div");
   box.className = "invoice-editor";
+  editorDirty = false;
+  box.addEventListener("input", () => { editorDirty = true; });
+  box.addEventListener("change", () => { editorDirty = true; });
 
+  const headRow = document.createElement("div");
+  headRow.className = "invoice-editor-head";
   const heading = document.createElement("h3");
   heading.textContent = existing
     ? `Edit ${existing.number}${asReceipt ? ", a sales receipt" : ""}`
     : creditFor !== null
       ? `New credit note for ${creditFor.number}`
       : `${asBill ? "New bill" : asReceipt ? "New sales receipt" : "New invoice"}${copiedFrom !== null ? `, copied from ${copiedFrom.number}` : ""}`;
-  box.append(heading);
+  headRow.append(heading);
+  if (existing !== undefined && existing.number !== "") {
+    const copyLinkBtn = document.createElement("button");
+    copyLinkBtn.type = "button";
+    copyLinkBtn.className = "small";
+    copyLinkBtn.textContent = "Copy link";
+    copyLinkBtn.title = `Copy a direct link to ${existing.number}`;
+    copyLinkBtn.addEventListener("click", () => {
+      copyRouteLink(routeFor(asBill ? "bills" : "invoices", existing.number), copyLinkBtn);
+    });
+    headRow.append(copyLinkBtn);
+  }
+  box.append(headRow);
 
   const grid = document.createElement("div");
   grid.className = "invoice-fields";
@@ -1806,7 +1824,9 @@ export function renderInvoiceEditor(): void {
   cancel.type = "button";
   cancel.textContent = "Cancel";
   cancel.addEventListener("click", () => {
+    editorDirty = false;
     editingInvoice = null;
+    syncCurrentRoute(undefined, "replace");
     renderInvoiceEditor();
   });
 
@@ -2055,7 +2075,9 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined): Promi
     built.number,
   );
   refusedDraft = null;
+  editorDirty = false;
   editingInvoice = null;
+  syncCurrentRoute(undefined, "replace");
   redraw("invoiceEditor");
   redraw("invoices");
   redraw("bills");
@@ -2164,7 +2186,9 @@ export async function voidDocument(doc: Invoice, options: { ask: boolean; why?: 
     after,
     doc.number,
   );
+  editorDirty = false;
   editingInvoice = null;
+  syncCurrentRoute(undefined, "replace");
   redraw("invoiceEditor");
   redraw("invoices");
   redraw("bills");
@@ -2188,7 +2212,9 @@ async function deleteInvoice(invoice: Invoice): Promise<void> {
     null,
     invoice.number,
   );
+  editorDirty = false;
   editingInvoice = null;
+  syncCurrentRoute(undefined, "replace");
   redraw("invoiceEditor");
   redraw("invoices");
   redraw("bills");
@@ -2260,10 +2286,7 @@ function editInvoiceCell(invoice: Invoice): HTMLTableCellElement {
   // Named for the invoice, so a screen reader does not hear "edit" fifteen times.
   edit.setAttribute("aria-label", `Edit ${invoice.number || "invoice"} for ${invoice.contact}`);
   edit.addEventListener("click", () => {
-    editorOn = "invoices";
-    editingInvoice = documentKey(invoice);
-    redraw("invoiceEditor");
-    $("invoice-editor").scrollIntoView({ block: "nearest" });
+    editInvoice(invoice.number);
   });
   td.append(edit);
 
@@ -3173,11 +3196,24 @@ export function startNewBill(): void {
   redraw("invoiceEditor");
 }
 
+let editorDirty = false;
+registerDirtyGuard(() => editingInvoice !== null && editorDirty);
+
+/** Close the invoice/bill editor (used by router Back/Forward navigation). */
+export function closeDocumentEditor(): void {
+  editorDirty = false;
+  if (editingInvoice === null) return;
+  editingInvoice = null;
+  renderInvoiceEditor();
+}
+
 /** Open an invoice in the editor, on the Invoices page. */
 export function editInvoice(number: string): void {
   editorOn = "invoices";
   editingInvoice = documentKey("sales", number);
+  editorDirty = false;
   newReceipt = false;
+  syncCurrentRoute(number, "push");
   redraw("invoiceEditor");
   document.getElementById("invoice-editor")?.scrollIntoView({ block: "nearest" });
 }
@@ -3186,6 +3222,8 @@ export function editInvoice(number: string): void {
 export function editBill(number: string): void {
   editorOn = "bills";
   editingInvoice = documentKey("purchase", number);
+  editorDirty = false;
+  syncCurrentRoute(number, "push");
   redraw("invoiceEditor");
   document.getElementById("bill-editor")?.scrollIntoView({ block: "nearest" });
 }

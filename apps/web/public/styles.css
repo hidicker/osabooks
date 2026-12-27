@@ -4653,6 +4653,15 @@ details.rental-year[open] > summary::before { content: "▾"; }
 .module-foot { padding: 0 0.85rem 0.6rem; font-size: 0.78rem; color: var(--muted); }
 .module-held { padding: 0.45rem 0.85rem; font-size: 0.8rem; color: var(--review); background: var(--review-bg); border-top: 1px solid var(--border); }
 
+.invoice-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.invoice-editor-head > h3 { margin: 0; }
+
 /* Presentation mode: boxes holding an IRD or bank number shown as dots. */
 .presenting .presentation-masked { -webkit-text-security: disc; text-security: disc; }
 .presentation-toggle {
