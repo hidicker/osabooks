@@ -1,7 +1,8 @@
 import { refreshPresentation } from "./presentation.js";
 import { afterPress } from "./busy.js";
-import { showPage, type PageName } from "./app.js";
+import { routeFor, showPage, syncCurrentRoute, type PageName } from "./app.js";
 import { toggleNarrow } from "./chrome.js";
+import { routeUrl, setDocumentTitle } from "./router.js";
 import { $, state } from "./state.js";
 import { applyModules } from "./modules.js";
 import { bankLabel, billsAvailable } from "./books.js";
@@ -78,7 +79,10 @@ function isMenuReport(kind: string): boolean {
 export function openReport(kind: string): void {
   const select = document.querySelector<HTMLSelectElement>("#report-kind");
   if (select) select.value = kind;
-  showPage("reports", "top");
+  showPage("reports", "top", {
+    record: kind === "home" ? undefined : kind,
+    history: "push",
+  });
 }
 
 /**
@@ -132,7 +136,13 @@ export function markSidebar(page: string): void {
   // The page name lives in the topbar rather than inside each section, so it
   // is read off the lit item rather than kept in a second list that could
   // drift from it.
-  $("page-title").textContent = active?.querySelector("span")?.textContent ?? "";
+  const pageTitle = active?.querySelector("span")?.textContent?.trim() ?? "";
+  $("page-title").textContent = pageTitle;
+  const reportLabel =
+    page === "reports" && kind !== "" && kind !== "home"
+      ? (document.querySelector<HTMLSelectElement>("#report-kind")?.selectedOptions[0]?.textContent?.trim() ?? "")
+      : "";
+  setDocumentTitle(reportLabel || pageTitle);
 
   const stored = storedGroups();
   const setupLeft =
@@ -715,7 +725,21 @@ function wireSearch(): void {
 
 export function wireMenu(): void {
   for (const button of document.querySelectorAll<HTMLButtonElement>(".sidebar-nav button[data-report]")) {
-    button.addEventListener("click", () => afterPress(button, () => openReport(button.dataset["report"] ?? "home")));
+    button.addEventListener("click", (event) => {
+      const kind = button.dataset["report"] ?? "home";
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        window.open(routeUrl(routeFor("reports", kind === "home" ? undefined : kind)), "_blank");
+        return;
+      }
+      afterPress(button, () => openReport(kind));
+    });
+    button.addEventListener("auxclick", (event) => {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      const kind = button.dataset["report"] ?? "home";
+      window.open(routeUrl(routeFor("reports", kind === "home" ? undefined : kind)), "_blank");
+    });
   }
   for (const heading of document.querySelectorAll<HTMLButtonElement>(".sidebar-nav .sidebar-heading")) {
     heading.addEventListener("click", () => {
@@ -727,8 +751,12 @@ export function wireMenu(): void {
     });
   }
   // Choosing a report from the picker can move the light between Reports and
-  // one of the report items.
-  $("report-kind").addEventListener("change", () => markSidebar(state.page));
+  // one of the report items, and updates the browser history.
+  $("report-kind").addEventListener("change", () => {
+    const kind = document.querySelector<HTMLSelectElement>("#report-kind")?.value ?? "";
+    syncCurrentRoute(kind === "home" || kind === "" ? undefined : kind, "push");
+    markSidebar(state.page);
+  });
   wireSearch();
   wireQuickAdd();
 }

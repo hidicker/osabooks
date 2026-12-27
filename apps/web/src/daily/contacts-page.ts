@@ -1,5 +1,5 @@
 import { isCostType, isIncomeType, isOperatingExpenseType, isValidIrdNumber, maskSsnTaxId, prepaymentRemaining } from "@nzosa/core";
-import { redraw } from "../app.js";
+import { redraw, syncCurrentRoute } from "../app.js";
 import { attachmentsControl } from "./attachments-ui.js";
 import { invoiceBalanceMap, record } from "../books.js";
 import { supplierFor } from "./invoices.js";
@@ -52,6 +52,20 @@ let filter: Filter = "all";
 let query = "";
 /** The id being edited, or "new" for a record not made yet. */
 let editing: string | null = null;
+
+/** Open a contact in the inline editor by id (used by Edit button and deep links). */
+export function editContact(id: string): void {
+  editing = id;
+  syncCurrentRoute(id, "push");
+  redraw("contacts");
+}
+
+/** Close the inline contact editor (used by router Back/Forward navigation). */
+export function closeContactEditor(): void {
+  if (editing === null) return;
+  editing = null;
+  redraw("contacts");
+}
 
 const KIND_WORD: Record<ContactKind, string> = { customer: "Customer", vendor: "Vendor", both: "Customer and vendor" };
 
@@ -681,6 +695,7 @@ function form(existing: Contact | null): HTMLElement {
       ...(bank.value.trim() !== "" ? { bankAccount: bank.value.trim() } : {}),
     };
     editing = null;
+    syncCurrentRoute(undefined, "replace");
     if (existing === null) {
       const next = mergeContacts(held(), [fields]);
       const added = next.find((c) => contactKey(c.name) === contactKey(said));
@@ -699,6 +714,7 @@ function form(existing: Contact | null): HTMLElement {
   cancel.textContent = "Cancel";
   cancel.addEventListener("click", () => {
     editing = null;
+    syncCurrentRoute(undefined, "replace");
     redraw("contacts");
   });
 
@@ -934,8 +950,7 @@ export function renderContacts(): void {
     edit.className = "small";
     edit.textContent = "Edit";
     edit.addEventListener("click", () => {
-      editing = contact.id;
-      redraw("contacts");
+      editContact(contact.id);
     });
     const toggle = document.createElement("button");
     toggle.type = "button";

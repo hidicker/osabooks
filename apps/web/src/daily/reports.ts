@@ -19,7 +19,8 @@ import { anyModuleOn, moduleOn, previousSystem } from "../modules.js";
 import { agedCsv, agedFor, agedTotal, renderAged } from "./aged-report.js";
 import { openLenderPack } from "./lender-pack.js";
 import { renderBankReconcile, bankReconcileCsv } from "./bank-reconcile-report.js";
-import { redraw, showPage } from "../app.js";
+import { redraw, routeFor, showPage, syncCurrentRoute } from "../app.js";
+import { copyRouteLink } from "../router.js";
 import { needsAttentionSection } from "./needs-attention.js";
 import { booksCheckSection } from "./books-check-ui.js";
 import { openMyirCopyView, type MyirCopyRow } from "./myir-copy-ui.js";
@@ -7977,19 +7978,36 @@ function downloadProfitAndLoss(): void {
 /** The five choices that decide which report is shown, and downloading it. */
 export function wireReports(): void {
 
-  $("report-basis").addEventListener("change", () => redraw("reports"));
+  $("report-basis").addEventListener("change", () => {
+    syncCurrentRoute(undefined, "replace");
+    redraw("reports");
+  });
   $("report-gst").addEventListener("change", () => redraw("reports"));
   $("report-unadjusted").addEventListener("change", () => redraw("reports"));
   $("report-columns").addEventListener("change", () => redraw("reports"));
 
   $("report-kind").addEventListener("change", () => redraw("reports"));
   $("report-owner").addEventListener("change", () => redraw("reports"));
-  $("report-year").addEventListener("change", () => redraw("reports"));
+  $("report-year").addEventListener("change", () => {
+    syncCurrentRoute(undefined, "replace");
+    redraw("reports");
+  });
   for (const id of ["report-period", "report-from", "report-to", "report-compare"]) {
     document.getElementById(id)?.addEventListener("change", () => redraw("reports"));
   }
   $("report-download").addEventListener("click", () => downloadReport());
-  $("report-download-excel").addEventListener("click", () => downloadExcelReport());
+  const excelBtn = $("report-download-excel");
+  excelBtn.addEventListener("click", () => downloadExcelReport());
+  if (document.getElementById("report-copy-link") === null) {
+    const copyBtn = document.createElement("button");
+    copyBtn.id = "report-copy-link";
+    copyBtn.type = "button";
+    copyBtn.className = "small";
+    copyBtn.textContent = "Copy link";
+    copyBtn.title = "Copy a direct link to this report, entity and year";
+    copyBtn.addEventListener("click", () => copyRouteLink(routeFor("reports"), copyBtn));
+    excelBtn.insertAdjacentElement("afterend", copyBtn);
+  }
 }
 
 /**

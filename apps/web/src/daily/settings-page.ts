@@ -312,9 +312,9 @@ let settingsQuery = "";
 /** Open Settings and jump straight to one setting row by its slug id. */
 export function openSetting(id: string): void {
   settingsQuery = "";
-  showPage("settings");
+  showPage("settings", undefined, { record: id, history: "push" });
   setTimeout(() => {
-    const row = document.querySelector<HTMLElement>(`#settings-body [data-setting-id="${id}"]`);
+    const row = document.querySelector<HTMLElement>(`#settings-body [data-setting-id="${CSS.escape(id)}"]`);
     if (row === null) return;
     row.scrollIntoView({ block: "center" });
     row.classList.add("row-found");
