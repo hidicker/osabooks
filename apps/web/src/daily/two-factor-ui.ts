@@ -2,6 +2,7 @@ import {
   authenticators,
   currentSession,
   giveCode,
+  isStrictOsfHost,
   removeAuthenticator,
   rpc,
   signedInWithCode,
@@ -73,7 +74,9 @@ export async function codeAskedFor(options?: {
     heading,
     note(
       options?.intro ??
-        "Your books open once you give it. This browser then stays signed in, so you are asked again only on a new computer or browser, or after signing out.",
+        (isStrictOsfHost()
+          ? "Your books open once you give it. For Inland Revenue security, sessions sign out after 30 minutes of inactivity (or 12 hours), and a fresh code is needed when signing back in."
+          : "Your books open once you give it. This browser stays signed in for up to 30 days (or 14 days of inactivity), so you are asked again only after that, on a new browser, or after signing out."),
     ),
   );
 

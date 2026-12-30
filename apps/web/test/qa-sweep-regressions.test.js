@@ -118,7 +118,16 @@ test("updatePassword sends current_password on PUT /auth/v1/user when current is
   };
 
   try {
-    const { updatePassword } = await import(pathToFileURL(cloudBundle).href);
+    const { updatePassword, isStrictOsfHost, sessionPolicyForHost } = await import(pathToFileURL(cloudBundle).href);
+
+    assert.equal(isStrictOsfHost("direct.osabooks.app"), true);
+    assert.equal(isStrictOsfHost("pro.osabooks.app"), true);
+    assert.equal(isStrictOsfHost("osabooks.app"), false);
+    assert.equal(isStrictOsfHost("127.0.0.1"), false);
+    assert.equal(sessionPolicyForHost("direct.osabooks.app").idleMs, 30 * 60 * 1000);
+    assert.equal(sessionPolicyForHost("direct.osabooks.app").maxMs, 12 * 60 * 60 * 1000);
+    assert.equal(sessionPolicyForHost("osabooks.app").idleMs, 14 * 24 * 60 * 60 * 1000);
+    assert.equal(sessionPolicyForHost("osabooks.app").maxMs, 30 * 24 * 60 * 60 * 1000);
 
     const resWithCurrent = await updatePassword("NewPass12345!", "OldPass12345!");
     assert.deepEqual(resWithCurrent, { ok: true });

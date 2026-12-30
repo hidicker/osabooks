@@ -51,8 +51,52 @@ let session: CloudSession | null = null;
 // holding it only in memory -- trades a real annoyance for no real gain.
 const SESSION_STARTED_KEY = "nzosa:session-started";
 const LAST_ACTIVITY_KEY = "nzosa:last-activity";
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
-const MAX_SESSION_MS = 12 * 60 * 60 * 1000;
+const STRICT_IDLE_TIMEOUT_MS = 30 * 60 * 1000;
+const STRICT_MAX_SESSION_MS = 12 * 60 * 60 * 1000;
+const FREE_IDLE_TIMEOUT_MS = 14 * 24 * 60 * 60 * 1000;
+const FREE_MAX_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+
+export interface SessionPolicy {
+  strict: boolean;
+  idleMs: number;
+  maxMs: number;
+  idleLabel: string;
+  maxLabel: string;
+}
+
+/**
+ * True on OsaBooks Direct / Pro hosts that connect to Inland Revenue Gateway
+ * Services and enforce IRD OSF REQ.07 / REQ.08 session timeouts.
+ */
+export function isStrictOsfHost(hostname?: string): boolean {
+  const host = (hostname ?? (typeof location !== "undefined" ? location.hostname : "")).toLowerCase();
+  return (
+    host === "direct.osabooks.app" ||
+    host === "pro.osabooks.app" ||
+    host.endsWith(".direct.osabooks.app") ||
+    host.endsWith(".pro.osabooks.app")
+  );
+}
+
+/** Session idle/max-lifetime policy for the current host. */
+export function sessionPolicyForHost(hostname?: string): SessionPolicy {
+  if (isStrictOsfHost(hostname)) {
+    return {
+      strict: true,
+      idleMs: STRICT_IDLE_TIMEOUT_MS,
+      maxMs: STRICT_MAX_SESSION_MS,
+      idleLabel: "30 minutes",
+      maxLabel: "12 hours",
+    };
+  }
+  return {
+    strict: false,
+    idleMs: FREE_IDLE_TIMEOUT_MS,
+    maxMs: FREE_MAX_SESSION_MS,
+    idleLabel: "14 days",
+    maxLabel: "30 days",
+  };
+}
 
 function readStoredTimestamp(key: string): number | null {
   try {
@@ -66,12 +110,13 @@ function readStoredTimestamp(key: string): number | null {
 }
 
 function sessionExpiryReason(now: number, lastActivity: number): string | null {
-  if (now - lastActivity >= IDLE_TIMEOUT_MS) {
-    return "Signed out after 30 minutes of inactivity. Sign in again to continue.";
+  const policy = sessionPolicyForHost();
+  if (now - lastActivity >= policy.idleMs) {
+    return `Signed out after ${policy.idleLabel} of inactivity. Sign in again to continue.`;
   }
   const startedAt = readStoredTimestamp(SESSION_STARTED_KEY);
-  if (startedAt !== null && now - startedAt >= MAX_SESSION_MS) {
-    return "Your sign-in session reached 12 hours. Sign in again to continue.";
+  if (startedAt !== null && now - startedAt >= policy.maxMs) {
+    return `Your sign-in session reached ${policy.maxLabel}. Sign in again to continue.`;
   }
   return null;
 }
