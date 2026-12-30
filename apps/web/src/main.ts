@@ -670,7 +670,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
     recomputeVariance();
   }
 
-  // Restore report selector, year and basis before drawing Reports.
+  // Restore report selector, year, basis, GST, comparison and period before drawing Reports.
   if (validPage === "reports") {
     const kindEl = document.getElementById("report-kind");
     if (kindEl instanceof HTMLSelectElement) {
@@ -688,6 +688,27 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
       const basisEl = document.getElementById("report-basis");
       if (basisEl instanceof HTMLSelectElement) basisEl.value = route.params.basis;
     }
+    const gstEl = document.getElementById("report-gst");
+    if (gstEl instanceof HTMLSelectElement) {
+      gstEl.value = route.params.gst ?? "net";
+    }
+    const compareEl = document.getElementById("report-compare");
+    if (compareEl instanceof HTMLInputElement) {
+      compareEl.checked = route.params.compare === "1";
+    }
+    const periodEl = document.getElementById("report-period");
+    if (periodEl instanceof HTMLSelectElement) {
+      const targetPeriod = route.params.period ?? "year";
+      if ([...periodEl.options].some((o) => o.value === targetPeriod)) {
+        periodEl.value = targetPeriod;
+      }
+    }
+    if (route.params.period === "custom") {
+      const fromEl = document.getElementById("report-from");
+      const toEl = document.getElementById("report-to");
+      if (fromEl instanceof HTMLInputElement && route.params.from !== undefined) fromEl.value = route.params.from;
+      if (toEl instanceof HTMLInputElement && route.params.to !== undefined) toEl.value = route.params.to;
+    }
   }
 
   showPage(validPage, "top", {
@@ -696,18 +717,48 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
     skipDirtyCheck: true,
   });
 
-  // On a cold load into #/reports/<kind>?year=..., #report-year options are
-  // populated by the first renderReportsPage() call above; apply year now if needed.
-  if (validPage === "reports" && route.params.year !== undefined) {
-    const yearEl = document.getElementById("report-year");
-    if (
-      yearEl instanceof HTMLSelectElement &&
-      yearEl.value !== route.params.year &&
-      [...yearEl.options].some((o) => o.value === route.params.year)
-    ) {
-      yearEl.value = route.params.year;
-      redraw("reports");
+  // On a cold load into #/reports/<kind>?year=...&period=...&from=...&to=...,
+  // #report-year and #report-period options are populated by the first
+  // renderReportsPage() call above; apply them now and redraw if needed.
+  if (validPage === "reports") {
+    let needsRedraw = false;
+    if (route.params.year !== undefined) {
+      const yearEl = document.getElementById("report-year");
+      if (
+        yearEl instanceof HTMLSelectElement &&
+        yearEl.value !== route.params.year &&
+        [...yearEl.options].some((o) => o.value === route.params.year)
+      ) {
+        yearEl.value = route.params.year;
+        needsRedraw = true;
+      }
     }
+    if (needsRedraw) redraw("reports");
+    let periodRedraw = false;
+    const periodEl = document.getElementById("report-period");
+    const targetPeriod = route.params.period ?? "year";
+    if (
+      periodEl instanceof HTMLSelectElement &&
+      !periodEl.hidden &&
+      periodEl.value !== targetPeriod &&
+      [...periodEl.options].some((o) => o.value === targetPeriod)
+    ) {
+      periodEl.value = targetPeriod;
+      periodRedraw = true;
+    }
+    if (targetPeriod === "custom") {
+      const fromEl = document.getElementById("report-from");
+      const toEl = document.getElementById("report-to");
+      if (fromEl instanceof HTMLInputElement && route.params.from !== undefined && fromEl.value !== route.params.from) {
+        fromEl.value = route.params.from;
+        periodRedraw = true;
+      }
+      if (toEl instanceof HTMLInputElement && route.params.to !== undefined && toEl.value !== route.params.to) {
+        toEl.value = route.params.to;
+        periodRedraw = true;
+      }
+    }
+    if (periodRedraw) redraw("reports");
   }
 
   // Open or close record-level editors / focus views to match the URL.

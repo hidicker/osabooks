@@ -25,13 +25,17 @@ const {
   parseRoute,
   formatRoute,
   syncRoute,
+  syncHashForCloudBookSwitch,
+  prepareHashForCloudBook,
   runInPopstate,
   isRestoringRoute,
   registerDirtyGuard,
   hasUnsavedEditorChanges,
+  confirmLeaveDirty,
 } = await import(pathToFileURL(routerBundle).href);
 
 const BOOK_UUID = "11111111-2222-3333-4444-555555555555";
+const BOOK_UUID_B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 
 test("parseRoute parses page, report, record, cloud bookId, and safe query params", () => {
   assert.deepEqual(parseRoute("#/reconcile"), { page: "reconcile", params: {} });
@@ -133,12 +137,123 @@ test("syncRoute pushes, replaces, deduplicates, and skips during popstate restor
   }
 });
 
-test("dirty guard reports unsaved editor state", () => {
+test("dirty guard reports unsaved editor state and discards on confirmed leave so it never re-prompts", () => {
   let dirty = false;
-  registerDirtyGuard(() => dirty);
+  let discards = 0;
+  registerDirtyGuard(
+    () => dirty,
+    () => {
+      discards += 1;
+      dirty = false;
+    },
+  );
   assert.equal(hasUnsavedEditorChanges(), false);
-  dirty = true;
-  assert.equal(hasUnsavedEditorChanges(), true);
-  dirty = false;
-  assert.equal(hasUnsavedEditorChanges(), false);
+
+  const origWindow = globalThis.window;
+  let promptCount = 0;
+  let answer = false;
+  globalThis.window = {
+    confirm: () => {
+      promptCount += 1;
+      return answer;
+    },
+  };
+  try {
+    dirty = true;
+    assert.equal(hasUnsavedEditorChanges(), true);
+
+    // Cancelling keeps the editor dirty and blocks leaving.
+    answer = false;
+    assert.equal(confirmLeaveDirty(), false);
+    assert.equal(promptCount, 1);
+    assert.equal(discards, 0);
+    assert.equal(dirty, true);
+
+    // Confirming calls discard() and clears dirty state so subsequent pages do not prompt again.
+    answer = true;
+    assert.equal(confirmLeaveDirty(), true);
+    assert.equal(promptCount, 2);
+    assert.equal(discards, 1);
+    assert.equal(dirty, false);
+    assert.equal(hasUnsavedEditorChanges(), false);
+
+    assert.equal(confirmLeaveDirty(), true);
+    assert.equal(promptCount, 2);
+  } finally {
+    globalThis.window = origWindow;
+  }
+});
+
+test("syncHashForCloudBookSwitch clears stale book hashes on switch but preserves matching deep links and auth callbacks", () => {
+  // Switching from Book A to Book B (or starting new set / moving books online) must clear Book A's hash.
+  assert.equal(syncHashForCloudBookSwitch(`#/b/${BOOK_UUID}/books`, BOOK_UUID_B), "");
+  assert.equal(syncHashForCloudBookSwitch("#/books", BOOK_UUID_B), "");
+  // Signing out or deleting active book clears any #/... hash.
+  assert.equal(syncHashForCloudBookSwitch(`#/b/${BOOK_UUID}/books`, null), "");
+  assert.equal(syncHashForCloudBookSwitch("#/invoices/INV-1", null), "");
+  // Deep link or popstate already targeting Book B is preserved.
+  assert.equal(syncHashForCloudBookSwitch(`#/b/${BOOK_UUID_B}/invoices/INV-0042`, BOOK_UUID_B), null);
+  // Renaming the currently open Book A preserves its hash.
+  assert.equal(syncHashForCloudBookSwitch(`#/b/${BOOK_UUID}/books`, BOOK_UUID), null);
+  // Non-route hashes (Supabase recovery/OAuth callbacks, in-page anchors) are never touched.
+  assert.equal(syncHashForCloudBookSwitch("#access_token=abc&type=recovery", BOOK_UUID_B), null);
+  assert.equal(syncHashForCloudBookSwitch("#import-feed", null), null);
+
+  // prepareHashForCloudBook updates location via history.replaceState before reload.
+  const origHistory = globalThis.history;
+  const origLocation = globalThis.location;
+  const fakeLoc = { pathname: "/", search: "", hash: `#/b/${BOOK_UUID}/books` };
+  let replaced = null;
+  globalThis.location = fakeLoc;
+  globalThis.history = {
+    replaceState: (_s, _t, url) => {
+      replaced = url;
+      fakeLoc.hash = "";
+    },
+  };
+  try {
+    prepareHashForCloudBook(BOOK_UUID_B);
+    assert.equal(replaced, "/");
+    assert.equal(fakeLoc.hash, "");
+  } finally {
+    globalThis.history = origHistory;
+    globalThis.location = origLocation;
+  }
+});
+
+test("report routes preserve custom period dates, comparison, and GST inclusive setting", () => {
+  const hash = formatRoute({
+    bookId: BOOK_UUID,
+    page: "reports",
+    record: "pl",
+    params: {
+      entity: "ent-1",
+      year: "2026",
+      basis: "cash",
+      period: "custom",
+      from: "2025-07-01",
+      to: "2025-09-30",
+      compare: "1",
+      gst: "gross",
+    },
+  });
+  assert.equal(
+    hash,
+    `#/b/${BOOK_UUID}/reports/pl?entity=ent-1&year=2026&basis=cash&period=custom&from=2025-07-01&to=2025-09-30&compare=1&gst=gross`,
+  );
+  assert.deepEqual(parseRoute(hash), {
+    bookId: BOOK_UUID,
+    page: "reports",
+    record: "pl",
+    params: {
+      entity: "ent-1",
+      year: "2026",
+      basis: "cash",
+      period: "custom",
+      from: "2025-07-01",
+      to: "2025-09-30",
+      compare: "1",
+      gst: "gross",
+    },
+  });
 });

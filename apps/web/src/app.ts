@@ -191,6 +191,25 @@ export function routeFor(page: string, record?: string): ParsedRoute {
     if (/^\d{4}$/.test(year)) params.year = year;
     const basis = document.querySelector<HTMLSelectElement>("#report-basis")?.value ?? "";
     if (basis === "posted" || basis === "cash") params.basis = basis;
+    const periodEl = document.querySelector<HTMLSelectElement>("#report-period");
+    if (periodEl !== null && !periodEl.hidden && periodEl.value !== "" && periodEl.value !== "year") {
+      params.period = periodEl.value;
+      if (periodEl.value === "custom") {
+        const from = document.querySelector<HTMLInputElement>("#report-from")?.value ?? "";
+        const to = document.querySelector<HTMLInputElement>("#report-to")?.value ?? "";
+        if (/^\d{4}-\d{2}-\d{2}$/.test(from)) params.from = from;
+        if (/^\d{4}-\d{2}-\d{2}$/.test(to)) params.to = to;
+      }
+    }
+    const compareEl = document.querySelector<HTMLInputElement>("#report-compare");
+    const compareLabel = document.getElementById("report-compare-label");
+    if (compareEl !== null && compareEl.checked && compareLabel?.hidden !== true) {
+      params.compare = "1";
+    }
+    const gstEl = document.querySelector<HTMLSelectElement>("#report-gst");
+    if (gstEl !== null && !gstEl.hidden && gstEl.value === "gross") {
+      params.gst = "gross";
+    }
   }
   return {
     ...(bookId !== "" ? { bookId } : {}),

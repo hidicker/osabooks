@@ -1,6 +1,7 @@
 import { record } from "./books.js";
 import { showPage } from "./app.js";
 import type { PageName } from "./app.js";
+import { askOnPage } from "./ui.js";
 import { onboarding, sourceForTheseBooks } from "./migrate/onboarding-state.js";
 import { state } from "./state.js";
 import { savePart } from "./store.js";
@@ -709,8 +710,24 @@ export function modulesPanel(redraw: () => void, only?: readonly ModuleId[], ope
         what.textContent = preset.what;
         btn.append(top, what);
         btn.addEventListener("click", () => {
-          btn.disabled = true;
-          void applyPreset(preset.id).then(redraw);
+          void (async () => {
+            const want = new Set(preset.on);
+            const turningOff = modulesHere()
+              .filter((m) => !MIGRATION_MODULES.has(m.id) && moduleOn(m.id) && !want.has(m.id))
+              .map((m) => m.name);
+            if (turningOff.length > 0) {
+              const ok = await askOnPage(
+                `Switch to "${preset.name}"?\n\nThis will hide: ${turningOff.join(", ")}.\n\n` +
+                  "Nothing in your books is deleted, and you can turn any module back on below at any time.",
+                "Apply profile",
+                "Cancel",
+              );
+              if (!ok) return;
+            }
+            btn.disabled = true;
+            await applyPreset(preset.id);
+            redraw();
+          })();
         });
         grid.append(btn);
       }
