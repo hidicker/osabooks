@@ -301,6 +301,33 @@ export function wireChrome(): void {
     // reconciled it last week found almost nothing left to reconcile, and a
     // demo updated since never reached them. One press gives the fresh books.
     if (isDemoBuild()) {
+      // Visitors arriving from OsaBooks Direct should be linked back to Direct,
+      // not prompted to "Get OsaBooks free".
+      const DEMO_FROM_KEY = "osabooks.demoFrom";
+      let fromDirect = false;
+      try {
+        const url = new URL(location.href);
+        if (url.searchParams.get("from") === "direct") {
+          fromDirect = true;
+          sessionStorage.setItem(DEMO_FROM_KEY, "direct");
+          url.searchParams.delete("from");
+          history.replaceState(history.state, "", url.toString());
+        } else if (sessionStorage.getItem(DEMO_FROM_KEY) === "direct") {
+          fromDirect = true;
+        } else if (/^https:\/\/(direct|pro)\.osabooks\.app(\/|$)/i.test(document.referrer)) {
+          fromDirect = true;
+          sessionStorage.setItem(DEMO_FROM_KEY, "direct");
+        }
+      } catch {
+        // Ignore storage or URL restrictions.
+      }
+      if (fromDirect) {
+        const cta = demoBanner.querySelector<HTMLAnchorElement>(".demo-banner-content a");
+        if (cta !== null) {
+          cta.href = "https://direct.osabooks.app/?open";
+          cta.textContent = "Open OsaBooks Direct";
+        }
+      }
       const again = document.createElement("button");
       again.type = "button";
       again.className = "demo-banner-again";
