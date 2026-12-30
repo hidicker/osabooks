@@ -1,4 +1,5 @@
 import { applyPartOps, copySize, entityId, partChanges, partCopy, writeQueue } from "@nzosa/core";
+import { prepareHashForCloudBook } from "./router.js";
 import type { Attachment, CreditAllocation, JobsHeld, LockedChange, PartCopy, PartOp, SuggestionDone, Wording, WordingKind, XeroHistoryEntry } from "@nzosa/core";
 import type {
   AuPayroll,
@@ -841,6 +842,9 @@ export function openCloudBook(book: { id: string; name: string } | null): void {
     // Not remembered, so the picker asks again next time.
   }
   cloudBook = book;
+  // Clear any stale `#/b/<oldBookId>/...` hash so the subsequent reload opens
+  // the newly selected books instead of bouncing back to the old book ID.
+  prepareHashForCloudBook(book?.id ?? null);
 }
 
 /** Which set of hosted books is open, for a screen that has to say. */

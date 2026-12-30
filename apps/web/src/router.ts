@@ -16,6 +16,11 @@ export interface RouteParams {
   entity?: string;
   year?: string;
   basis?: string;
+  period?: string;
+  from?: string;
+  to?: string;
+  compare?: "1";
+  gst?: "gross" | "net";
 }
 
 export interface ParsedRoute {
@@ -27,6 +32,8 @@ export interface ParsedRoute {
 
 const BOOK_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAGE_RE = /^[a-z0-9-]+$/;
+const PERIOD_RE = /^[a-z0-9-]+$/i;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function safeDecode(raw: string): string {
   try {
@@ -75,6 +82,15 @@ export function parseRoute(hash: string): ParsedRoute | null {
     if (year !== null && /^\d{4}$/.test(year)) params.year = year;
     const basis = sp.get("basis");
     if (basis === "posted" || basis === "cash") params.basis = basis;
+    const period = sp.get("period");
+    if (period !== null && period !== "" && period !== "year" && PERIOD_RE.test(period)) params.period = period;
+    const from = sp.get("from");
+    if (from !== null && ISO_DATE_RE.test(from)) params.from = from;
+    const to = sp.get("to");
+    if (to !== null && ISO_DATE_RE.test(to)) params.to = to;
+    if (sp.get("compare") === "1") params.compare = "1";
+    const gst = sp.get("gst");
+    if (gst === "gross" || gst === "net") params.gst = gst;
   }
 
   return {
@@ -106,8 +122,56 @@ export function formatRoute(route: ParsedRoute): string {
   if (route.params.basis === "posted" || route.params.basis === "cash") {
     sp.set("basis", route.params.basis);
   }
+  if (route.params.period !== undefined && route.params.period !== "" && route.params.period !== "year" && PERIOD_RE.test(route.params.period)) {
+    sp.set("period", route.params.period);
+  }
+  if (route.params.from !== undefined && ISO_DATE_RE.test(route.params.from)) {
+    sp.set("from", route.params.from);
+  }
+  if (route.params.to !== undefined && ISO_DATE_RE.test(route.params.to)) {
+    sp.set("to", route.params.to);
+  }
+  if (route.params.compare === "1") {
+    sp.set("compare", "1");
+  }
+  if (route.params.gst === "gross" || route.params.gst === "net") {
+    sp.set("gst", route.params.gst);
+  }
   const query = sp.toString();
   return `#/${parts.join("/")}${query === "" ? "" : `?${query}`}`;
+}
+
+/**
+ * Decide whether the browser hash should be cleared when switching cloud books
+ * (or switching to local/signed-out) before `location.reload()`.
+ *
+ * Returns `""` when a stale `#/...` route should be cleared so reload opens the
+ * newly chosen books rather than bouncing back to the old book ID in the hash.
+ * Returns `null` when the hash should be left alone (non-route hashes such as
+ * `#access_token=...`, or a deep link already targeting `nextBookId`).
+ */
+export function syncHashForCloudBookSwitch(hash: string, nextBookId: string | null): string | null {
+  if (!hash.startsWith("#/")) return null;
+  if (nextBookId !== null && nextBookId !== "") {
+    const parsed = parseRoute(hash);
+    if (parsed?.bookId !== undefined && parsed.bookId === nextBookId.toLowerCase()) {
+      return null;
+    }
+  }
+  return "";
+}
+
+/** Clear a stale `#/...` route hash before reloading into a different set of books. */
+export function prepareHashForCloudBook(nextBookId: string | null): void {
+  if (typeof location === "undefined" || typeof history === "undefined") return;
+  const next = syncHashForCloudBookSwitch(location.hash, nextBookId);
+  if (next === null) return;
+  lastRouteHash = next;
+  try {
+    history.replaceState(null, "", `${location.pathname}${location.search}${next}`);
+  } catch {
+    // Ignore in restricted origins.
+  }
 }
 
 /** Build a full shareable URL for a route, preserving the current origin, pathname and search. */
@@ -165,18 +229,22 @@ export function setDocumentTitle(pageLabel: string): void {
 
 // --- Dirty-form guards -----------------------------------------------------
 
-const dirtyGuards: Array<() => boolean> = [];
+const dirtyGuards: Array<{ isDirty: () => boolean; discard?: () => void }> = [];
 
-/** Register a predicate that returns true while an editor has unsaved changes. */
-export function registerDirtyGuard(guard: () => boolean): void {
-  dirtyGuards.push(guard);
+/**
+ * Register a predicate that returns true while an editor has unsaved changes,
+ * plus an optional `discard` callback invoked when the user confirms leaving
+ * so subsequent navigations do not re-prompt.
+ */
+export function registerDirtyGuard(guard: () => boolean, discard?: () => void): void {
+  dirtyGuards.push(discard !== undefined ? { isDirty: guard, discard } : { isDirty: guard });
 }
 
 /** True if any active editor reports unsaved changes. */
 export function hasUnsavedEditorChanges(): boolean {
   return dirtyGuards.some((g) => {
     try {
-      return g();
+      return g.isDirty();
     } catch {
       return false;
     }
@@ -187,7 +255,25 @@ export function hasUnsavedEditorChanges(): boolean {
 export function confirmLeaveDirty(): boolean {
   if (!hasUnsavedEditorChanges()) return true;
   if (typeof window === "undefined") return true;
-  return window.confirm("You have unsaved changes. Leave this screen and discard them?");
+  const leave = window.confirm("You have unsaved changes. Leave this screen and discard them?");
+  if (leave) {
+    for (const g of dirtyGuards) {
+      let dirty = false;
+      try {
+        dirty = g.isDirty();
+      } catch {
+        dirty = false;
+      }
+      if (dirty) {
+        try {
+          g.discard?.();
+        } catch {
+          // Ignore cleanup failure after user confirmed leaving.
+        }
+      }
+    }
+  }
+  return leave;
 }
 
 /** Copy a shareable deep link to the clipboard and briefly flash the button label. */

@@ -1,4 +1,5 @@
 import { CLEAR_PHRASE, clearEverything } from "../books.js";
+import { prepareHashForCloudBook } from "../router.js";
 import { $ } from "../state.js";
 import {
   archiveOther,
@@ -164,7 +165,9 @@ export async function chooseLedger(value: string): Promise<void> {
     return;
   }
   // Everything on screen belongs to the ledger that was open, so the honest
-  // thing is to start again rather than repaint around it.
+  // thing is to start again rather than repaint around it. Clear any stale
+  // route hash so the newly opened ledger starts cleanly.
+  prepareHashForCloudBook(null);
   location.reload();
 }
 

@@ -3197,7 +3197,10 @@ export function startNewBill(): void {
 }
 
 let editorDirty = false;
-registerDirtyGuard(() => editingInvoice !== null && editorDirty);
+registerDirtyGuard(
+  () => editingInvoice !== null && editorDirty,
+  () => closeDocumentEditor(),
+);
 
 /** Close the invoice/bill editor (used by router Back/Forward navigation). */
 export function closeDocumentEditor(): void {

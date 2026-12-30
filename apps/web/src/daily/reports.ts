@@ -7979,21 +7979,27 @@ function downloadProfitAndLoss(): void {
 export function wireReports(): void {
 
   $("report-basis").addEventListener("change", () => {
-    syncCurrentRoute(undefined, "replace");
     redraw("reports");
+    syncCurrentRoute(undefined, "replace");
   });
-  $("report-gst").addEventListener("change", () => redraw("reports"));
+  $("report-gst").addEventListener("change", () => {
+    redraw("reports");
+    syncCurrentRoute(undefined, "replace");
+  });
   $("report-unadjusted").addEventListener("change", () => redraw("reports"));
   $("report-columns").addEventListener("change", () => redraw("reports"));
 
   $("report-kind").addEventListener("change", () => redraw("reports"));
   $("report-owner").addEventListener("change", () => redraw("reports"));
   $("report-year").addEventListener("change", () => {
-    syncCurrentRoute(undefined, "replace");
     redraw("reports");
+    syncCurrentRoute(undefined, "replace");
   });
   for (const id of ["report-period", "report-from", "report-to", "report-compare"]) {
-    document.getElementById(id)?.addEventListener("change", () => redraw("reports"));
+    document.getElementById(id)?.addEventListener("change", () => {
+      redraw("reports");
+      syncCurrentRoute(undefined, "replace");
+    });
   }
   $("report-download").addEventListener("click", () => downloadReport());
   const excelBtn = $("report-download-excel");
