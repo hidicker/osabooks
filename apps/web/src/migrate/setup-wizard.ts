@@ -2117,7 +2117,24 @@ async function finishSeeding(): Promise<void> {
   postSeededBooks();
 }
 
+let changingDemo = false;
+
+/**
+ * Open a set of demo books. One change at a time: a second choice made while
+ * the first is being asked about or loaded is left alone, rather than put a
+ * second question on top of it.
+ */
 export async function loadDemoData(button: HTMLButtonElement, persona?: string): Promise<void> {
+  if (changingDemo) return;
+  changingDemo = true;
+  try {
+    await openDemoData(button, persona);
+  } finally {
+    changingDemo = false;
+  }
+}
+
+async function openDemoData(button: HTMLButtonElement, persona?: string): Promise<void> {
   const which = persona ?? currentDemoPersona();
   const landing = DEMO_PERSONAS.find((p) => p.id === which)?.page ?? "reconcile";
   if (writesToFolder()) {

@@ -4,7 +4,7 @@ import { bookYearsEnded, gstContexts, myirCard } from "./myir-cards.js";
 import { gstAccountSection } from "./gst-account-panel.js";
 import { $, state } from "../state.js";
 import { save } from "../store.js";
-import { computeOurReturns, detailFor } from "../variance.js";
+import { type DetailLine, computeOurReturns, detailFor } from "../variance.js";
 import type { VarianceRow } from "../variance.js";
 import { fillAccounts, unresolvedNote } from "../widgets.js";
 import {
@@ -20,7 +20,6 @@ import type { FiledReturn, GstReturnResult, VarianceNote } from "@nzosa/core";
 import { loadFiledReturns } from "../migrate/file-intake.js";
 import { chosenStartDate } from "../migrate/onboarding-state.js";
 import { askOnPage, note, tellOnPage, wideTable } from "../ui.js";
-import { taxWithin } from "@nzosa/core";
 import { offerGstLock } from "./lock-dates.js";
 
 /**
@@ -283,7 +282,7 @@ function renderDetail(row: VarianceRow): HTMLElement {
     `. Filed GST ${formatAmount(detail.filedGst)}, ours ${formatAmount(detail.ourGst)}.`;
   wrap.append(summary);
 
-  const section = (heading: string, lines: readonly { date: string; amount: number; who: string; what: string }[]) => {
+  const section = (heading: string, lines: readonly DetailLine[]) => {
     if (lines.length === 0) return;
     const h = document.createElement("h4");
     h.textContent = `${heading} (${lines.length})`;
@@ -296,7 +295,7 @@ function renderDetail(row: VarianceRow): HTMLElement {
       for (const [index, text] of [
         line.date,
         formatAmount(line.amount),
-        formatAmount(taxWithin(line.amount)),
+        formatAmount(line.gst),
         line.who,
         line.what,
       ].entries()) {

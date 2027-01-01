@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  companyIncomeTax, formatChartOfAccounts, grantLineKind, grantPosition, grantReportRows, nzPaymentFile,
+  companyIncomeTax, formatChartOfAccounts, grantLineKind, grantPosition, grantReportRows, namePartsOf, namePartsToKeep, nzPaymentFile,
   ownerRentalSchedule, parseChartOfAccounts, rentalSchedule, suggestGrantLineKind, vehicleAdjustment,
 } from "../dist/index.js";
 
@@ -75,4 +75,15 @@ test("a bank file is not made for a day gone, or for nobody (F82)", () => {
   assert.throws(() => nzPaymentFile({ ...base, due: "2026-10-24", payments: pay }), /has gone/);
   assert.throws(() => nzPaymentFile({ ...base, due: "2026-10-25", payments: [] }), /nobody to pay/);
   assert.equal(nzPaymentFile({ ...base, due: "2026-10-25", payments: pay }).count, 1);
+});
+
+test("an employee's name parts follow a new name unless they say something more", () => {
+  const split = { first: "Ana", middle: "", last: "Rimu" };
+  assert.deepEqual(namePartsToKeep("Ana Rimu", split), {});
+  const renamed = { id: "a", name: "Ana Kauri", details: namePartsToKeep("Ana Rimu", split) };
+  assert.equal(namePartsOf(renamed).last, "Kauri");
+  const fuller = namePartsToKeep("Ana Rimu", { first: "Anahera", middle: "Mere", last: "Rimu" });
+  assert.equal(namePartsOf({ id: "a", name: "Ana Rimu", details: fuller }).middle, "Mere");
+  const dropped = namePartsToKeep("Ana Mere Rimu", split);
+  assert.equal(namePartsOf({ id: "a", name: "Ana Mere Rimu", details: dropped }).middle, "", "a middle name taken out stays out");
 });

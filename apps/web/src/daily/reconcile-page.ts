@@ -774,6 +774,12 @@ function renderLine(one: Suggestion, codes: readonly string[]): HTMLElement {
   splitButton.textContent = (state.ledger.splits ?? {})[one.transaction.id]
     ? "Edit split"
     : "Split";
+  // Both ends of a transfer are bank accounts: there is nothing to divide, and
+  // a split saved on one was never used.
+  if ((state.ledger.transfers ?? {})[one.transaction.id] !== undefined && (state.ledger.splits ?? {})[one.transaction.id] === undefined) {
+    splitButton.disabled = true;
+    splitButton.title = "This line is one side of a transfer. Unlink the transfer first to split it.";
+  }
   splitButton.addEventListener("click", () => {
     state.splitting =
       state.splitting === one.transaction.id ? null : one.transaction.id;

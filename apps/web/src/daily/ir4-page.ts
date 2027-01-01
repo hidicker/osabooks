@@ -559,9 +559,12 @@ export function renderIr4Page(): void {
   label.append("Dividend to be paid, in cash $ ", dollarsBox(undefined, (v) => { dividendNow = v; show(); }));
   const first = document.createElement("label");
   first.className = "year-end-field";
-  first.append("First dividend this tax year, in cash $ ", dollarsBox(undefined, (v) => { firstNet = v; show(); }), " with credit $ ", dollarsBox(undefined, (v) => { firstCredit = v; show(); }));
+  first.append("First dividend this tax year, in cash $ ", dollarsBox(undefined, (v) => { firstNet = v; show(); }));
+  const firstWith = document.createElement("label");
+  firstWith.className = "year-end-field";
+  firstWith.append("Credit attached to that first dividend $ ", dollarsBox(undefined, (v) => { firstCredit = v; show(); }));
   first.title = "If one was already paid this tax year, its ratio is the benchmark for this one.";
-  calc.append(label, first, out);
+  calc.append(label, first, firstWith, out);
   body.append(calc);
 
   const btnRow = document.createElement("div");

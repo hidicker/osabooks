@@ -5975,8 +5975,8 @@ function reportsHint(basis: string, kind: string): string {
   }
   if (kind === "gstreturn") {
     return (
-      "Built from your coding on the payments basis, the same way the GST reconciliation " +
-      "compares with a filed return. Choose a period; click a box for the lines behind it."
+      `Built from your coding on the ${gstBasis() === "accruals" ? "invoice basis: GST counts on the invoice or bill date" : "payments basis: GST counts when the money moves"}, ` +
+      "the same way the GST reconciliation compares with a filed return. Choose a period; click a box for the lines behind it."
     );
   }
   if (kind === "rentals") {
@@ -6056,7 +6056,7 @@ function reportsHint(basis: string, kind: string): string {
     );
   }
   return (
-    sayTax("Derived from your posted ledger on a cash basis, excluding GST. ") +
+    "Derived from your posted ledger on a cash basis. " +
     "Invoices and bills are recognised on their payment date rather than when raised."
   );
 }

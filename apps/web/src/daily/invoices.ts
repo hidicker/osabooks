@@ -2816,6 +2816,10 @@ export function renderInvoices(): void {
 
   const needle = searchFold($<HTMLInputElement>("invoice-search").value.trim());
   const hit = (text: string) => needle === "" || searchFold(text).includes(needle);
+  /** A list's heading: how many are in it, and how many of them the search shows. */
+  const counted = (heading: HTMLElement, words: string, rows: HTMLElement, total: number): void => {
+    heading.textContent = `${words} (${needle === "" ? total : `${rows.childElementCount} of ${total}`})`;
+  };
 
   // --- proposals first: they are the only rows asking for anything ---
   // Accepted ones leave: they are answered, and sit below Matched as
@@ -2916,6 +2920,7 @@ export function renderInvoices(): void {
       tr.append(editInvoiceCell(invoice));
       draftBody.append(tr);
     }
+    counted(draftHeading, "Drafts", draftBody, drafts.length);
     draftTable.append(draftHead, draftBody);
     body.append(wideTable(draftTable));
   }
@@ -2940,6 +2945,7 @@ export function renderInvoices(): void {
       tr.append(editInvoiceCell(invoice));
       voidBody.append(tr);
     }
+    counted(voidHeading, "Voided", voidBody, voided.length);
     voidTable.append(voidHead, voidBody);
     body.append(wideTable(voidTable));
   }
@@ -2970,6 +2976,7 @@ export function renderInvoices(): void {
       tr.append(editInvoiceCell(invoice));
       quoteBody.append(tr);
     }
+    counted(quoteHeading, `${quoteWord()}s`, quoteBody, quotes.length);
     quoteTable.append(quoteHead, quoteBody);
     body.append(wideTable(quoteTable));
   }
@@ -3020,6 +3027,7 @@ export function renderInvoices(): void {
       tr.append(editInvoiceCell(invoice));
       tbody.append(tr);
     }
+    counted(heading, "Owing", tbody, owing.length);
     table.append(head, tbody);
     body.append(wideTable(table));
   }
@@ -3145,7 +3153,7 @@ export function renderInvoices(): void {
     tbody.append(tr);
   }
 
-  heading.textContent = `Matched (${result.matched.length + settledByHand + elsewhere})`;
+  counted(heading, "Matched", tbody, result.matched.length + settledByHand + elsewhere);
   table.append(head, tbody);
   body.append(wideTable(table));
 
@@ -3189,6 +3197,7 @@ export function renderInvoices(): void {
       tr.append(why);
       accBody.append(tr);
     }
+    counted(accHeading, "Accepted differences", accBody, acceptedDifferences.length);
     accTable.append(accHead, accBody);
     body.append(wideTable(accTable));
   }

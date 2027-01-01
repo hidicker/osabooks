@@ -7,6 +7,7 @@ import {
   employeeDetailsProblems,
   generateEmployeeDetailsCsv,
   namePartsOf,
+  namePartsToKeep,
   splitName,
   localToday,
 } from "@nzosa/core";
@@ -155,9 +156,9 @@ export function employeeDetailsFields(existing: Employee | undefined): { box: HT
     const v = (input: HTMLInputElement | HTMLSelectElement): string => input.value.trim();
     const out: EmployeeDetails = {
       ...(v(title) !== "" ? { title: v(title) } : {}),
-      ...(v(first) !== "" ? { firstName: v(first) } : {}),
-      ...(v(middle) !== "" ? { middleName: v(middle) } : {}),
-      ...(v(last) !== "" ? { lastName: v(last) } : {}),
+      // Against the name the form opened with: parts that only repeated it
+      // follow a new one.
+      ...namePartsToKeep(existing?.name ?? "", { first: v(first), middle: v(middle), last: v(last) }),
       ...(v(dob) !== "" ? { dateOfBirth: v(dob) as IsoDate } : {}),
       ...(v(email) !== "" ? { email: v(email) } : {}),
       ...(v(mobile) !== "" ? { mobile: v(mobile) } : {}),
@@ -223,9 +224,11 @@ export function employeeDetailsFile(container: HTMLElement, payroll: PayrollData
       else chosen?.delete(employee.id);
     });
     const name = namePartsOf(employee);
+    const onFile = `${name.first} ${name.middle} ${name.last}`.replace(/\s+/g, " ").trim();
     label.append(
       tick,
-      ` ${name.first} ${name.last}`.replace(/\s+/g, " ") +
+      ` ${employee.name}` +
+        (onFile !== employee.name.trim().replace(/\s+/g, " ") ? ` (on the file as ${onFile})` : "") +
         (employee.finishDate !== undefined ? ` -- leaving ${employee.finishDate}` : employee.startDate !== undefined ? ` -- started ${employee.startDate}` : ""),
     );
     list.append(label);

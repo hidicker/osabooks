@@ -137,7 +137,7 @@ function writeDetail(one: FiledReturn, mine: GstReturnResult): void {
   // Import GST is already a tax figure bound for Box 13, not a rated line;
   // including it here would compare it against a gross amount.
   const oursLines = mine.lines
-    .filter((line) => line.classification.side !== "imports")
+    .filter((line) => line.classification.side !== "imports" && line.classification.treatment === "standard")
     .map((line) => {
       return {
         date: line.transaction.date,

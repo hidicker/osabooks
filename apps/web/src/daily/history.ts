@@ -300,7 +300,7 @@ export function renderHistory(): void {
   const table = document.createElement("table");
   table.className = "report-table owner-table";
   const head = document.createElement("thead");
-  head.innerHTML = "<tr><th>When</th><th>Who</th><th>What</th><th>Change</th><th></th></tr>";
+  head.innerHTML = "<tr><th>When</th><th>Who</th><th class='report-name'>What</th><th class='report-name'>Change</th><th></th></tr>";
   const tbody = document.createElement("tbody");
 
   for (const event of shown) {

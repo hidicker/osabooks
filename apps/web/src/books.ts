@@ -3710,6 +3710,11 @@ export function bookYears(): number[] {
       return start !== undefined && i.issued < start ? [i.issued, start] : [i.issued];
     }),
   ];
+  // A document taken back out still has its entry and the reversal in the
+  // ledger: their year stays on offer, or nobody could open it to see them.
+  for (const entry of Object.values(state.ledger.posted?.entries ?? {})) {
+    if (entry.sourceRef?.startsWith("doc:") === true) dates.push(entry.date);
+  }
   const years = new Set(dates.filter((d) => d !== "").map((d) => taxYearOf(d)));
   for (const use of state.ledger.vehicleUse ?? []) years.add(use.year);
   // Books brought across with only their opening balances so far -- from a

@@ -1759,7 +1759,7 @@ main:has(#page-check:not([hidden])) { max-width: none; }
 .entity-chip > span { flex: 0 1 20rem; }
 .owner-table th { text-align: right; font-size: 0.7rem; text-transform: uppercase;
   letter-spacing: 0.03em; padding: 0.3rem 0.5rem; color: var(--muted, #667); }
-.owner-table th:first-child, .owner-table th:nth-child(2) { text-align: left; }
+.owner-table th:first-child, .owner-table th:nth-child(2), .owner-table th.report-name { text-align: left; }
 
 .extra-add { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.4rem 0 1.5rem; }
 .extra-add input, .extra-add select { font-size: 0.85rem; }
@@ -2056,6 +2056,7 @@ main:has(#page-check:not([hidden])) { max-width: none; }
   color: var(--muted, #667); }
 .who-label input { font-size: 0.85rem; max-width: 10rem; }
 #history-body .owner-table td.report-name { white-space: normal; overflow-wrap: anywhere; }
+.grant-linked { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .event-reverted { opacity: 0.5; }
 .event-reverted td.report-name { text-decoration: line-through; }
 .event-undone { font-size: 0.7rem; color: var(--muted, #667); text-transform: uppercase;
@@ -5923,6 +5924,8 @@ summary:focus-visible,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#history-body .owner-table td.report-name:nth-child(1),
+#history-body .owner-table td.report-name:nth-child(2),
 #history-body .owner-table td.report-name:nth-child(3),
 #history-body .owner-table th:nth-child(3) {
   white-space: nowrap;
