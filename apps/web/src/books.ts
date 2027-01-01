@@ -25,7 +25,7 @@ import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, 
   openingDocumentJournals,
 } from "@nzosa/core";
 import type { CarriesGst, OpeningFromDocuments, PostLedgerOptions } from "@nzosa/core";
-import type { DocumentKey } from "@nzosa/core";
+import type { DocumentKey, LedgerEntry } from "@nzosa/core";
 import type { FixedAsset, StockAdjustment } from "@nzosa/core";
 import { appendEvent, makeEvent } from "./events.js";
 import type { EventKind } from "./events.js";
@@ -43,7 +43,7 @@ import { clearStore, emptyLedger, partChanged, save, saveEvents, savePart, saveR
 import { takeLockedMove } from "./locked-changes.js";
 import { currentSession } from "./cloud.js";
 import { accountingDocument, accountingLines, accountingSplitParts, exchangeAccounts, fxRates, paymentInDocumentCurrency } from "./fx-books.js";
-import { activeEntries, documentRevaluationJournals, entriesForSource, isForeign, PostedLedgerError, postedPartToJournals, realisedFxJournals, revaluationJournals, relabelOpeningBalances } from "@nzosa/core";
+import { accountingInvoiceAsPosted, activeEntries, controlSign, creditPayments as coreCreditPayments, documentRevaluationJournals, entriesForSource, isForeign, PostedLedgerError, postedPartToJournals, realisedFxJournals, revaluationJournals, relabelOpeningBalances } from "@nzosa/core";
 import type { PostedWatermarks } from "@nzosa/core";
 import type { DocumentPayment } from "@nzosa/core";
 import type { StoredLedger } from "./store.js";
@@ -1866,6 +1866,15 @@ export function firmInvoiceBalanceMap(): Map<DocumentKey, InvoiceBalance> {
  * and on each balance date for a bank account held in one. None for books
  * with nothing foreign, or with no exchange account in the chart yet.
  */
+/**
+ * Foreign credits used against other documents, as payments of both: each was
+ * booked at its own day's rate, so using one against the other leaves the
+ * difference in the control account unless it is cleared like any payment's.
+ */
+function creditPayments(foreignDocs: ReadonlyMap<DocumentKey, Invoice>): DocumentPayment[] {
+  return coreCreditPayments(foreignDocs, state.ledger.creditNotes ?? {}, state.ledger.creditAllocations ?? []);
+}
+
 function exchangeJournals(): PostedJournal[] {
   const books = booksCountry().currency;
   const accounts = exchangeAccounts();
@@ -1884,7 +1893,7 @@ function exchangeJournals(): PostedJournal[] {
       if (parent === undefined) continue;
       const amount = direct !== undefined ? direct.amount : (state.ledger.splits ?? {})[parent.id]?.[Number(id.slice(colon + 1)) - 1]?.amount;
       if (amount === undefined) continue;
-      payments.push({ invoice, date: parent.date, amount: Math.abs(amount), currency: parent.currency || books, id });
+      payments.push({ invoice, date: parent.date, amount: amount * controlSign(invoice), currency: parent.currency || books, id });
     }
     for (const invoice of foreignDocs.values()) {
       (invoice.paidOutside ?? []).forEach((p, i) => {
@@ -1892,6 +1901,7 @@ function exchangeJournals(): PostedJournal[] {
         payments.push({ invoice, date: p.date, amount: Math.abs(p.amount), currency: invoice.currency, id: `paid${i + 1}` });
       });
     }
+    payments.push(...creditPayments(foreignDocs));
   }
   const today = localToday();
   const balanceDates = bookYears().map((y) => taxYearEnd(y)).filter((d) => d <= today);
@@ -3025,6 +3035,33 @@ export function chosenEntityName(): string {
   return (state.ledger.entities?.entities ?? []).find((e) => e.id === state.entityFilter)?.name ?? "";
 }
 
+let postedTotals: { of: unknown; byRef: Map<string, LedgerEntry[]> } | null = null;
+
+/** A document in the books' currency, at the rate it was posted at where it has been (P4, P9). */
+export function documentAsPosted(invoice: Invoice): Invoice {
+  const books = booksCountry().currency;
+  if (!isForeign(invoice.currency, books)) return invoice;
+  const posted = isPersistedGl(state.ledger) ? state.ledger.posted : undefined;
+  let total: Cents | undefined;
+  if (posted !== undefined) {
+    if (postedTotals === null || postedTotals.of !== posted) {
+      const byRef = new Map<string, LedgerEntry[]>();
+      for (const entry of Object.values(posted.entries)) {
+        if (entry.reversesId !== undefined || entry.id in posted.reversals || !entry.sourceRef.startsWith("doc:")) continue;
+        byRef.set(entry.sourceRef, [...(byRef.get(entry.sourceRef) ?? []), entry]);
+      }
+      postedTotals = { of: posted, byRef };
+    }
+    const control = documentControl(invoice)?.code;
+    // The document's own entry, not a payment, a cost of sale or an exchange difference.
+    const own = (postedTotals.byRef.get(`doc:${documentKey(invoice)}`) ?? []).find(
+      (e) => e.date === invoice.issued && (e.source === "invoice" || e.source === "bill") && e.lines.some((l) => l.accountCode === control),
+    );
+    if (own !== undefined) total = own.lines.filter((l) => l.accountCode === control).reduce((s, l) => s + l.amount, 0);
+  }
+  return accountingInvoiceAsPosted(invoice, books, fxRates(), total);
+}
+
 /** Each stocked product's invoices and bills, as the stock tracking reads them. */
 export function stockTracked(
   adjustments: readonly StockAdjustment[] = state.ledger.stockAdjustments ?? [],
@@ -3039,6 +3076,9 @@ export function stockTracked(
       : documentsInPlay([...invoices], booksStartKnown() as IsoDate | undefined, state.ledger.openingDocuments ?? []);
   const documents = inPlay
     .filter(isPosted)
+    // In the books' own money, as the ledger has them: a US$1,000 bill put
+    // 1,700 in Inventory and 1,000 in stock, and the 700 never came out.
+    .map(documentAsPosted)
     .map((i) => ({
       number: i.number,
       kind: i.kind,

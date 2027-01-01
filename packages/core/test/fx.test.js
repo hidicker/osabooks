@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   accountingInvoice, accountingSplits, accountingTransactions, convert, documentRevaluationJournals, foreignInUse, isForeign, missingRates,
-  rateOn, realisedFxJournals, revaluationJournals, trialBalance,
+  accountingInvoiceAsPosted, creditPayments, documentKey, rateOn, realisedFxJournals, revaluationJournals, trackStock, trialBalance,
 } from "../dist/index.js";
 
 // Invented rates: NZD for one USD.
@@ -134,4 +134,52 @@ test("open foreign AR and AP invoices are revalued at balance date and reverse w
   );
   assert.equal(twoYears.length, 2);
   assert.deepEqual(twoYears[1].lines.map((l) => [l.accountCode, l.amount]), [["610", -15000], ["498", 15000]]);
+});
+
+test("F61/F84: every settled foreign document leaves nothing in its control account, all four kinds (P7)", () => {
+  const opts = { controlFor: () => ({ code: "CTRL", name: "" }), account: { code: "499", name: "FX" } };
+  for (const kind of ["sales", "purchase"]) {
+    for (const total of [100000, -100000]) {
+      const doc = invoice({ number: "D-1", kind, total });
+      const way = (kind === "sales") === (total > 0) ? 1 : -1;
+      // Booked at 1.6; settled in two parts at 1.7.
+      const booked = way * 160000;
+      const moved = way * (convert(33333, 1.7) + convert(66667, 1.7));
+      const js = realisedFxJournals(
+        [{ invoice: doc, date: "2026-02-10", amount: 33333, currency: "USD", id: "a" }, { invoice: doc, date: "2026-02-11", amount: 66667, currency: "USD", id: "b" }],
+        "NZD", rates, opts,
+      );
+      const fx = js.flatMap((j) => j.lines).filter((l) => l.accountCode === "CTRL").reduce((s, l) => s + l.amount, 0);
+      assert.equal(booked - moved + fx, 0, `${kind} ${total}`);
+    }
+  }
+  const [refund] = realisedFxJournals([{ invoice: invoice({ total: -100000 }), date: "2026-02-10", amount: 100000, currency: "USD", id: "r" }], "NZD", rates, opts);
+  assert.equal(refund.lines.find((l) => l.accountCode === "499").amount, 10000, "refunding at a worse rate is a loss");
+});
+
+test("a foreign credit used against an invoice clears both, at whatever rates they were booked (P7)", () => {
+  const doc = invoice({ number: "INV-1", issued: "2026-01-15" });
+  const note = invoice({ number: "CN-1", total: -100000, issued: "2026-02-10" });
+  const byKey = new Map([doc, note].map((d) => [documentKey(d), d]));
+  const opts = { controlFor: () => ({ code: "CTRL", name: "" }), account: { code: "499", name: "FX" } };
+  for (const payments of [
+    creditPayments(byKey, { "CN-1": "INV-1" }, []),
+    creditPayments(byKey, {}, [{ from: documentKey(note), to: documentKey(doc), amount: 40000, date: "2026-03-31" }, { from: documentKey(note), to: documentKey(doc), amount: 60000, date: "2026-03-31" }]),
+  ]) {
+    const js = realisedFxJournals(payments, "NZD", rates, opts);
+    const fx = js.flatMap((j) => j.lines).filter((l) => l.accountCode === "CTRL").reduce((s, l) => s + l.amount, 0);
+    assert.equal(160000 - 170000 + fx, 0);
+    assert.equal(new Set(js.map((j) => j.transactionId)).size, js.length, "each journal has its own name");
+  }
+});
+
+test("F79: a foreign bill's stock is worth what went into Inventory, at the rate it was posted at", () => {
+  const bill = invoice({ number: "B-9", kind: "purchase", issued: "2026-02-10", lines: [{ description: "Beans", itemCode: "BEAN", quantity: 10, accountCode: "630", taxType: "NONE", net: 100000, tax: 0, gross: 100000 }] });
+  const item = { id: "i1", code: "BEAN", name: "Beans", kind: "product", tracked: true };
+  const onHand = (doc) => trackStock([item], [{ number: doc.number, kind: doc.kind, issued: doc.issued, credit: false, lines: doc.lines }], []).onHand.get("i1").value;
+  const booked = accountingInvoiceAsPosted(bill, "NZD", rates);
+  assert.equal(onHand(booked), 170000);
+  // The rate corrected afterwards: the posted entry, and so the stock, stay.
+  const later = { USD: [{ date: "2026-01-01", rate: 1.9 }] };
+  assert.equal(onHand(accountingInvoiceAsPosted(bill, "NZD", later, -170000)), 170000);
 });

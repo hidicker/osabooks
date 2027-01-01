@@ -1,9 +1,10 @@
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
 import type { Transaction } from "./types.js";
-import type { Invoice } from "./invoices.js";
-import { isPosted } from "./invoices.js";
-import { documentKey } from "./document-key.js";
+import type { CreditAllocation, Invoice } from "./invoices.js";
+import { isPosted, resolveAllocation } from "./invoices.js";
+import { DocumentIndex, documentKey } from "./document-key.js";
+import type { DocumentKey } from "./document-key.js";
 import type { SplitPart } from "./splits.js";
 import type { PostedJournal, PostedLine } from "./posting.js";
 
@@ -213,11 +214,40 @@ export function accountingInvoice(invoice: Invoice, books: string, rates: FxRate
   };
 }
 
+/**
+ * Which way a document sits in its control account: 1 where it is a debit (a
+ * sale owed to us, a supplier's credit owed back), -1 where it is a credit (a
+ * bill, a credit note owed to a customer). Every exchange journal takes its
+ * sign from here: read from the kind alone, a credit note's difference went
+ * the wrong way and left twice as much behind as it should have cleared (P7).
+ */
+export function controlSign(document: Pick<Invoice, "kind" | "total" | "broughtForward">): 1 | -1 {
+  const credit = (document.broughtForward ?? document.total) < 0;
+  return (document.kind === "sales") !== credit ? 1 : -1;
+}
+
+/**
+ * A document in the books' currency as it was posted: at the rate its posted
+ * entry was made at, where there is one, whatever the rates say now (P4, P9).
+ * `postedTotal` is what that entry put in its control account.
+ */
+export function accountingInvoiceAsPosted(invoice: Invoice, books: string, rates: FxRates, postedTotal?: Cents): Invoice {
+  const now = accountingInvoice(invoice, books, rates);
+  if (!isForeign(invoice.currency, books) || postedTotal === undefined || invoice.total === 0) return now;
+  if (now !== invoice && Math.abs(now.total) === Math.abs(postedTotal)) return now;
+  const rate = Math.abs(postedTotal / invoice.total);
+  return accountingInvoice(invoice, books, { ...rates, [invoice.currency.trim().toUpperCase()]: [{ date: invoice.issued, rate }] });
+}
+
 /** One payment of a document, as the exchange difference reads it. */
 export interface DocumentPayment {
   invoice: Invoice;
   date: IsoDate;
-  /** What arrived or left, unsigned, in `currency`. */
+  /**
+   * How much of the document it settled, in `currency`: positive for money
+   * going the way the document is settled (a receipt on a sale, a refund paid
+   * on a customer's credit note), negative for money handed back.
+   */
   amount: Cents;
   currency: string;
   /** Names the journal: the bank line, or the outside payment. */
@@ -278,11 +308,11 @@ export function realisedFxJournals(
     sofar.set(docOf(invoice), { settled: after, booked: before.booked + booked });
     const residual = booked - paid;
     if (residual === 0) continue;
-    const sales = invoice.kind === "sales";
+    const sign = controlSign(invoice);
     const control = options.controlFor(invoice);
     const lines: PostedLine[] = [
-      { accountCode: control.code, accountName: control.name, amount: sales ? -residual : residual, taxType: "NONE", description: `Exchange difference, ${invoice.number}` },
-      { accountCode: options.account.code, accountName: options.account.name, amount: sales ? residual : -residual, taxType: "NONE", description: `${invoice.number} ${invoice.contact}`.trim() },
+      { accountCode: control.code, accountName: control.name, amount: -sign * residual, taxType: "NONE", description: `Exchange difference, ${invoice.number}` },
+      { accountCode: options.account.code, accountName: options.account.name, amount: sign * residual, taxType: "NONE", description: `${invoice.number} ${invoice.contact}`.trim() },
     ];
     out.push({
       transactionId: `fx:${invoice.number}:${p.id}`,
@@ -418,11 +448,10 @@ export function documentRevaluationJournals(
       const rawTotal = invoice.broughtForward ?? invoice.total;
       const total = Math.abs(rawTotal);
       const openForeign = Math.max(0, total - settledForeign);
-      const sign = rawTotal < 0 ? -1 : 1;
       const targetUnrealised =
         openForeign === 0
           ? 0
-          : sign * (convert(openForeign, closing) - convert(openForeign, issueRate));
+          : controlSign(invoice) * (convert(openForeign, closing) - convert(openForeign, issueRate));
       const change = targetUnrealised - revalued;
       if (change === 0) continue;
       revalued += change;
@@ -435,14 +464,14 @@ export function documentRevaluationJournals(
           {
             accountCode: control.code,
             accountName: control.name,
-            amount: (sales ? change : -change) as Cents,
+            amount: change as Cents,
             taxType: "NONE",
             description: `Revalued ${invoice.number} at ${closing}`,
           },
           {
             accountCode: options.account.code,
             accountName: options.account.name,
-            amount: (sales ? -change : change) as Cents,
+            amount: -change as Cents,
             taxType: "NONE",
             description: `${currency} ${invoice.number} ${invoice.contact}`.trim(),
           },
@@ -479,4 +508,45 @@ export function assertFxRatesPresent(
       `Missing exchange rates for ${missing.join(", ")} (book currency ${books}). Load rates on Currencies before posting.`,
     );
   }
+}
+
+/**
+ * Credits used against other documents, as payments of both at the day they
+ * were used: the one credited is paid, a credit note is refunded, and an
+ * overpaid document hands the money back. `documents` are the foreign ones.
+ */
+export function creditPayments(
+  documents: ReadonlyMap<DocumentKey, Invoice>,
+  /** Credit notes pointed whole at the document they credit. */
+  credits: Readonly<Record<string, string>>,
+  allocations: readonly CreditAllocation[],
+): DocumentPayment[] {
+  const index = new DocumentIndex([...documents.values()]);
+  const out: DocumentPayment[] = [];
+  const pair = (from: Invoice, to: Invoice, amount: Cents, date: IsoDate, id: string): void => {
+    out.push({ invoice: to, date, amount, currency: from.currency, id: `${id}:to` });
+    const back = (from.broughtForward ?? from.total) < 0 ? amount : -amount;
+    out.push({ invoice: from, date, amount: back, currency: from.currency, id: `${id}:from` });
+  };
+  for (const [noteRef, targetRef] of Object.entries(credits)) {
+    const note = index.resolve(noteRef, (d) => d.total < 0);
+    if (note === undefined || !isPosted(note) || targetRef === "") continue;
+    const target = index.resolve(targetRef, (d) => d.kind === note.kind);
+    if (target === undefined) continue;
+    const date = note.issued > target.issued ? note.issued : target.issued;
+    pair(note, target, Math.abs(note.broughtForward ?? note.total), date, `credit:${documentKey(note)}`);
+  }
+  const seen = new Map<string, number>();
+  for (const a of allocations) {
+    if (a.amount <= 0) continue;
+    const keys = resolveAllocation(index, a);
+    const from = keys === undefined ? undefined : documents.get(keys.from);
+    const to = keys === undefined ? undefined : documents.get(keys.to);
+    if (from === undefined || to === undefined) continue;
+    const base = `credit:${documentKey(from)}>${documentKey(to)}:${a.date}`;
+    const nth = (seen.get(base) ?? 0) + 1;
+    seen.set(base, nth);
+    pair(from, to, a.amount, a.date, nth === 1 ? base : `${base}:${nth}`);
+  }
+  return out;
 }
