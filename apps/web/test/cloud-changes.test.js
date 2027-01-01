@@ -471,3 +471,36 @@ test("saves made together that do not go are said once, and left unsaved", async
   assert.equal(store.hasUnsavedChanges(), true);
   assert.equal(remote.parts.get("decisions").data.overrides.t1.code, "6100");
 });
+
+test("a backup put back online goes as one change, and what it does not hold is emptied", async () => {
+  const remote = server();
+  seeded(remote);
+  remote.parts.set("invoices", { version: 4, data: [{ number: "INV-1", kind: "sales" }] });
+  const { store, ledger } = await opened(remote);
+  remote.asked.length = 0;
+  const { invoices: _gone, ...rest } = ledger;
+  const done = await store.replaceBooks({
+    ledger: { ...rest, transactions: [{ id: "b1", date: "2024-01-01", amount: 5, description: "y" }], overrides: {} },
+    rules: { version: 1, name: "r", loadedAt: "", rules: { rules: [] } },
+    rulesArchive: { version: 1, entries: [] },
+    events: [{ id: "r", kind: "restore", summary: "Restored", before: null, after: null }],
+  });
+  assert.deepEqual(done, { ok: true });
+  assert.equal(saves(remote).length, 1, "one request");
+  assert.deepEqual(remote.parts.get("invoices").data, []);
+  assert.equal(remote.parts.get("transactions").data[0].id, "b1");
+  assert.equal(remote.parts.get("rules").data.name, "r");
+  assert.equal(remote.parts.get("events").data.length, 1);
+});
+
+test("a backup put back over books changed elsewhere is refused, and nothing of it is saved", async () => {
+  const remote = server();
+  seeded(remote);
+  const { store, ledger } = await opened(remote);
+  remote.parts.set("events", { version: 4, data: [] });
+  const before = structuredClone([...remote.parts]);
+  const done = await store.replaceBooks({ ledger: { ...ledger, transactions: [] }, rules: null, rulesArchive: { version: 1, entries: [] }, events: [] });
+  assert.equal(done.ok, false);
+  assert.match(done.why, /Nothing was changed/);
+  assert.deepEqual([...remote.parts], before);
+});

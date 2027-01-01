@@ -1,3 +1,4 @@
+import { notInTheseBooks, sayLinkNotice } from "../route-notice.js";
 import { accountEntityKey, cleanLogo, DEFAULT_ENTITY_NAME, emptyEntityModel, isOperatingExpenseType, LOGO_MAX_BYTES } from "@nzosa/core";
 import type { Account } from "@nzosa/core";
 import { redraw, showPage } from "../app.js";
@@ -315,7 +316,10 @@ export function openSetting(id: string): void {
   showPage("settings", undefined, { record: id, history: "push" });
   setTimeout(() => {
     const row = document.querySelector<HTMLElement>(`#settings-body [data-setting-id="${CSS.escape(id)}"]`);
-    if (row === null) return;
+    if (row === null) {
+      sayLinkNotice(notInTheseBooks(`The setting “${id}”`, "every setting"));
+      return;
+    }
     row.scrollIntoView({ block: "center" });
     row.classList.add("row-found");
     setTimeout(() => row.classList.remove("row-found"), 2500);

@@ -1,5 +1,5 @@
 import { CLEAR_PHRASE, clearEverything } from "../books.js";
-import { prepareHashForCloudBook } from "../router.js";
+import { reloadIntoBooks } from "../reload-onto.js";
 import { $ } from "../state.js";
 import {
   archiveOther,
@@ -165,10 +165,8 @@ export async function chooseLedger(value: string): Promise<void> {
     return;
   }
   // Everything on screen belongs to the ledger that was open, so the honest
-  // thing is to start again rather than repaint around it. Clear any stale
-  // route hash so the newly opened ledger starts cleanly.
-  prepareHashForCloudBook(null);
-  location.reload();
+  // thing is to start again rather than repaint around it.
+  reloadIntoBooks();
 }
 
 /** Ask for a name, copy the books under it, and show the list with the copy in it. */

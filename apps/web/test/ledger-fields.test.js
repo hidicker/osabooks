@@ -88,17 +88,18 @@ test("every field of the books comes back after a save", async () => {
   assert.deepEqual(lost, [], `lost on a save and a reopen: ${lost.join(", ")}`);
 });
 
-test("BACKUP_PARTS covers every part in FOLDER_PARTS (including posted)", () => {
+test("a backup goes back through the one list of parts, and the folder holds every part on it", () => {
   const storeSource = readFileSync(join(root, "src", "store.ts"), "utf8");
+  const folderSource = readFileSync(join(root, "ledger-folder.js"), "utf8");
   const backupSource = readFileSync(join(root, "src", "backup.ts"), "utf8");
   const extractList = (src, name) => {
     const match = src.match(new RegExp(`const ${name}\\b[^=]*=\\s*\\[([\\s\\S]*?)\\]`));
     assert.ok(match, `${name} array found`);
-    return [...match[1].matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]);
+    return [...match[1].matchAll(/"([a-z0-9-]+)"/g)].map((m) => m[1]).sort();
   };
-  const folderParts = extractList(storeSource, "FOLDER_PARTS");
-  const backupParts = new Set(extractList(backupSource, "BACKUP_PARTS"));
-  assert.ok(folderParts.includes("posted"), "FOLDER_PARTS includes posted");
-  const missing = folderParts.filter((part) => !backupParts.has(part));
-  assert.deepEqual(missing, [], `parts in FOLDER_PARTS missing from BACKUP_PARTS: ${missing.join(", ")}`);
+  const parts = extractList(storeSource, "FOLDER_PARTS");
+  assert.ok(parts.includes("posted"));
+  assert.deepEqual(extractList(folderSource, "PARTS"), parts);
+  assert.match(backupSource, /replaceBooks\(/);
+  assert.match(storeSource, /export function replaceBooks[\s\S]*?for \(const part of FOLDER_PARTS\)/);
 });

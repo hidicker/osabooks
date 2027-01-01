@@ -46,7 +46,10 @@ import {
   heldBy,
   listArchives,
   listLedgers,
+  commitRestore,
+  dropStaged,
   readLedger,
+  stagePart,
   readMeta,
   readPart,
   restoreArchive,
@@ -1422,6 +1425,28 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
         process.stdout.write(`wrote ${part} v${result.version} (${size})
 `);
         send(response, 200, { version: result.version });
+        return;
+      }
+
+      // A backup file put back: each part sent on its own and kept beside the
+      // books, then all of them put in place at once.
+      const restoring = /^\/api\/ledger\/restoring\/([a-z0-9-]{8,64})(?:\/([a-z]+))?$/.exec(path);
+      if (restoring && request.method === "PUT" && PARTS.includes(restoring[2])) {
+        const body = await readJson(request);
+        stagePart(folderOf(current), restoring[1], restoring[2], body.data);
+        send(response, 200, { staged: restoring[2] });
+        return;
+      }
+      if (restoring && restoring[2] === undefined && request.method === "DELETE") {
+        dropStaged(folderOf(current), restoring[1]);
+        send(response, 200, {});
+        return;
+      }
+      if (restoring && restoring[2] === undefined && request.method === "POST") {
+        const body = await readJson(request);
+        const result = commitRestore(folderOf(current), restoring[1], Array.isArray(body.parts) ? body.parts : []);
+        if (result.ok) process.stdout.write(`restored ${body.parts.length} parts; the books before are in ${result.saved}\n`);
+        send(response, result.ok ? 200 : 400, result);
         return;
       }
 

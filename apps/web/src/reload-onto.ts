@@ -7,6 +7,8 @@
  * Reconcile, with nothing to say the code had worked. The page to come back
  * to, and what to say there, are kept for this tab only, and read once.
  */
+import { prepareHashForCloudBook } from "./router.js";
+
 const KEY = "nzosa:reload-onto";
 
 export interface ReloadOnto {
@@ -41,4 +43,17 @@ export function pageAfterReload(): ReloadOnto | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Reload into another set of books, or the same ones emptied.
+ *
+ * The address still names a page, and perhaps a record, of the books being
+ * left; kept, the new ones opened on it: the demo on the last books' Setup
+ * page (F50). Every switch of books goes through here. A link that is itself
+ * to the other books keeps its address and only reloads.
+ */
+export function reloadIntoBooks(): void {
+  prepareHashForCloudBook(null);
+  location.reload();
 }

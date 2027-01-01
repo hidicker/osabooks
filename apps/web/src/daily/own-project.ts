@@ -1,3 +1,4 @@
+import { reloadIntoBooks } from "../reload-onto.js";
 import { CLOUD, OWN_PROJECT_KEY, cleanProjectUrl, ownProject, usingOwnProject } from "../cloud-config.js";
 import { askOnPage, download, note } from "../ui.js";
 
@@ -87,7 +88,7 @@ export function useProject(url: string, key: string): void {
   } catch {
     // Refused storage: nothing was saved, and the page says so by not changing.
   }
-  location.reload();
+  reloadIntoBooks();
 }
 
 /** Go back to the shared service, signed out. */
@@ -98,7 +99,7 @@ export function useSharedService(): void {
   } catch {
     // As above.
   }
-  location.reload();
+  reloadIntoBooks();
 }
 
 async function script(): Promise<string | null> {
