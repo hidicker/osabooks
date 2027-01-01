@@ -728,7 +728,13 @@ function reversePart(ledger: StoredLedger, event: LedgerEvent, by: string): Stor
       // A payment split across invoices (or an invoice and its fee): the line's
       // split and every part's match go back to what they were.
       if (event.before !== null && typeof event.before === "object" && "split" in (event.before as object)) {
-        const was = event.before as { split: SplitPart[] | null; match: string | null; parts?: Record<string, string> };
+        const was = event.before as {
+          split: SplitPart[] | null;
+          match: string | null;
+          parts?: Record<string, string>;
+          /** The line's own coding, where the change touched it: null for none. Left out, it is not put back. */
+          override?: TransactionOverride | null;
+        };
         const splits = { ...(ledger.splits ?? {}) };
         for (const key of Object.keys(matches)) if (key.startsWith(`${id}:`)) delete matches[key];
         if (was.split === null) delete splits[id];
@@ -738,7 +744,9 @@ function reversePart(ledger: StoredLedger, event: LedgerEvent, by: string): Stor
         if (was.match === null) delete matches[id];
         else matches[id] = was.match;
         for (const [key, number] of Object.entries(was.parts ?? {})) matches[key] = number;
-        return { ...ledger, invoiceMatches: matches, splits };
+        if (was.override === null) delete overrides[id];
+        else if (was.override !== undefined) overrides[id] = was.override;
+        return { ...ledger, invoiceMatches: matches, splits, overrides };
       }
       const before = read(event.before);
 

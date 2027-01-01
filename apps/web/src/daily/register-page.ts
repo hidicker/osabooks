@@ -1,6 +1,6 @@
 import { redraw } from "../app.js";
 import { attachmentsControl } from "./attachments-ui.js";
-import { bankLabel, banks, reconcileRows, record, reclassify, reportEngine, saveEntities, settledAlready } from "../books.js";
+import { bankLabel, banks, guessRefusedBy, matchedWhole, reconcileRows, record, reclassify, reportEngine, saveEntities, settledAlready } from "../books.js";
 import { combobox } from "../combobox.js";
 import type { Combobox } from "../combobox.js";
 import { booksCurrency, booksMoney } from "../country.js";
@@ -367,6 +367,11 @@ async function keepEntry(
   coding: { code: string } | { parts: SplitPart[] },
   said: HTMLElement,
 ): Promise<void> {
+  const pays = existing === undefined || "code" in coding ? null : matchedWhole(existing.id);
+  if (pays !== null) {
+    said.textContent = `This entry is matched to ${pays}. Unmatch it on Reconcile first, then split it.`;
+    return;
+  }
   const id = existing?.id ?? `reg-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const before = snapshot(id);
   const label = started.get(draft.account) ?? bankLabel(draft.account);
@@ -385,9 +390,12 @@ async function keepEntry(
     overrides[id] = { ...rest, confirmed: true, note: NOTE, at };
     splits[id] = coding.parts;
   }
+  const refused = existing === undefined || "code" in coding ? null : guessRefusedBy(id, coding.parts);
+  const wasMatch = (state.ledger.invoiceMatches ?? {})[id] ?? null;
   const was = state.ledger;
   state.ledger = {
     ...state.ledger,
+    ...(refused !== null ? { invoiceMatches: { ...(state.ledger.invoiceMatches ?? {}), [id]: "" } } : {}),
     transactions: existing === undefined ? [...state.ledger.transactions, t] : state.ledger.transactions.map((x) => (x.id === id ? t : x)),
     overrides,
     splits,
@@ -403,6 +411,7 @@ async function keepEntry(
   started.delete(draft.account);
   const who = draft.payee.trim() || draft.description.trim();
   await record("register", `${existing === undefined ? "Entered" : "Changed"} ${who} ${booksMoney(Math.abs(draft.amount))} in ${label}`, before, snapshot(id), id);
+  if (refused !== null) await record("invoiceMatch", `Not the payment of ${refused}: split between accounts`, wasMatch, "", id);
   editing = null;
   reclassify();
   redraw("register");

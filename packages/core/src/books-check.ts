@@ -18,6 +18,9 @@
  *  5. GST registration threshold monitor for unregistered trading entities
  *     (rolling 12-month actuals and last-3-months x 4 projection against the
  *     jurisdiction's threshold, e.g. $60,000 in New Zealand).
+ *  6. Bank lines both split between accounts and matched whole to an invoice or
+ *     bill: the ledger posts the split, so the document reads as paid while
+ *     receivables or payables still hold it.
  *
  * Pure and read-only: nothing here writes to the ledger or mutates any input.
  */
@@ -28,6 +31,7 @@ import { accountEntityKey, type EntityModel } from "./entities.js";
 import type { JurisdictionId } from "./jurisdiction.js";
 import { formatAmount, type Cents } from "./money.js";
 import type { PostedJournal } from "./posting.js";
+import { postsAsParts, type Splits } from "./splits.js";
 import type { Transaction } from "./types.js";
 
 export type BooksCheckKind =
@@ -35,7 +39,8 @@ export type BooksCheckKind =
   | "transfer-as-pl"
   | "owner-as-revenue"
   | "large-unconfirmed"
-  | "gst-threshold";
+  | "gst-threshold"
+  | "split-and-matched";
 
 export type BooksCheckSeverity = "warn" | "info";
 
@@ -86,6 +91,10 @@ export interface BooksCheckOptions {
   confirmedIds: ReadonlySet<string>;
   /** Map from bank transaction id to its coded account code (when coded directly). */
   codedAccountByTxId?: ReadonlyMap<string, string>;
+  /** Splits by bank transaction id. */
+  splits?: Splits;
+  /** What each whole bank line settles, by transaction id: the document's number, to be shown. */
+  settledWhole?: ReadonlyMap<string, string>;
   /** Entity model for owner names, GST registration, and entity-to-account mapping. */
   entities?: EntityModel;
   /** Optional single entity filter; when set, entity-scoped checks limit to it. */
@@ -131,6 +140,9 @@ const GST_THRESHOLD_BY_JURISDICTION: Readonly<Record<JurisdictionId, Cents | nul
  */
 const RECURRING_EXPENSE_PATTERN =
   /\b(rent|lease|rates|body\s*corp|insurance|wages?|salar(?:y|ies)|payroll|kiwisaver|superannuation|acc\b|interest|depreciation|amortisation|amortization|income\s*tax|provisional\s*tax|subcontract|contractor|accounting|accountant|legal|audit|consulting|advisory|freight|shipping|postage|courier|advertising|marketing|electricity|power|gas|water|utilities|telephone|internet|software|subscription|saas|fuel|petrol|diesel|travel|accommodation|flights?|bank\s*fees?|merchant\s*fees?|commission|management\s*fee|repairs?\s*&\s*maintenance)\b/i;
+
+/** Receivables, payables and expense claims: the accounts a settled document clears. */
+const CONTROL_ACCOUNT_PATTERN = /\b(610|800|801)\b|accounts\s+(receivable|payable)|unpaid\s+expense\s+claims?/i;
 
 /** Counterparty / narration cues that strongly suggest owner funds rather than customer sales. */
 const OWNER_FUNDS_PATTERN =
@@ -231,6 +243,38 @@ export function booksCheck(options: BooksCheckOptions): BooksCheckResult {
     if (account === undefined || options.entities === undefined) return true;
     return entityForAccount(account, options.entities) === options.entityId;
   };
+
+  // 6, and first: this one makes the figures wrong, where the rest ask. Not
+  // limited to one entity, since a split can belong to several.
+  const doubled = options.transactions.filter(
+    (t) => {
+      if (options.settledWhole?.has(t.id) !== true || !postsAsParts(t, options.splits ?? {})) return false;
+      const codes = (options.splits?.[t.id] ?? []).map((p) => (p.code ?? "").trim()).filter((c) => c !== "");
+      // With no part given an account, nothing is counted yet and the line
+      // already says it is unfinished. A part in receivables or payables is
+      // what clears the document there, as a payment imported in parts does.
+      return codes.length > 0 && !codes.some((c) => CONTROL_ACCOUNT_PATTERN.test(c));
+    },
+  );
+  if (doubled.length > 0) {
+    const one = doubled.length === 1;
+    findings.push({
+      kind: "split-and-matched",
+      severity: "warn",
+      title: `${doubled.length} bank line${one ? " is" : "s are"} both split and matched to an invoice or bill`,
+      detail:
+        "The split is what reaches your reports, so the invoice or bill shows as paid while its amount still sits in receivables or payables, " +
+        "and the income or cost can be counted twice. Open each line and either remove the split or unmatch the invoice. " +
+        "Where the match was found automatically, press \"not an invoice payment\".",
+      count: doubled.length,
+      items: doubled.slice(0, MAX_ITEMS).map((t) => ({
+        transactionId: t.id,
+        date: t.date,
+        amount: Math.abs(t.amount),
+        description: `${describeTx(t)}, matched to ${options.settledWhole!.get(t.id)}`,
+      })),
+    });
+  }
 
   // 1. Large purchases coded to operating expenses instead of Fixed Assets.
   const assetItems: BooksCheckItem[] = [];

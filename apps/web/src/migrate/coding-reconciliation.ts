@@ -1,4 +1,4 @@
-import { documentSaid } from "../books.js";
+import { clearsDocuments, documentSaid, guessRefusedBy, matchedWhole } from "../books.js";
 import { chartWarnings } from "../daily/account-type-notice.js";
 import { moduleOn } from "../modules.js";
 import { matchSuggestions, wireSheetAi } from "./sheet-ai.js";
@@ -2740,7 +2740,7 @@ function unmatchForCoding(
   if (settles === undefined) return null;
   // Receivables, payables or expense claims: the account a settled document
   // clears, so taking it agrees with the match rather than refusing it.
-  if (/\b(610|800|801)\b|accounts\s+(receivable|payable)|unpaid\s+expense\s+claims?/i.test(chosen)) return null;
+  if (clearsDocuments(chosen)) return null;
   matches[transaction.id] = "";
   return documentSaid(settles);
 }
@@ -3755,15 +3755,21 @@ async function acceptSplitsBulk(
   const unmappedAll = new Set<string>();
   const mismatchIds = new Set<string>();
   let applied = 0;
+  let matchedCount = 0;
 
   let payouts = 0;
   // Only this loop's own splits are written back: a payout split along the
   // way is saved by itself, and the copy taken above predates it.
   const changed = new Set<string>();
+  const refused: { id: string; said: string; was: string | null }[] = [];
   for (const item of items) {
     // A payout goes as the payout (see acceptSplit).
     if (await applyPayoutFor(item.transaction)) {
       payouts += 1;
+      continue;
+    }
+    if (matchedWhole(item.transaction.id) !== null) {
+      matchedCount += 1;
       continue;
     }
     const mapped: SplitPart[] = [];
@@ -3795,6 +3801,8 @@ async function acceptSplitsBulk(
     const before = splits[item.transaction.id];
     splits[item.transaction.id] = mapped;
     changed.add(item.transaction.id);
+    const said = guessRefusedBy(item.transaction.id, mapped);
+    if (said !== null) refused.push({ id: item.transaction.id, said, was: (state.ledger.invoiceMatches ?? {})[item.transaction.id] ?? null });
     applied++;
 
     if (items.length === 1) {
@@ -3819,6 +3827,12 @@ async function acceptSplitsBulk(
     await tellOnPage(`${mismatchIds.size} split(s) could not be applied because part amounts did not match the bank line.`);
   }
 
+  if (matchedCount > 0) {
+    await tellOnPage(
+      `${matchedCount} split${matchedCount === 1 ? " was" : "s were"} left out: the line is matched to an invoice or bill. Unmatch on Reconcile first.`,
+    );
+  }
+
   if (applied === 0) {
     if (payouts > 0) reclassify();
     redrawCheckViews();
@@ -3828,8 +3842,12 @@ async function acceptSplitsBulk(
   state.ledger = {
     ...state.ledger,
     splits: { ...(state.ledger.splits ?? {}), ...Object.fromEntries([...changed].map((id) => [id, splits[id]!])) },
+    invoiceMatches: { ...(state.ledger.invoiceMatches ?? {}), ...Object.fromEntries(refused.map(({ id }) => [id, ""])) },
   };
-  state.persistent = await savePart(state.ledger);
+  state.persistent = refused.length > 0 ? await savePart(state.ledger, "invoiceMatches") : await savePart(state.ledger);
+  for (const { id, said, was } of refused) {
+    await record("invoiceMatch", `Not the payment of ${said}: split as in ${imported()}`, was, "", id);
+  }
   if (items.length > 1) {
     await record(
       "codingBatch",
@@ -3938,6 +3956,11 @@ async function acceptSplit(transaction: Transaction, parts: readonly ReferencePa
     redrawCheckViews();
     return;
   }
+  const pays = matchedWhole(transaction.id);
+  if (pays !== null) {
+    await tellOnPage(`This line is matched to ${pays}. Unmatch it on Reconcile first, then take the split.`);
+    return;
+  }
   const mapped: SplitPart[] = [];
   const unmapped: string[] = [];
 
@@ -3974,8 +3997,17 @@ async function acceptSplit(transaction: Transaction, parts: readonly ReferencePa
 
   const before = (state.ledger.splits ?? {})[transaction.id];
   const splits = { ...(state.ledger.splits ?? {}), [transaction.id]: mapped };
-  state.ledger = { ...state.ledger, splits };
-  state.persistent = await savePart(state.ledger);
+  const refused = guessRefusedBy(transaction.id, mapped);
+  const wasMatch = (state.ledger.invoiceMatches ?? {})[transaction.id] ?? null;
+  state.ledger = {
+    ...state.ledger,
+    splits,
+    ...(refused !== null ? { invoiceMatches: { ...(state.ledger.invoiceMatches ?? {}), [transaction.id]: "" } } : {}),
+  };
+  state.persistent = refused !== null ? await savePart(state.ledger, "invoiceMatches") : await savePart(state.ledger);
+  if (refused !== null) {
+    await record("invoiceMatch", `Not the payment of ${refused}: split as in ${imported()}`, wasMatch, "", transaction.id);
+  }
   await record(
     "split",
     `${transaction.date} ${formatAmount(transaction.amount)} ${transaction.otherParty} split into ${mapped.length} from ${imported()}`,
