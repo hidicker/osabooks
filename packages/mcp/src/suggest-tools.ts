@@ -9,7 +9,7 @@ import {
 } from "@nzosa/core";
 import type { Cents, IsoDate, SuggestedItem, SuggestedJournalLine, SuggestedSplitPart, Transaction } from "@nzosa/core";
 import type { Books } from "./load.js";
-import { ToolError, entitiesOfLine, money, row, scope, text } from "./tools.js";
+import { ToolError, entitiesOfLine, isTransfer, money, row, scope, text } from "./tools.js";
 import type { Tool, ToolContext } from "./tools.js";
 
 /**
@@ -167,6 +167,8 @@ export const SUGGEST_TOOLS: Tool[] = [
         const t = line(books, context, given["transaction"], where);
         if (seen.has(t.id)) throw new ToolError(`${where}: line ${t.id} is suggested twice.`);
         seen.add(t.id);
+        if (isTransfer(books, t)) throw new ToolError(`${where}: line ${t.id} is already paired as a transfer.`);
+        if (books.invoiceMatches.has(t.id)) throw new ToolError(`${where}: line ${t.id} is already matched to an invoice.`);
         const now = books.engine?.codeOf(t) ?? null;
         if (now !== null) throw new ToolError(`${where}: line ${t.id} is already coded to ${now}. Only uncoded lines take a suggested code.`);
         if (books.split.has(t.id)) throw new ToolError(`${where}: line ${t.id} is split already.`);
@@ -207,6 +209,7 @@ export const SUGGEST_TOOLS: Tool[] = [
       needSuggesting(context);
       const books = context.shelf.get();
       const t = line(books, context, args["transaction"], "transaction");
+      if (isTransfer(books, t)) throw new ToolError(`transaction: line ${t.id} is already paired as a transfer.`);
       const asked = args["parts"];
       if (!Array.isArray(asked) || asked.length < 2) throw new ToolError("parts: a split needs at least two.");
       const given = asked.map((one, i) => {
