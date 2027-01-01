@@ -38,7 +38,7 @@ import {
   validateInvoices,
   xeroHistoryWorthKeeping,
 } from "@nzosa/core";
-import type { Identified, Invoice, Journal } from "@nzosa/core";
+import type { FixedAsset, Identified, Invoice, Journal } from "@nzosa/core";
 
 /**
  * Taking whatever the old system produced, in one go.
@@ -711,9 +711,22 @@ export async function loadAssets(file: File): Promise<void> {
   ) {
     return;
   }
-  state.ledger = { ...state.ledger, assets: parsed.assets };
+  // Whose each asset is, and its accounts, are not in the file: kept from the
+  // register being replaced, where the same number is held.
+  const held = new Map(before.map((a) => [a.number, a]));
+  const assets = parsed.assets.map((asset): FixedAsset => {
+    const { entityId, assetAccountCode, depreciationAccountCode, accumulatedDepreciationAccountCode } = held.get(asset.number) ?? {};
+    return {
+      ...asset,
+      ...(entityId !== undefined ? { entityId } : {}),
+      ...(assetAccountCode !== undefined ? { assetAccountCode } : {}),
+      ...(depreciationAccountCode !== undefined ? { depreciationAccountCode } : {}),
+      ...(accumulatedDepreciationAccountCode !== undefined ? { accumulatedDepreciationAccountCode } : {}),
+    };
+  });
+  state.ledger = { ...state.ledger, assets };
   state.persistent = await savePart(state.ledger, "assets");
-  await record("assets", `Fixed asset register loaded from ${file.name}`, before, parsed.assets);
+  await record("assets", `Fixed asset register loaded from ${file.name}`, before, assets);
   if (parsed.problems.length > 0) {
     await tellOnPage(
       `${parsed.assets.length} assets loaded. ${parsed.problems.length} could not be read:\n` +

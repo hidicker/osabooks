@@ -152,6 +152,15 @@ export interface VehicleAdjustment {
 export const NO_LOGBOOK_LIMIT = 25;
 
 /**
+ * The asset class a depreciation journal is for, whole: "Depreciation — Motor
+ * Vehicles", or a later catch-up of it. Read by its ending, "Vehicles" took in
+ * "Motor Vehicles" too.
+ */
+function depreciationTypeOf(narration: string): string {
+  return (/^Depreciation(?: catch-up for \S+)? — (.*)$/.exec(narration.trim())?.[1] ?? narration).trim();
+}
+
+/**
  * The private share of a year's vehicle costs, as a journal and a GST figure.
  *
  * Worked from what the books actually posted to the vehicle accounts in the
@@ -167,7 +176,12 @@ export const NO_LOGBOOK_LIMIT = 25;
 export function vehicleAdjustment(
   use: VehicleUse,
   journals: readonly PostedJournal[],
-  options: { gstAccountCode?: string; gstAccountName?: string } = {},
+  options: {
+    gstAccountCode?: string;
+    gstAccountName?: string;
+    /** Whose an account is. Given, another entity's depreciation is left alone. */
+    entityOf?: (code: string) => string | undefined;
+  } = {},
 ): VehicleAdjustment {
   const notes: string[] = [];
   const end = yearEnd(use.year);
@@ -238,12 +252,16 @@ export function vehicleAdjustment(
     // A class's depreciation journal: its expense line is this vehicle's.
     const isVehicleDepreciation =
       journal.source === "depreciation" &&
-      assetTypes.some((type) => journal.narration.toLowerCase().endsWith(type));
+      assetTypes.includes(depreciationTypeOf(journal.narration).toLowerCase());
 
     for (const line of journal.lines) {
       const code = line.accountCode.trim();
       const onVehicleAccount = accounts.has(code);
-      const vehicleDepreciationExpense = isVehicleDepreciation && line.amount > 0;
+      const vehicleDepreciationExpense =
+        isVehicleDepreciation &&
+        line.amount > 0 &&
+        // Two entities can each have a class called "Motor Vehicles".
+        (options.entityOf?.(code) ?? use.entityId) === use.entityId;
       if (!onVehicleAccount && !vehicleDepreciationExpense) continue;
       const held = totals.get(code) ?? { name: line.accountName, net: 0 };
       held.net += line.amount;

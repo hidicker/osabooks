@@ -3144,6 +3144,7 @@ export async function confirmLine(
       offerAsset({
         name: description.trim() || one.transaction.otherParty || "",
         type: account.name,
+        account,
         purchased: one.transaction.date,
         cost,
       });

@@ -4,7 +4,7 @@ import type { Journal } from "./journals.js";
 import type { Account } from "./chart.js";
 import { financialYear, financialYearOf } from "./dates.js";
 import type { FinancialYearOptions } from "./dates.js";
-import { bestAccountMatch } from "./depreciation-journals.js";
+import { assetAccounts } from "./depreciation-journals.js";
 import { disposalOf } from "./disposal.js";
 import type { Cents } from "./money.js";
 import { postDisposal } from "./posting.js";
@@ -60,10 +60,6 @@ export function disposalJournals(options: DisposalJournalsOptions): PostedJourna
   const years = [
     ...new Set([...transactions.map((t) => financialYearOf(t.date, yearEnd)), ...(options.alsoYears ?? [])]),
   ];
-  const accumulated = chart.filter((a) => /accumulated depreciation/i.test(a.name));
-  const fixed = chart.filter(
-    (a) => /fixed asset/i.test(a.type) && !/accumulated depreciation/i.test(a.name),
-  );
 
   const out: PostedJournal[] = [];
   for (const year of years) {
@@ -76,12 +72,13 @@ export function disposalJournals(options: DisposalJournalsOptions): PostedJourna
       // journal of zeros is no journal at all.
       if (row.asset.cost === 0 && sold === 0) continue;
 
-      const assetAccount = bestAccountMatch(fixed, row.asset.type);
-      // Prefer explicit accumulated depreciation account stored on the asset (Principle P4 & P7).
-      const explicitContra = row.asset.accumulatedDepreciationAccountCode
-        ? chart.find((a) => a.code === row.asset.accumulatedDepreciationAccountCode)
-        : undefined;
-      const contra = explicitContra ?? bestAccountMatch(accumulated, row.asset.type);
+      // The accounts its depreciation went to, by the one rule for both
+      // (Principles P4 and P7). With one missing nothing is posted, as for its
+      // depreciation.
+      const accounts = assetAccounts(row.asset, chart);
+      if (accounts.missing.length > 0) continue;
+      const assetAccount = accounts.cost;
+      const contra = accounts.accumulated;
       const outcome = disposalOutcomeAccounts(chart, assetAccount?.code);
       const recovered = outcome.recovered;
       const gain = outcome.gain;

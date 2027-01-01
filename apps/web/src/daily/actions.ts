@@ -28,6 +28,7 @@ import {
   shareholderPositions,
   filedReturnsOf,
   returnsOfEntity,
+  assetsOfNobody,
 } from "../books.js";
 import { DIRECTORY_VIA, aiSuggestionFor, suggestFromDirectory } from "../ai.js";
 import { feedTieNow } from "./opening-balances.js";
@@ -568,6 +569,20 @@ export function actionItems(): ActionItem[] {
         showPage("import");
         document.getElementById("locked-arrivals")?.scrollIntoView({ block: "start" });
       },
+    });
+  }
+
+  const unplaced = assetsOfNobody().length;
+  if (unplaced > 0) {
+    items.push({
+      key: "assets-whose",
+      what: "Assets with no entity",
+      count: unplaced,
+      urgency: "amber",
+      detail:
+        `${plural(unplaced, "fixed asset")} ${unplaced === 1 ? "does" : "do"} not say whose ${unplaced === 1 ? "it is" : "they are"}, ` +
+        "so depreciation goes by the type's name and can reach the wrong entity. Say whose on Fixed assets.",
+      go: () => showPage("assets"),
     });
   }
 

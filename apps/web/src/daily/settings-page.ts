@@ -666,6 +666,7 @@ function hereControls(name: string): HTMLElement | null {
       box.append(note("No asset types yet: they come from the fixed asset accounts in the chart."));
       return box;
     }
+    box.append(note("Put forward when an asset is added. An asset that says whose it is keeps the accounts saved on it."));
     for (const type of types) {
       const wrap = document.createElement("label");
       wrap.textContent = `${type} `;

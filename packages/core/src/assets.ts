@@ -54,6 +54,16 @@ export interface FixedAsset {
    * it leaves them.
    */
   proceedsAccountCode?: string;
+  /**
+   * Whose asset it is. Set, its accounts are the three codes below and no
+   * other: what is missing is asked for, never matched by name, since an
+   * account of the same name can be another entity's (P4, P9). Absent on
+   * assets saved before this was kept, and on a register just loaded, which
+   * post as they did until somebody says.
+   */
+  entityId?: string;
+  /** The fixed asset account its cost is in. */
+  assetAccountCode?: string;
   /** Optional explicit depreciation expense account code (overrides fuzzy bestAccountMatch, P4). */
   depreciationAccountCode?: string;
   /** Optional explicit accumulated depreciation contra account code (overrides fuzzy bestAccountMatch, P4). */

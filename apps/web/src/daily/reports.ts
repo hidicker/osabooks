@@ -1727,10 +1727,12 @@ function entityPart(
   if (entity === "" || (state.ledger.entities?.entities ?? []).length < 2) return { journals, opening, assets: allAssets };
   const model = state.ledger.entities ?? emptyEntityModel();
   const view = entityView(journals, opening);
-  // An asset is the entity's whose fixed asset account it is posted to: the
-  // same match the depreciation and disposal journals make.
+  // An asset is the entity's it says it is. One saved before that was kept is
+  // the entity's whose fixed asset account it is posted to: the same match the
+  // depreciation and disposal journals make.
   const fixed = state.chart.filter((a) => /fixed asset/i.test(a.type) && !/accumulated depreciation/i.test(a.name));
   const assets = allAssets.filter((asset) => {
+    if (asset.entityId !== undefined) return asset.entityId === entity;
     const account = bestAccountMatch(fixed, asset.type);
     return account !== undefined && model.accounts[accountEntityKey(account)] === entity;
   });

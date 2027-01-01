@@ -1,5 +1,5 @@
 import { redraw, showPage } from "../app.js";
-import { accountsForEditing, addDisposalAccounts, assetProceedsInUse, bookYears, assetTypeAccounts, assetCostGapsSaid, assetCostsNotPosted, depreciationAsAt, depreciationPostedThrough, depreciationWaiting, depreciationWaitingSaid, postDepreciationRun, disposalAccountsMissing, importedAssetProceeds, reclassify, record, yearsChangedBy, yearsSaid } from "../books.js";
+import { accountsForEditing, addDisposalAccounts, assetProceedsInUse, bookYears, accountsOfEntity, addPostedAccount, assetTypeAccounts, assetsOfNobody, isAccumulatedDepreciation, isAssetCostAccount, suggestAssetAccounts, assetCostGapsSaid, assetCostsNotPosted, depreciationAsAt, depreciationPostedThrough, depreciationWaiting, depreciationWaitingSaid, postDepreciationRun, disposalAccountsMissing, importedAssetProceeds, reclassify, record, yearsChangedBy, yearsSaid } from "../books.js";
 import { booksCountry, booksMoney, booksCurrency } from "../country.js";
 import { combobox } from "../combobox.js";
 import { $, state } from "../state.js";
@@ -8,6 +8,9 @@ import type { BookSettings, StoredLedger } from "../store.js";
 import { amountCell, askOnPage, askTextOnPage, download, nameCell, note, tellOnPage, wideTable } from "../ui.js";
 import {
   DEPRECIATION_METHODS,
+  accountEntityKey,
+  assetsWithoutAccounts,
+  isOperatingExpenseType,
   depreciationSchedule,
   disposalOf,
   fixedAssetProblems,
@@ -23,7 +26,7 @@ import {
   localToday,
   canonicalType,
 } from "@nzosa/core";
-import type { Cents, FixedAsset, IsoDate } from "@nzosa/core";
+import type { Account, AssetAccountRole, Cents, FixedAsset, IsoDate } from "@nzosa/core";
 import { loadAssets } from "../migrate/file-intake.js";
 import { taxYearEnd, taxYearEndShort, taxYearOf, taxYearStart, depreciationRules } from "../tax-year.js";
 
@@ -307,7 +310,38 @@ interface AssetDraft {
   depreciatedTo: string;
   /** The account the sale is credited to; empty for the asset's own account. */
   proceedsAccount: string;
+  /** Whose asset it is; empty until chosen. */
+  entityId: string;
+  /** The accounts it posts to, by code; empty where the entity has none. */
+  costAccount: string;
+  expenseAccount: string;
+  accumulatedAccount: string;
 }
+
+/** The one entity of books that have one; empty where there are none or several. */
+const onlyEntity = (): string => {
+  const entities = state.ledger.entities?.entities ?? [];
+  return entities.length === 1 ? entities[0]!.id : "";
+};
+
+/** Whose a new asset starts as: the entity being looked at, or the only one there is. */
+const startingEntity = (): string => (state.entityFilter !== "" ? state.entityFilter : onlyEntity());
+
+/** The accounts put forward for a type, as the draft keeps them. */
+function suggestedCodes(type: string, entityId: string): Pick<AssetDraft, "costAccount" | "expenseAccount" | "accumulatedAccount"> {
+  const found = entityId === "" || type.trim() === "" ? {} : suggestAssetAccounts(type, entityId);
+  return {
+    costAccount: found.cost?.code ?? "",
+    expenseAccount: found.expense?.code ?? "",
+    accumulatedAccount: found.contra?.code ?? "",
+  };
+}
+
+const ROLE_SAID: Record<AssetAccountRole, string> = {
+  cost: "a fixed asset account for its cost",
+  expense: "a Depreciation expense account",
+  accumulated: "an accumulated depreciation account",
+};
 
 let assetDraft: AssetDraft | null = null;
 
@@ -321,7 +355,11 @@ const typed = (cents: Cents): string => (cents / 100).toFixed(2);
  * was coded to are in front of the person already, and asking for them again
  * on another page is how assets go unrecorded.
  */
-export function offerAsset(prefill: { name: string; type: string; purchased: IsoDate; cost: Cents }): void {
+export function offerAsset(prefill: { name: string; type: string; account?: Account; purchased: IsoDate; cost: Cents }): void {
+  // The account the purchase was coded to says whose it is, and where its cost went.
+  const { account } = prefill;
+  const entityId = (account === undefined ? undefined : state.ledger.entities?.accounts[accountEntityKey(account)]) ?? startingEntity();
+  const codes = suggestedCodes(prefill.type, entityId);
   assetDraft = {
     replacing: null,
     number: nextAssetNumber(state.ledger.assets ?? []),
@@ -339,13 +377,27 @@ export function offerAsset(prefill: { name: string; type: string; purchased: Iso
     yearDepreciation: "none",
     depreciatedTo: "",
     proceedsAccount: "",
+    entityId,
+    ...codes,
+    ...(account !== undefined && account.code.trim() !== "" && entityId !== "" ? { costAccount: account.code } : {}),
   };
   showPage("assets");
 }
 
 function draftOf(asset: FixedAsset, disposing: boolean): AssetDraft {
   const proceeds = state.ledger.assetProceeds?.[asset.number];
+  // One saved before its entity was kept starts from where its type posts
+  // now, to be looked at and saved; a disposal leaves it as it is.
+  const entityId = asset.entityId ?? (disposing ? "" : onlyEntity() || (assetTypeAccounts(asset.type).entityId ?? ""));
+  const codes =
+    asset.entityId === undefined
+      ? suggestedCodes(asset.type, entityId)
+      : { costAccount: "", expenseAccount: "", accumulatedAccount: "" };
   return {
+    entityId,
+    costAccount: asset.assetAccountCode ?? codes.costAccount,
+    expenseAccount: asset.depreciationAccountCode ?? codes.expenseAccount,
+    accumulatedAccount: asset.accumulatedDepreciationAccountCode ?? codes.accumulatedAccount,
     replacing: asset.number,
     number: asset.number,
     name: asset.name,
@@ -389,7 +441,21 @@ function assetFromDraft(draft: AssetDraft): { asset: FixedAsset; proceeds: Cents
   }
   const typedCost = parseAmount(draft.cost.trim(), booksCurrency());
   if (typedCost !== null && typedCost < 0) problems.push("purchase price: it must be more than 0");
+  // Left as they were on a disposal, whose form does not ask them.
+  const settling = !draft.disposing && draft.entityId !== "";
+  const kept = (code: string): string | undefined => (code.trim() === "" ? undefined : code.trim());
+  const entityId = settling ? draft.entityId : existing?.entityId;
+  const assetAccountCode = settling ? kept(draft.costAccount) : existing?.assetAccountCode;
+  const depreciationAccountCode = settling ? kept(draft.expenseAccount) : existing?.depreciationAccountCode;
+  const accumulatedDepreciationAccountCode = settling ? kept(draft.accumulatedAccount) : existing?.accumulatedDepreciationAccountCode;
+  if (!draft.disposing && draft.entityId === "" && (state.ledger.entities?.entities.length ?? 0) > 1) {
+    problems.push("choose whose asset it is");
+  }
   const asset: FixedAsset = {
+    ...(entityId !== undefined ? { entityId } : {}),
+    ...(assetAccountCode !== undefined ? { assetAccountCode } : {}),
+    ...(depreciationAccountCode !== undefined ? { depreciationAccountCode } : {}),
+    ...(accumulatedDepreciationAccountCode !== undefined ? { accumulatedDepreciationAccountCode } : {}),
     number: draft.number.trim(),
     name: draft.name.trim(),
     type: draft.type.trim(),
@@ -473,6 +539,10 @@ function assetNotes(asset: FixedAsset, proceeds: Cents | null, disposing: boolea
     );
   }
   const notes: string[] = [];
+  const missing = assetsWithoutAccounts([asset], state.chart)[0]?.missing ?? [];
+  if (missing.length > 0) {
+    notes.push(`No depreciation or sale is posted for it until it has ${missing.map((m) => ROLE_SAID[m]).join(" and ")}.`);
+  }
   if (asset.purchased !== null && asset.purchased > localToday()) notes.push(`The purchase date, ${asset.purchased}, is still to come.`);
   if (booksCountry().id === "nz" && asset.cost > 0 && asset.cost < 100_000) {
     notes.push("Under $1,000, it can be claimed as an expense straight away instead of depreciated: code it to an expense account.");
@@ -530,7 +600,8 @@ function assetEditor(draft: AssetDraft): HTMLElement {
   typeSaid.className = "field-hint";
   const sayType = (): void => {
     const type = draft.type.trim();
-    if (type === "") {
+    // Once it is somebody's, the accounts are fields of their own below.
+    if (type === "" || draft.entityId !== "" || !draft.disposing) {
       typeSaid.textContent = "";
       return;
     }
@@ -542,22 +613,112 @@ function assetEditor(draft: AssetDraft): HTMLElement {
       `Cost in ${label(found.cost)}; depreciation to ${label(found.expense)} and ${label(found.contra)}.` +
       (found.cost === undefined ? " No fixed asset account matches this type: add one to the chart, or choose a type from the list." : "");
   };
+  // Whose it is, and where it posts: shown and chosen, not worked out from the
+  // type's name, which two entities can share.
+  const entities = state.ledger.entities?.entities ?? [];
+  const accountsBox = document.createElement("div");
+  accountsBox.className = "agent-fields";
+  const resuggest = (): void => {
+    Object.assign(draft, suggestedCodes(draft.type, draft.entityId));
+    drawAccounts();
+  };
+  const typeChanged = (): void => {
+    sayType();
+    if (!draft.disposing) resuggest();
+    refresh();
+  };
   const typePicker = combobox(assetTypes(), draft.type === "" ? null : draft.type, "e.g. Motor Vehicles", () => {
     draft.type = typePicker.value;
-    sayType();
-    refresh();
+    typeChanged();
   });
   // A new type can be typed as well as picked; the picker only commits a pick.
   typePicker.element.querySelector("input")?.addEventListener("input", (event) => {
     draft.type = (event.target as HTMLInputElement).value;
-    sayType();
-    refresh();
+    typeChanged();
   });
   field(
     "Asset type",
     typePicker.element,
-    "Assets are grouped by type on the schedule, and depreciation is posted to the fixed asset account whose name matches it best.",
+    "Assets are grouped by type on the schedule.",
   );
+  if (entities.length > 1 && !draft.disposing) {
+    const whose = document.createElement("select");
+    const ask = document.createElement("option");
+    ask.value = "";
+    ask.textContent = "Choose…";
+    whose.append(ask);
+    for (const entity of entities) {
+      const option = document.createElement("option");
+      option.value = entity.id;
+      option.textContent = entity.name;
+      option.selected = entity.id === draft.entityId;
+      whose.append(option);
+    }
+    whose.addEventListener("change", () => {
+      draft.entityId = whose.value;
+      resuggest();
+      refresh();
+    });
+    field("Whose asset", whose, "Its depreciation, and any gain or loss when it is sold, are this entity's.");
+  }
+  function drawAccounts(): void {
+    accountsBox.textContent = "";
+    accountsBox.hidden = draft.disposing || draft.entityId === "" || draft.type.trim() === "";
+    if (accountsBox.hidden) return;
+    const own = accountsOfEntity(draft.entityId).filter((a) => a.code.trim() !== "");
+    const depreciationFirst = (a: Account, b: Account): number =>
+      Number(/depreciation/i.test(b.name)) - Number(/depreciation/i.test(a.name)) || a.code.localeCompare(b.code);
+    const pick = (label: string, list: Account[], value: string, set: (code: string) => void): void => {
+      const select = document.createElement("select");
+      const none = document.createElement("option");
+      none.value = "";
+      none.textContent = list.length === 0 ? "None in the chart" : "Choose…";
+      select.append(none);
+      for (const a of list) {
+        const option = document.createElement("option");
+        option.value = a.code;
+        option.textContent = `${a.code} ${a.name}`;
+        select.append(option);
+      }
+      select.value = list.some((a) => a.code === value) ? value : "";
+      select.addEventListener("change", () => {
+        set(select.value);
+        drawAccounts();
+        refresh();
+      });
+      const wrapper = document.createElement("label");
+      wrapper.append(label, select);
+      accountsBox.append(wrapper);
+    };
+    pick("Cost account", own.filter(isAssetCostAccount), draft.costAccount, (c) => { draft.costAccount = c; });
+    if (isNoDepreciation(draft.method) || isFullAtPurchase(draft.method)) return;
+    pick(
+      "Depreciation expense account",
+      own.filter((a) => isOperatingExpenseType(a.type)).sort(depreciationFirst),
+      draft.expenseAccount,
+      (c) => { draft.expenseAccount = c; },
+    );
+    pick("Accumulated depreciation account", own.filter(isAccumulatedDepreciation), draft.accumulatedAccount, (c) => { draft.accumulatedAccount = c; });
+    const toAdd = accountsToAdd(draft);
+    if (toAdd.length === 0) return;
+    const add = document.createElement("button");
+    add.type = "button";
+    add.textContent = `Add ${toAdd.map((a) => `${a.code} ${a.name}`).join(" and ")} to the chart`;
+    add.disabled = booksReadOnly();
+    add.addEventListener("click", () => {
+      void (async () => {
+        add.disabled = true;
+        for (const one of toAdd) {
+          if (!(await addPostedAccount(one.code, one.name, one.type, draft.entityId))) continue;
+          if (one.role === "expense") draft.expenseAccount = one.code;
+          else draft.accumulatedAccount = one.code;
+        }
+        drawAccounts();
+        refresh();
+      })();
+    });
+    accountsBox.append(add);
+  }
   typePicker.element.after(typeSaid);
   sayType();
   // The depreciation start follows the purchase date until it is set apart
@@ -612,6 +773,7 @@ function assetEditor(draft: AssetDraft): HTMLElement {
   life.addEventListener("input", fromLife);
   method.addEventListener("change", () => {
     draft.method = method.value;
+    drawAccounts();
     if (au && life.value.trim() !== "") fromLife();
     refresh();
   });
@@ -717,7 +879,8 @@ function assetEditor(draft: AssetDraft): HTMLElement {
     });
     field("Sale proceeds account", account, "The account the sale money went to, which the disposal clears: the asset's own account by default, where a sale's bank line is usually coded, or a bank or clearing account.");
   }
-  wrap.append(fields);
+  wrap.append(fields, accountsBox);
+  drawAccounts();
 
   save.addEventListener("click", async () => {
     const { asset, proceeds, problems } = assetFromDraft(draft);
@@ -760,6 +923,131 @@ function assetEditor(draft: AssetDraft): HTMLElement {
   }
   refresh();
   return wrap;
+}
+
+/**
+ * The accounts to put in the chart for an asset whose entity has no
+ * depreciation accounts: numbered beside its cost account, with that code's
+ * ending, and added only when the button naming them is pressed.
+ */
+function accountsToAdd(draft: AssetDraft): { role: AssetAccountRole; code: string; name: string; type: string }[] {
+  const cost = state.chart.find((a) => a.code === draft.costAccount);
+  if (cost === undefined) return [];
+  const taken = new Set(state.chart.map((a) => a.code.trim()));
+  const free = (from: number, ending: string): string => {
+    let number = from;
+    while (taken.has(`${number}${ending}`)) number += 1;
+    taken.add(`${number}${ending}`);
+    return `${number}${ending}`;
+  };
+  const [, digits = "", ending = ""] = /^(\d+)([A-Za-z]*)$/.exec(cost.code.trim()) ?? [];
+  if (digits === "") return [];
+  const own = accountsOfEntity(draft.entityId);
+  const out: { role: AssetAccountRole; code: string; name: string; type: string }[] = [];
+  if (draft.accumulatedAccount === "" && !own.some(isAccumulatedDepreciation)) {
+    out.push({ role: "accumulated", code: free(Number(digits) + 1, ending), name: `Less Accumulated Depreciation on ${cost.name}`, type: cost.type });
+  }
+  if (draft.expenseAccount === "" && !own.some((a) => /^depreciation$/i.test(a.name.trim()))) {
+    const like = state.chart.find((a) => /^depreciation$/i.test(a.name.trim()));
+    const start = Number(/^\d+/.exec(like?.code.trim() ?? "")?.[0] ?? "416");
+    out.push({ role: "expense", code: free(start, ending), name: "Depreciation", type: like?.type ?? "Expense" });
+  }
+  return out;
+}
+
+/**
+ * Asks whose each asset is, in books of several entities, for those saved
+ * before it was kept or loaded from a file. What the type's name points to is
+ * put forward, and nothing changes until it is saved.
+ */
+function whoseAssets(waiting: readonly FixedAsset[]): HTMLElement {
+  const box = document.createElement("div");
+  box.id = "assets-whose";
+  const heading = document.createElement("h3");
+  heading.textContent = `Whose are these? (${waiting.length})`;
+  box.append(
+    heading,
+    note(
+      "These assets do not say which entity owns them, so their depreciation goes by the type's name and can land in the " +
+        "wrong one. Check each and save. An account an entity does not have is named, and nothing is posted for that asset until it is added.",
+    ),
+  );
+  const entities = state.ledger.entities?.entities ?? [];
+  const chosen = new Map(waiting.map((a) => [a.number, assetTypeAccounts(a.type).entityId ?? ""]));
+  const settled = (asset: FixedAsset): FixedAsset => {
+    const entityId = chosen.get(asset.number) ?? "";
+    if (entityId === "") return asset;
+    const codes = suggestedCodes(asset.type, entityId);
+    return {
+      ...asset,
+      entityId,
+      ...(codes.costAccount !== "" ? { assetAccountCode: codes.costAccount } : {}),
+      ...(codes.expenseAccount !== "" ? { depreciationAccountCode: codes.expenseAccount } : {}),
+      ...(codes.accumulatedAccount !== "" ? { accumulatedDepreciationAccountCode: codes.accumulatedAccount } : {}),
+    };
+  };
+  const table = document.createElement("table");
+  table.className = "report-table owner-table";
+  table.innerHTML = "<thead><tr><th>Number</th><th>Asset</th><th>Type</th><th>Cost</th><th>Whose</th><th>Posts to</th></tr></thead>";
+  const tbody = document.createElement("tbody");
+  for (const asset of waiting) {
+    const tr = document.createElement("tr");
+    tr.append(nameCell(asset.number), nameCell(asset.name), nameCell(asset.type), amountCell(booksMoney(asset.cost)));
+    const where = nameCell("");
+    const say = (): void => {
+      const now = settled(asset);
+      if (now.entityId === undefined) {
+        where.textContent = "Not decided";
+        return;
+      }
+      const codes = [now.assetAccountCode, now.depreciationAccountCode, now.accumulatedDepreciationAccountCode].filter((c) => c !== undefined);
+      const missing = assetsWithoutAccounts([now], state.chart)[0]?.missing ?? [];
+      where.textContent = [codes.join(", "), ...(missing.length > 0 ? [`needs ${missing.map((m) => ROLE_SAID[m]).join(" and ")}`] : [])]
+        .filter((t) => t !== "")
+        .join("; ");
+    };
+    const pick = document.createElement("select");
+    pick.setAttribute("aria-label", `Whose is ${asset.number}`);
+    for (const [value, text] of [["", "Not decided"], ...entities.map((e) => [e.id, e.name])] as [string, string][]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = text;
+      pick.append(option);
+    }
+    pick.value = chosen.get(asset.number) ?? "";
+    pick.addEventListener("change", () => {
+      chosen.set(asset.number, pick.value);
+      say();
+    });
+    const cell = document.createElement("td");
+    cell.append(pick);
+    tr.append(cell, where);
+    say();
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  const save = document.createElement("button");
+  save.type = "button";
+  save.textContent = "Save whose they are";
+  save.disabled = booksReadOnly();
+  save.addEventListener("click", () => {
+    void (async () => {
+      const before = state.ledger.assets ?? [];
+      const asked = new Set(waiting.map((a) => a.number));
+      const assets = before.map((a) => (asked.has(a.number) ? settled(a) : a));
+      const count = assets.filter((a, i) => a !== before[i]).length;
+      if (count === 0) return;
+      const next = { ...state.ledger, assets };
+      if (!(await pastYearsAgreed(next, "each asset's depreciation moves to the entity it belongs to"))) return;
+      state.ledger = next;
+      state.persistent = await savePart(state.ledger, "assets");
+      await record("assets", `${count} asset${count === 1 ? "" : "s"} given to ${count === 1 ? "its entity" : "their entities"}`, before, assets);
+      reclassify();
+      redraw("assets");
+    })();
+  });
+  box.append(wideTable(table), save);
+  return box;
 }
 
 async function saveAsset(asset: FixedAsset, replacing: string | null, proceeds: Cents | null): Promise<boolean> {
@@ -907,6 +1195,10 @@ export function renderAssetsPage(): void {
       yearDepreciation: "none",
       depreciatedTo: "",
       proceedsAccount: "",
+      entityId: startingEntity(),
+      costAccount: "",
+      expenseAccount: "",
+      accumulatedAccount: "",
     };
     redraw("assets");
   });
@@ -976,6 +1268,20 @@ export function renderAssetsPage(): void {
       ),
     );
     return;
+  }
+
+  const waitingForOwner = assetsOfNobody();
+  if (waitingForOwner.length > 0 && assetDraft === null) body.append(whoseAssets(waitingForOwner));
+  const without = assetsWithoutAccounts(assets, state.chart);
+  if (without.length > 0) {
+    const gap = document.createElement("div");
+    gap.className = "payout-banner";
+    gap.style.whiteSpace = "pre-line";
+    gap.textContent =
+      "Nothing is posted for these assets, because an account is missing:\n" +
+      without.map(({ asset, missing }) => `${asset.number} ${asset.name} needs ${missing.map((m) => ROLE_SAID[m]).join(" and ")}.`).join("\n") +
+      "\nPress edit beside the asset to choose or add it.";
+    body.append(gap);
   }
 
   // In the immutable ledger, depreciation is in the books once posted
