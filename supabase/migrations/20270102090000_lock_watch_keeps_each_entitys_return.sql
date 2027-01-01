@@ -53,12 +53,16 @@ language sql
 stable
 set search_path = public, pg_temp
 as $$
-  with line as (
-    select t ->> 'id' as id, t ->> 'date' as day,
-           old_decisions #> array['overrides', t ->> 'id'] as o,
-           new_decisions #> array['overrides', t ->> 'id'] as n
-    from jsonb_array_elements(coalesce(txns, '[]'::jsonb)) t
-    where gst_lock is not null
+  -- Each part is opened once and joined: a path looked up line by line unpacks
+  -- the whole part again for every line.
+  with line as materialized (
+    select t.id, t.day, o.value as o, n.value as n
+    from (
+      select x ->> 'id' as id, x ->> 'date' as day
+      from jsonb_array_elements(case when gst_lock is null then '[]'::jsonb else coalesce(txns, '[]'::jsonb) end) x
+    ) t
+    join jsonb_each(coalesce(old_decisions -> 'overrides', '{}'::jsonb)) o on o.key = t.id
+    join jsonb_each(coalesce(new_decisions -> 'overrides', '{}'::jsonb)) n on n.key = t.id
   ),
   taxed as (
     select id, coalesce(o ->> 'claimIn', day) as d, o ->> 'code' as old_code, n ->> 'code' as new_code
