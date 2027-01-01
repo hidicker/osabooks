@@ -12,7 +12,11 @@ import {
   endedWithMoneyLeft,
   grantOpen,
   grantPosition,
+  GRANT_LINE_KINDS,
+  type GrantLineKind,
+  grantLineKind,
   grantReportRows,
+  suggestGrantLineKind,
   grantYearEnd,
   parseAmount,
   spreadsheetCell,
@@ -166,6 +170,7 @@ function editor(draft: Grant, entities: Entity[]): HTMLElement {
       ...(due.value !== "" ? { reportDue: due.value } : {}),
       ...(draft.reported !== undefined ? { reported: draft.reported } : {}),
       ...(draft.closed !== undefined ? { closed: draft.closed } : {}),
+      ...(draft.lineKinds !== undefined ? { lineKinds: draft.lineKinds } : {}),
     };
     const others = (state.ledger.grants ?? []).filter((g) => g.id !== next.id);
     editing = null;
@@ -237,7 +242,7 @@ export function unconfirmedWarning(count: number, what: string): HTMLElement | n
   return p;
 }
 
-function lineRow(t: Transaction, linked: boolean, toggle: () => void): HTMLElement {
+function lineRow(t: Transaction, linked: boolean, toggle: () => void, kind?: HTMLElement): HTMLElement {
   const label = document.createElement("label");
   label.className = "grant-line";
   const box = document.createElement("input");
@@ -249,7 +254,11 @@ function lineRow(t: Transaction, linked: boolean, toggle: () => void): HTMLEleme
   const amount = document.createElement("strong");
   amount.textContent = money(t.amount);
   label.append(amount);
-  return label;
+  if (kind === undefined) return label;
+  const row = document.createElement("div");
+  row.className = "grant-linked";
+  row.append(label, kind);
+  return row;
 }
 
 /** The lines to tick: those linked here, then the loose ones near the grant's dates. */
@@ -259,11 +268,38 @@ function linkPanel(grant: Grant, entity: Entity | undefined): HTMLElement {
   const links = state.ledger.grantLinks ?? {};
   const all = linesFor(entity);
 
-  const change = (id: string, to: string | null, what: string): void => {
+  const spending = grantPosition(grant, links, state.ledger.transactions, today()).spending;
+  /** The grants, with what a line is to this one changed. */
+  const withKind = (id: string, kind: GrantLineKind | null): Grant[] =>
+    (state.ledger.grants ?? []).map((g) => {
+      if (g.id !== grant.id) return g;
+      const lineKinds = { ...(g.lineKinds ?? {}) };
+      if (kind === null) delete lineKinds[id];
+      else lineKinds[id] = kind;
+      return { ...g, lineKinds };
+    });
+  const change = (t: Transaction, to: string | null, what: string): void => {
     const next = { ...links };
-    if (to === null) delete next[id];
-    else next[id] = to;
-    void saveGrants(state.ledger.grants ?? [], next, what);
+    if (to === null) delete next[t.id];
+    else next[t.id] = to;
+    void saveGrants(withKind(t.id, to === null ? null : suggestGrantLineKind(grant, t, spending)), next, what);
+  };
+  const kindOf = (t: Transaction): HTMLSelectElement => {
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", `What ${t.otherParty.trim() || "this line"} on ${t.date} is to the grant`);
+    const now = grantLineKind(grant, t);
+    for (const { kind, label } of GRANT_LINE_KINDS.filter((k) => k.moneyIn === t.amount > 0)) {
+      const option = document.createElement("option");
+      option.value = kind;
+      option.textContent = label;
+      option.selected = kind === now;
+      select.append(option);
+    }
+    select.addEventListener("change", () => {
+      const label = GRANT_LINE_KINDS.find((k) => k.kind === select.value)?.label ?? select.value;
+      void saveGrants(withKind(t.id, select.value as GrantLineKind), links, `${grant.funder}'s grant: ${t.otherParty} is ${label.toLowerCase()}`);
+    });
+    return select;
   };
 
   const search = input("text", finding);
@@ -302,16 +338,19 @@ function linkPanel(grant: Grant, entity: Entity | undefined): HTMLElement {
     box.append(h);
     for (const t of rows.slice(0, limit)) {
       box.append(
-        lineRow(t, linked, () =>
-          change(t.id, linked ? null : grant.id, `${linked ? "Unlinked" : "Linked"} from ${grant.funder}'s grant: ${t.otherParty}`),
+        lineRow(
+          t,
+          linked,
+          () => change(t, linked ? null : grant.id, `${linked ? "Unlinked from" : "Linked to"} ${grant.funder}'s grant: ${t.otherParty}`),
+          linked ? kindOf(t) : undefined,
         ),
       );
     }
     if (rows.length > limit) box.append(note(`${rows.length - limit} more. Type in the box to narrow them.`));
   };
   section("Linked to this grant", mine, true, 200);
-  section("In: money received", loose.filter((t) => t.amount > 0), false, 25);
-  section("Out: money spent", loose.filter((t) => t.amount < 0), false, 40);
+  section("Money in", loose.filter((t) => t.amount > 0), false, 25);
+  section("Money out", loose.filter((t) => t.amount < 0), false, 40);
   return box;
 }
 
@@ -374,6 +413,7 @@ function card(position: GrantPosition, entities: Entity[]): HTMLElement {
   const figures = document.createElement("p");
   figures.textContent =
     `Awarded $${money(grant.amount)} · received $${money(position.received)} · spent $${money(position.spent)} · ` +
+    (position.returned > 0 ? `given back $${money(position.returned)} · ` : "") +
     `held $${money(position.held)}` +
     (position.awaiting > 0 ? ` · still to come $${money(position.awaiting)}` : "");
   box.append(figures);

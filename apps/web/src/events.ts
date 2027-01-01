@@ -818,15 +818,19 @@ function reversePart(ledger: StoredLedger, event: LedgerEvent, by: string): Stor
       return { ...ledger, chart };
     }
     case "chartSubTypes": {
-      // Sub-types confirmed together: each account named in `before` gets the
-      // sub-type it had back, and nothing else about it or any other moves.
-      const was = new Map(((event.before ?? []) as Account[]).map((a) => [`${a.code}|${a.name}`, a.detailType]));
+      // Sub-types confirmed together, or a rental heading: each account named in
+      // `before` gets those two back, and nothing else about it or any other moves.
+      const was = new Map(((event.before ?? []) as Account[]).map((a) => [`${a.code}|${a.name}`, a]));
       const chart = (ledger.chart ?? []).map((a) => {
         const key = `${a.code}|${a.name}`;
-        if (!was.has(key)) return a;
-        const detailType = was.get(key);
-        const { detailType: _drop, ...rest } = a;
-        return detailType === undefined ? rest : { ...rest, detailType };
+        const held = was.get(key);
+        if (held === undefined) return a;
+        const { detailType: _type, rentalHeading: _heading, ...rest } = a;
+        return {
+          ...rest,
+          ...(held.detailType !== undefined ? { detailType: held.detailType } : {}),
+          ...(held.rentalHeading !== undefined ? { rentalHeading: held.rentalHeading } : {}),
+        };
       });
       return { ...ledger, chart };
     }

@@ -2813,6 +2813,19 @@ function disposalJournals(options: {
 }
 
 /**
+ * Whether an asset's sale is in the books. Where entries are kept, by the entry
+ * that stands; where the books are worked out each time, by asking the code
+ * that works them out -- they hold no entry to find (F77).
+ */
+export function disposalInBooks(number: string): boolean {
+  const ref = `disposal:${number}`;
+  const posted = state.ledger.posted;
+  if (posted !== undefined && activeEntries(posted).some((e) => e.sourceRef === ref)) return true;
+  if (posted?.migratedAt !== undefined) return false;
+  return disposalJournals({ resolveAccount: (code) => ({ code, name: code }) }).some((j) => j.transactionId === ref);
+}
+
+/**
  * The years a disposal can post in beyond those the bank lines reach: every
  * year the books reach (invoices, journals, pay runs), and the year of a sale
  * already made. A sale dated after the last bank line was saved and never

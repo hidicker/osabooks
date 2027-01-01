@@ -8,7 +8,7 @@
  * the person confirms them all at once, changes any first, or confirms them
  * one by one. Shown at the top of the chart until none is left.
  */
-import { accountsNeedingDetailType, detailTypeLabel, detailTypesForAccountType, parseAccountDetailType, suggestDetailType, type Account, type AccountDetailType } from "@nzosa/core";
+import { accountsNeedingDetailType, detailTypeLabel, detailTypesForAccountType, parseAccountDetailType, suggestDetailType, type Account, type AccountDetailType, type RentalHeading } from "@nzosa/core";
 import { redraw, showPage } from "../app.js";
 import { record } from "../books.js";
 import { state } from "../state.js";
@@ -43,6 +43,15 @@ export async function confirmSubTypes(chosen: ReadonlyMap<string, AccountDetailT
       ? `${after[0]!.code || after[0]!.name} sub-type confirmed as ${detailTypeLabel(after[0]!.detailType!)}`
       : `${after.length} account sub-types confirmed`;
   await record("chartSubTypes", said, before, after);
+}
+
+/** Save where an expense goes on a rental schedule, asked once (F77). */
+export async function confirmRentalHeading(account: Account, rentalHeading: RentalHeading): Promise<void> {
+  const next = { ...account, rentalHeading };
+  state.chart = state.chart.map((a) => (keyOf(a) === keyOf(account) ? next : a));
+  state.ledger = { ...state.ledger, chart: state.chart };
+  state.persistent = await savePart(state.ledger, "chart");
+  await record("chartSubTypes", `${account.code || account.name} is ${rentalHeading === "interest" ? "loan interest" : "not loan interest"} on rental schedules`, [account], [next]);
 }
 
 /** A sub-type picker for one account, the suggestion chosen. */

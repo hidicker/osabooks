@@ -20,6 +20,8 @@ import { anyModuleOn, moduleOn, previousSystem } from "../modules.js";
 import { agedCsv, agedFor, agedTotal, renderAged } from "./aged-report.js";
 import { openLenderPack } from "./lender-pack.js";
 import { renderBankReconcile, bankReconcileCsv } from "./bank-reconcile-report.js";
+import type { Account, RentalHeading } from "@nzosa/core";
+import { confirmRentalHeading } from "./subtype-review.js";
 import { redraw, routeFor, showPage, syncCurrentRoute } from "../app.js";
 import { copyRouteLink } from "../router.js";
 import { needsAttentionSection } from "./needs-attention.js";
@@ -71,7 +73,7 @@ import { accountingLines, currencyWarnings } from "../fx-books.js";
 import { monthlyColumns, rankedBars, statTiles } from "../charts.js";
 import { combobox } from "../combobox.js";
 import { $, state } from "../state.js";
-import { savePart } from "../store.js";
+import { booksReadOnly, savePart } from "../store.js";
 import { amountCell, askOnPage, download, escapeHtml, nameCell, note, tellOnPage, wideTable } from "../ui.js";
 import { createZip, downloadBytes, downloadExcelReport } from "./excel-export.js";
 import { bankReconcileCsv as packageBankCsv } from "./bank-reconcile-report.js";
@@ -1990,6 +1992,7 @@ function companyTaxSection(year: number, taxableProfit: Cents, entityJournals?: 
     ["Income tax at 28%", result.tax],
     ...(rwtNames.length > 0 ? ([["Tax credits (RWT)", -taxCredits as Cents]] as [string, Cents][]) : []),
     ["Residual income tax", result.residualIncomeTax],
+    ...(result.excessCredits > 0 ? ([["RWT beyond the tax, to come back", result.excessCredits]] as [string, Cents][]) : []),
     ["Loss to carry forward", result.lossCarriedForward],
   ];
   for (const [label, amount] of rows) {
@@ -4638,6 +4641,41 @@ export function booksRentals(
   }));
 }
 
+/** The account a report's line is for. */
+const accountOfLabel = (label: string): Account | undefined => {
+  const { code, name } = splitAccountLabel(label);
+  return state.chart.find((a) => (code !== "" ? a.code === code : a.code === "" && a.name === name));
+};
+const rentalHeadingOf = (label: string): RentalHeading | undefined => accountOfLabel(label)?.rentalHeading;
+
+/** Asked once of each expense that sounds like a loan's: is it the interest? */
+function interestQuestions(schedule: RentalSchedule): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (const line of schedule.expenses) {
+    const account = line.askIfInterest === true ? accountOfLabel(line.code) : undefined;
+    if (account === undefined) continue;
+    const p = document.createElement("p");
+    p.className = "unresolved-note";
+    p.textContent =
+      `Is “${account.name}” the interest on the loan? It is under Other until you say. Interest has its own line on the ` +
+      "return, and for the year to March 2025 only 80% of it counts on a home. Loan repayments are not an expense: code those to the loan. ";
+    for (const [label, heading] of [["It is interest", "interest"], ["It is something else", "other"]] as const) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "small";
+      b.textContent = label;
+      b.disabled = booksReadOnly();
+      b.addEventListener("click", () => {
+        b.disabled = true;
+        void confirmRentalHeading(account, heading).then(() => redraw("reports"));
+      });
+      p.append(" ", b);
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 /** Every rental's schedule for a year, and for the year before where asked. */
 export function rentalSchedulesFor(
   year: number,
@@ -4652,8 +4690,8 @@ export function rentalSchedulesFor(
     const before = withPrior ? reportOf(entity, yearPeriod(year - 1)) : null;
     out.push({
       entity,
-      now: rentalSchedule(entity, now, scheduleName),
-      before: before === null ? null : rentalSchedule(entity, before, scheduleName),
+      now: rentalSchedule(entity, now, scheduleName, rentalHeadingOf),
+      before: before === null ? null : rentalSchedule(entity, before, scheduleName, rentalHeadingOf),
     });
   }
   return out;
@@ -4783,7 +4821,7 @@ function renderRentalSchedules(body: HTMLElement, year: number): void {
         rows,
       });
     });
-    body.append(copyRental);
+    body.append(...interestQuestions(now), copyRental);
     body.append(
       scheduleTable(
         year,

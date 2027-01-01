@@ -59,7 +59,12 @@ export interface RentalLine {
 
 export interface RentalExpenseLine extends RentalLine {
   heading: RentalHeading;
+  /** Under Other, and its name sounds like a loan: somebody has to say whether it is the interest. */
+  askIfInterest?: true;
 }
+
+/** Whether an expense sounds like a loan's. Only ever a reason to ask (P4). */
+const soundsLikeLoan = (name: string): boolean => /mortgage|\bloans?\b|borrowing|\bfinance\b/i.test(name);
 
 /** One property's income and expenses for a year, before anyone's share. */
 export interface RentalSchedule {
@@ -89,6 +94,8 @@ export function rentalSchedule(
   entity: Entity,
   report: ProfitAndLoss,
   nameOf: (code: string) => string = (code) => code,
+  /** The heading somebody confirmed for an account. It wins over the name. */
+  headingOf: (code: string) => RentalHeading | undefined = () => undefined,
 ): RentalSchedule {
   const income = report.income
     .filter((line) => line.net !== 0)
@@ -99,7 +106,10 @@ export function rentalSchedule(
     .filter((line) => line.net !== 0)
     .map((line) => {
       const name = nameOf(line.code);
-      return { code: line.code, name, amount: -line.net, heading: rentalHeadingFor(name) };
+      const confirmed = headingOf(line.code);
+      const heading = confirmed ?? rentalHeadingFor(name);
+      const ask = confirmed === undefined && heading === "other" && soundsLikeLoan(name);
+      return { code: line.code, name, amount: -line.net, heading, ...(ask ? { askIfInterest: true as const } : {}) };
     });
   const byName = (a: RentalLine, b: RentalLine): number => a.name.localeCompare(b.name);
   income.sort(byName);
@@ -195,6 +205,13 @@ export function ownerRentalSchedule(
   const notes: string[] = [];
   const residential = schedule.entity.kind === "residential";
   const interestPaid = totals.get("interest") ?? 0;
+  for (const line of schedule.expenses) {
+    if (line.askIfInterest !== true) continue;
+    notes.push(
+      `${schedule.entity.name}: "${line.name}" is under Other, and sounds like a loan. Say on the Rental schedule report ` +
+        "whether it is interest, which has its own line and, for some years, a limit.",
+    );
+  }
   if (residential && year !== undefined && interestPaid !== 0) {
     const share = schedule.entity.interestExempt === true ? 1 : residentialInterestDeductible(year);
     if (share === null) {

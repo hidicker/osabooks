@@ -1,6 +1,6 @@
 import type { EventPart } from "../events.js";
 import { redraw, showPage } from "../app.js";
-import { accountsForEditing, addDisposalAccounts, assetProceedsInUse, bookYears, accountsOfEntity, addPostedAccount, assetTypeAccounts, assetsOfNobody, isAccumulatedDepreciation, isAssetCostAccount, suggestAssetAccounts, assetCostGapsSaid, assetCostsNotPosted, depreciationAsAt, depreciationPostedThrough, depreciationWaiting, depreciationWaitingSaid, postDepreciationRun, disposalAccountsMissing, importedAssetProceeds, reclassify, record, yearsChangedBy, yearsSaid } from "../books.js";
+import { disposalInBooks, accountsForEditing, addDisposalAccounts, assetProceedsInUse, bookYears, accountsOfEntity, addPostedAccount, assetTypeAccounts, assetsOfNobody, isAccumulatedDepreciation, isAssetCostAccount, suggestAssetAccounts, assetCostGapsSaid, assetCostsNotPosted, depreciationAsAt, depreciationPostedThrough, depreciationWaiting, depreciationWaitingSaid, postDepreciationRun, disposalAccountsMissing, importedAssetProceeds, reclassify, record, yearsChangedBy, yearsSaid } from "../books.js";
 import { booksCountry, booksMoney, booksCurrency } from "../country.js";
 import { combobox } from "../combobox.js";
 import { $, state } from "../state.js";
@@ -1099,8 +1099,8 @@ async function saveAsset(asset: FixedAsset, replacing: string | null, proceeds: 
     const said =
       sold === undefined
         ? `${asset.number} is recorded as disposed of on ${asset.disposed}. Nothing is posted until what it sold for is entered (0 if it was scrapped).`
-        : Object.values(state.ledger.posted?.entries ?? {}).some((e) => e.sourceRef === `disposal:${asset.number}`)
-          ? `${asset.number}'s sale on ${asset.disposed} is posted, with the gain or loss on the profit and loss.`
+        : disposalInBooks(asset.number)
+          ? `${asset.number}'s sale on ${asset.disposed} is in the books, with the gain or loss on the profit and loss.`
           : `${asset.number} is recorded as disposed of on ${asset.disposed}, and not posted yet: the sale posts when the books reach that date's financial year.`;
     if (waiting === null) {
       await tellOnPage(said);
