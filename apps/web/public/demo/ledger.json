@@ -6,7 +6,7 @@
   "legitimateDuplicates": [],
   "transactions": [
     {
-      "id": "814cd938bdf84e22",
+      "id": "7864f695370a00ca",
       "occurrence": 1,
       "date": "2025-04-03",
       "amount": 126500,
@@ -21,7 +21,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -32,7 +32,7 @@
       }
     },
     {
-      "id": "5b365cd882ac3291",
+      "id": "422176041fc71bf9",
       "occurrence": 1,
       "date": "2025-04-08",
       "amount": -86250,
@@ -47,7 +47,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -58,7 +58,7 @@
       }
     },
     {
-      "id": "b7050ca9a856f4dc",
+      "id": "1a68f24b8294f154",
       "occurrence": 1,
       "date": "2025-04-11",
       "amount": -18400,
@@ -73,7 +73,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-3322",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -84,7 +84,7 @@
       }
     },
     {
-      "id": "ee4be5bdef860883",
+      "id": "3098ac1e239dd67b",
       "occurrence": 1,
       "date": "2025-04-15",
       "amount": -115000,
@@ -99,7 +99,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -110,7 +110,7 @@
       }
     },
     {
-      "id": "3be726384a8b18f4",
+      "id": "ba784a893fde87bc",
       "occurrence": 1,
       "date": "2025-04-17",
       "amount": -287500,
@@ -125,7 +125,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-5151",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -136,7 +136,7 @@
       }
     },
     {
-      "id": "d48893956b362216",
+      "id": "7496acff620131fe",
       "occurrence": 1,
       "date": "2025-04-22",
       "amount": 253000,
@@ -151,7 +151,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -162,7 +162,7 @@
       }
     },
     {
-      "id": "b6b63998fc7c7c7f",
+      "id": "38abcf2c541a44f7",
       "occurrence": 1,
       "date": "2025-04-29",
       "amount": -21850,
@@ -177,7 +177,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7766",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -188,7 +188,7 @@
       }
     },
     {
-      "id": "0ecdda6f9424d88c",
+      "id": "1145f3d34550aa84",
       "occurrence": 1,
       "date": "2025-05-06",
       "amount": -86250,
@@ -203,7 +203,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -214,7 +214,7 @@
       }
     },
     {
-      "id": "e52d36b200b6ab50",
+      "id": "0a23e19b2fa666c8",
       "occurrence": 1,
       "date": "2025-05-09",
       "amount": 97750,
@@ -229,7 +229,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1177",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -240,7 +240,7 @@
       }
     },
     {
-      "id": "da28298df3fb510a",
+      "id": "b5e0764779409812",
       "occurrence": 1,
       "date": "2025-05-13",
       "amount": -42000,
@@ -255,7 +255,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-3141",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -266,7 +266,7 @@
       }
     },
     {
-      "id": "11c1985cb30cbd45",
+      "id": "54a721a6bcb5ecfd",
       "occurrence": 1,
       "date": "2025-05-15",
       "amount": -115000,
@@ -281,7 +281,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -292,7 +292,7 @@
       }
     },
     {
-      "id": "1669151354e34e0e",
+      "id": "41518085fc093d46",
       "occurrence": 1,
       "date": "2025-05-20",
       "amount": -34500,
@@ -307,7 +307,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-6655",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -318,7 +318,7 @@
       }
     },
     {
-      "id": "6d76b653a6a1247a",
+      "id": "e1c5af23b61e3cf2",
       "occurrence": 1,
       "date": "2025-05-26",
       "amount": -1250,
@@ -333,7 +333,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -344,7 +344,7 @@
       }
     },
     {
-      "id": "f022fd7135f65247",
+      "id": "72113b2788d09edf",
       "occurrence": 1,
       "date": "2025-05-28",
       "amount": -21850,
@@ -359,7 +359,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7766",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -370,7 +370,7 @@
       }
     },
     {
-      "id": "5cf599b1c97b53fc",
+      "id": "7b063960bbbfd694",
       "occurrence": 1,
       "date": "2025-06-04",
       "amount": 184000,
@@ -385,7 +385,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -396,7 +396,7 @@
       }
     },
     {
-      "id": "b4aae5fff9abc809",
+      "id": "40b0c21f24198241",
       "occurrence": 1,
       "date": "2025-06-10",
       "amount": -86250,
@@ -411,7 +411,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -422,7 +422,7 @@
       }
     },
     {
-      "id": "83430be642840b05",
+      "id": "d37f87c6eedf8fad",
       "occurrence": 1,
       "date": "2025-06-12",
       "amount": -187430,
@@ -437,7 +437,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "03-0049",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -448,7 +448,7 @@
       }
     },
     {
-      "id": "4ad85b7c07731ce5",
+      "id": "9c91905f39885e0d",
       "occurrence": 1,
       "date": "2025-06-16",
       "amount": -115000,
@@ -463,7 +463,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -474,7 +474,7 @@
       }
     },
     {
-      "id": "93b47c9064992eae",
+      "id": "14d4d719fbc9fd86",
       "occurrence": 1,
       "date": "2025-06-19",
       "amount": -57500,
@@ -489,7 +489,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-2718",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -500,7 +500,7 @@
       }
     },
     {
-      "id": "a7fe78c371945043",
+      "id": "dd61d80c16acf89b",
       "occurrence": 1,
       "date": "2025-06-24",
       "amount": -28750,
@@ -515,7 +515,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-5533",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -526,7 +526,7 @@
       }
     },
     {
-      "id": "2bb1aa3b74640f5a",
+      "id": "6df9b122e388a892",
       "occurrence": 1,
       "date": "2025-06-30",
       "amount": 1842,
@@ -541,7 +541,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -552,7 +552,7 @@
       }
     },
     {
-      "id": "63f0cc87286d2f9d",
+      "id": "7428031bbd111185",
       "occurrence": 1,
       "date": "2025-07-02",
       "amount": 310500,
@@ -567,7 +567,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -578,7 +578,7 @@
       }
     },
     {
-      "id": "634920dd07950123",
+      "id": "fd7963d31624596b",
       "occurrence": 1,
       "date": "2025-07-08",
       "amount": -86250,
@@ -593,7 +593,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -604,7 +604,7 @@
       }
     },
     {
-      "id": "81a6e37735ad48b4",
+      "id": "9607b7958348962c",
       "occurrence": 1,
       "date": "2025-07-15",
       "amount": -115000,
@@ -619,7 +619,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -630,7 +630,7 @@
       }
     },
     {
-      "id": "6a0a3add39582798",
+      "id": "0a81ae56196f6aa0",
       "occurrence": 1,
       "date": "2025-07-17",
       "amount": -41285,
@@ -645,7 +645,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "03-0502",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -656,7 +656,7 @@
       }
     },
     {
-      "id": "ca0a34b8155fc5c5",
+      "id": "1ce1a1211f7ab2fd",
       "occurrence": 1,
       "date": "2025-07-21",
       "amount": -149500,
@@ -671,7 +671,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-2244",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -682,7 +682,7 @@
       }
     },
     {
-      "id": "bda725c665a824b0",
+      "id": "3bc57dddccf830f8",
       "occurrence": 1,
       "date": "2025-07-30",
       "amount": -21850,
@@ -697,7 +697,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7766",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -708,7 +708,7 @@
       }
     },
     {
-      "id": "6da13671d5bfc145",
+      "id": "06ee54589aaad48d",
       "occurrence": 1,
       "date": "2025-08-05",
       "amount": 126500,
@@ -723,7 +723,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1177",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -734,7 +734,7 @@
       }
     },
     {
-      "id": "7230443633df981e",
+      "id": "337e5d6783fda996",
       "occurrence": 1,
       "date": "2025-08-07",
       "amount": -8900,
@@ -749,7 +749,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-0100",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -760,7 +760,7 @@
       }
     },
     {
-      "id": "b88e7568dce1452c",
+      "id": "082ed43571fcc564",
       "occurrence": 1,
       "date": "2025-08-12",
       "amount": -86250,
@@ -775,7 +775,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -786,7 +786,7 @@
       }
     },
     {
-      "id": "7caa6b314437c098",
+      "id": "17d893efa66d1910",
       "occurrence": 1,
       "date": "2025-08-15",
       "amount": -115000,
@@ -801,7 +801,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -812,7 +812,7 @@
       }
     },
     {
-      "id": "4a9b6624551a470d",
+      "id": "c7e4e5bca70ce025",
       "occurrence": 1,
       "date": "2025-08-20",
       "amount": -34500,
@@ -827,7 +827,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-1618",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -838,7 +838,7 @@
       }
     },
     {
-      "id": "95a1bc205a98c378",
+      "id": "95dd0ace569f3460",
       "occurrence": 1,
       "date": "2025-08-26",
       "amount": -40250,
@@ -853,7 +853,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-4488",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -864,7 +864,7 @@
       }
     },
     {
-      "id": "6bc19d3e09109555",
+      "id": "e796a9ca6526301d",
       "occurrence": 1,
       "date": "2025-09-03",
       "amount": 218500,
@@ -879,7 +879,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -890,7 +890,7 @@
       }
     },
     {
-      "id": "2621e42c8ff3285f",
+      "id": "db2bc091d9963b37",
       "occurrence": 1,
       "date": "2025-09-09",
       "amount": -86250,
@@ -905,7 +905,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -916,7 +916,7 @@
       }
     },
     {
-      "id": "441002cd6664e8a4",
+      "id": "c97d29d4936d603c",
       "occurrence": 1,
       "date": "2025-09-15",
       "amount": -115000,
@@ -931,7 +931,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -942,7 +942,7 @@
       }
     },
     {
-      "id": "082aa8cd79b709c5",
+      "id": "f3195798f9f3455d",
       "occurrence": 1,
       "date": "2025-09-23",
       "amount": -69000,
@@ -957,7 +957,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-3399",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -968,7 +968,7 @@
       }
     },
     {
-      "id": "fe56739df87e8d85",
+      "id": "3cc58c7ba694ca2d",
       "occurrence": 1,
       "date": "2025-09-30",
       "amount": -18400,
@@ -983,7 +983,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-6262",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -994,7 +994,7 @@
       }
     },
     {
-      "id": "e74c34f03227dead",
+      "id": "f9ecc99359f230a5",
       "occurrence": 1,
       "date": "2025-10-01",
       "amount": 149500,
@@ -1009,7 +1009,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1020,7 +1020,7 @@
       }
     },
     {
-      "id": "f728686fa49cc74a",
+      "id": "08dfdd1b41afe2b2",
       "occurrence": 1,
       "date": "2025-10-07",
       "amount": -86250,
@@ -1035,7 +1035,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1046,7 +1046,7 @@
       }
     },
     {
-      "id": "3385ed07c86c039f",
+      "id": "243c9554204231b7",
       "occurrence": 1,
       "date": "2025-10-09",
       "amount": -16100,
@@ -1061,7 +1061,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-1414",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1072,7 +1072,7 @@
       }
     },
     {
-      "id": "be21d3579959d634",
+      "id": "bb615f156cd957ac",
       "occurrence": 1,
       "date": "2025-10-15",
       "amount": -115000,
@@ -1087,7 +1087,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1098,7 +1098,7 @@
       }
     },
     {
-      "id": "8cb59870f7161f4d",
+      "id": "f4dea1e7cb2630d5",
       "occurrence": 1,
       "date": "2025-10-21",
       "amount": -105800,
@@ -1113,7 +1113,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7711",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1124,7 +1124,7 @@
       }
     },
     {
-      "id": "1a753f4463f00482",
+      "id": "bb7604285494895a",
       "occurrence": 1,
       "date": "2025-10-28",
       "amount": -128435,
@@ -1139,7 +1139,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "kea-card-4021",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1150,7 +1150,7 @@
       }
     },
     {
-      "id": "10524d7167054138",
+      "id": "838dd03d37311cb0",
       "occurrence": 1,
       "date": "2025-11-04",
       "amount": 276000,
@@ -1165,7 +1165,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1176,7 +1176,7 @@
       }
     },
     {
-      "id": "9f11c370642077d9",
+      "id": "9968983984682bf1",
       "occurrence": 1,
       "date": "2025-11-11",
       "amount": -86250,
@@ -1191,7 +1191,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1202,7 +1202,7 @@
       }
     },
     {
-      "id": "7a58f317ecc9c481",
+      "id": "25e97a16655e23e9",
       "occurrence": 1,
       "date": "2025-11-13",
       "amount": -31050,
@@ -1217,7 +1217,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7373",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1228,7 +1228,7 @@
       }
     },
     {
-      "id": "b66c512a0fab375d",
+      "id": "a78b93bf9bbde6d5",
       "occurrence": 1,
       "date": "2025-11-17",
       "amount": -115000,
@@ -1243,7 +1243,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1254,7 +1254,7 @@
       }
     },
     {
-      "id": "6355ca9210804c93",
+      "id": "1244358e1b00f1ab",
       "occurrence": 1,
       "date": "2025-11-25",
       "amount": -21850,
@@ -1269,7 +1269,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7766",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1280,7 +1280,7 @@
       }
     },
     {
-      "id": "434ff79bafe21346",
+      "id": "8d7eafa0a734b69e",
       "occurrence": 1,
       "date": "2025-12-02",
       "amount": 345000,
@@ -1295,7 +1295,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1306,7 +1306,7 @@
       }
     },
     {
-      "id": "799f3e331515953d",
+      "id": "2625d1e7e22066a5",
       "occurrence": 1,
       "date": "2025-12-09",
       "amount": -86250,
@@ -1321,7 +1321,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1332,7 +1332,7 @@
       }
     },
     {
-      "id": "b8d83ef8169421ba",
+      "id": "d459aae58e18f732",
       "occurrence": 1,
       "date": "2025-12-15",
       "amount": -115000,
@@ -1347,7 +1347,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1358,7 +1358,7 @@
       }
     },
     {
-      "id": "4247cf9caddb0aa4",
+      "id": "9f4799319556d1cc",
       "occurrence": 1,
       "date": "2025-12-18",
       "amount": 4600,
@@ -1373,7 +1373,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-3141",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1384,7 +1384,7 @@
       }
     },
     {
-      "id": "987a9cd74f73be6b",
+      "id": "d81306d7674fb393",
       "occurrence": 1,
       "date": "2025-12-22",
       "amount": -25000,
@@ -1399,7 +1399,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8484",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1410,7 +1410,7 @@
       }
     },
     {
-      "id": "8f68694f65efa761",
+      "id": "5c68e52639cb11e9",
       "occurrence": 1,
       "date": "2026-01-08",
       "amount": -138000,
@@ -1425,7 +1425,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-5772",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1436,7 +1436,7 @@
       }
     },
     {
-      "id": "a523b68bd7d19376",
+      "id": "841bf82417d2d09e",
       "occurrence": 1,
       "date": "2026-01-13",
       "amount": -115000,
@@ -1451,7 +1451,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1462,7 +1462,7 @@
       }
     },
     {
-      "id": "2b1300435728a76e",
+      "id": "eb0ad4ba809193c6",
       "occurrence": 1,
       "date": "2026-01-20",
       "amount": 161000,
@@ -1477,7 +1477,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1177",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1488,7 +1488,7 @@
       }
     },
     {
-      "id": "5dc1b0810b02a64f",
+      "id": "579da95f6459a227",
       "occurrence": 1,
       "date": "2026-01-27",
       "amount": -86250,
@@ -1503,7 +1503,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1514,7 +1514,7 @@
       }
     },
     {
-      "id": "2c7d4ba3ea919fd6",
+      "id": "bcd391be97c776ce",
       "occurrence": 1,
       "date": "2026-01-29",
       "amount": -200000,
@@ -1529,7 +1529,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-1234",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1540,7 +1540,7 @@
       }
     },
     {
-      "id": "1113cd11c3c11be0",
+      "id": "0673b25e12784e98",
       "occurrence": 1,
       "date": "2026-02-04",
       "amount": -28750,
@@ -1555,7 +1555,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-5533",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1566,7 +1566,7 @@
       }
     },
     {
-      "id": "14c876e543d997bb",
+      "id": "ccb28951086a2c23",
       "occurrence": 1,
       "date": "2026-02-11",
       "amount": 207000,
@@ -1581,7 +1581,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1592,7 +1592,7 @@
       }
     },
     {
-      "id": "a03c28438bf42107",
+      "id": "bf9a31be065ed17f",
       "occurrence": 1,
       "date": "2026-02-16",
       "amount": -115000,
@@ -1607,7 +1607,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1618,7 +1618,7 @@
       }
     },
     {
-      "id": "6e0b54a4447f1bbd",
+      "id": "85f3df8756529e95",
       "occurrence": 1,
       "date": "2026-02-24",
       "amount": -86250,
@@ -1633,7 +1633,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1644,7 +1644,7 @@
       }
     },
     {
-      "id": "a6ee0f2c1572b398",
+      "id": "01e9a4ff86728390",
       "occurrence": 1,
       "date": "2026-02-26",
       "amount": 230000,
@@ -1659,7 +1659,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-9595",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1670,7 +1670,7 @@
       }
     },
     {
-      "id": "fee9a41e87d15e71",
+      "id": "9ded2130e6c892d9",
       "occurrence": 1,
       "date": "2026-03-03",
       "amount": -21850,
@@ -1685,7 +1685,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7766",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1696,7 +1696,7 @@
       }
     },
     {
-      "id": "2d74064ab2c55970",
+      "id": "b4b817c0ef764908",
       "occurrence": 1,
       "date": "2026-03-10",
       "amount": 184000,
@@ -1711,7 +1711,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4455",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1722,7 +1722,7 @@
       }
     },
     {
-      "id": "cce2438c002ee17a",
+      "id": "c101f3672100b6d2",
       "occurrence": 1,
       "date": "2026-03-16",
       "amount": -115000,
@@ -1737,7 +1737,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9911",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1748,7 +1748,7 @@
       }
     },
     {
-      "id": "efea7972a862a428",
+      "id": "769fca67995fc1a0",
       "occurrence": 1,
       "date": "2026-03-19",
       "amount": -57500,
@@ -1763,7 +1763,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-1313",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1774,7 +1774,7 @@
       }
     },
     {
-      "id": "053c70b4723ae4e6",
+      "id": "f50360769ec1a10e",
       "occurrence": 1,
       "date": "2026-03-24",
       "amount": -86250,
@@ -1789,7 +1789,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-8811",
-      "account": "02-1234-0056789-000",
+      "account": "02-1234-0056781-000",
       "extras": {
         "accountLabel": "Kea Coffee Roasters Trading"
       },
@@ -1800,7 +1800,7 @@
       }
     },
     {
-      "id": "bdfcfa53267a7bfc",
+      "id": "4f8e6785ea5c5734",
       "occurrence": 1,
       "date": "2025-04-04",
       "amount": 260000,
@@ -1815,7 +1815,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -1826,7 +1826,7 @@
       }
     },
     {
-      "id": "58a614d09e7e5430",
+      "id": "eecbb90691d91a58",
       "occurrence": 1,
       "date": "2025-04-18",
       "amount": -124000,
@@ -1841,7 +1841,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-5511",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -1852,7 +1852,7 @@
       }
     },
     {
-      "id": "48c222ba64e07980",
+      "id": "945a1b96adec3a18",
       "occurrence": 1,
       "date": "2025-04-28",
       "amount": -61240,
@@ -1867,7 +1867,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -1878,7 +1878,7 @@
       }
     },
     {
-      "id": "4de19f94850aa3b4",
+      "id": "c493ad3130f11d2c",
       "occurrence": 1,
       "date": "2025-05-02",
       "amount": 260000,
@@ -1893,7 +1893,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -1904,7 +1904,7 @@
       }
     },
     {
-      "id": "150969381decfc8f",
+      "id": "1744cd42bb51f9c7",
       "occurrence": 1,
       "date": "2025-05-28",
       "amount": -61240,
@@ -1919,7 +1919,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -1930,7 +1930,7 @@
       }
     },
     {
-      "id": "e31b29790990f807",
+      "id": "a1c4ab63ba84e83f",
       "occurrence": 1,
       "date": "2025-05-30",
       "amount": 260000,
@@ -1945,7 +1945,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -1956,7 +1956,7 @@
       }
     },
     {
-      "id": "885ff31eb089221b",
+      "id": "f968a8644531bc93",
       "occurrence": 1,
       "date": "2025-06-11",
       "amount": -34500,
@@ -1971,7 +1971,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-1515",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -1982,7 +1982,7 @@
       }
     },
     {
-      "id": "e60b2bd0a8af97a2",
+      "id": "a50c987c16a9d17a",
       "occurrence": 1,
       "date": "2025-06-27",
       "amount": 260000,
@@ -1997,7 +1997,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2008,7 +2008,7 @@
       }
     },
     {
-      "id": "06f42e7c13648974",
+      "id": "38d2d40436cc13bc",
       "occurrence": 1,
       "date": "2025-06-28",
       "amount": -61240,
@@ -2023,7 +2023,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2034,7 +2034,7 @@
       }
     },
     {
-      "id": "a057f95c57b11ad9",
+      "id": "beff30278ad08961",
       "occurrence": 1,
       "date": "2025-07-14",
       "amount": -148000,
@@ -2049,7 +2049,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-4488",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2060,7 +2060,7 @@
       }
     },
     {
-      "id": "41652afa25ef29f9",
+      "id": "311bb2cab5a9c1f1",
       "occurrence": 1,
       "date": "2025-07-25",
       "amount": 260000,
@@ -2075,7 +2075,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2086,7 +2086,7 @@
       }
     },
     {
-      "id": "301ae1a09f46f0c7",
+      "id": "ca28ad8a8f3485df",
       "occurrence": 1,
       "date": "2025-07-28",
       "amount": -61240,
@@ -2101,7 +2101,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2112,7 +2112,7 @@
       }
     },
     {
-      "id": "6435f82ecdaa4391",
+      "id": "5e3508d4d75527b9",
       "occurrence": 1,
       "date": "2025-08-22",
       "amount": 260000,
@@ -2127,7 +2127,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2138,7 +2138,7 @@
       }
     },
     {
-      "id": "9800ccc892442152",
+      "id": "493dd82895c3f81a",
       "occurrence": 1,
       "date": "2025-08-28",
       "amount": -61240,
@@ -2153,7 +2153,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2164,7 +2164,7 @@
       }
     },
     {
-      "id": "5484b6e02a01e33a",
+      "id": "6c971f586c9f5f72",
       "occurrence": 1,
       "date": "2025-09-05",
       "amount": -18975,
@@ -2179,7 +2179,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-4040",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2190,7 +2190,7 @@
       }
     },
     {
-      "id": "e749463040378d65",
+      "id": "4f00a0643535597d",
       "occurrence": 1,
       "date": "2025-09-19",
       "amount": 260000,
@@ -2205,7 +2205,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2216,7 +2216,7 @@
       }
     },
     {
-      "id": "2677a51f230b2746",
+      "id": "04a5b405dcffdeae",
       "occurrence": 1,
       "date": "2025-09-28",
       "amount": -61240,
@@ -2231,7 +2231,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2242,7 +2242,7 @@
       }
     },
     {
-      "id": "c57e88eaf7ff5173",
+      "id": "0daeb26fe385fc2b",
       "occurrence": 1,
       "date": "2025-10-17",
       "amount": 260000,
@@ -2257,7 +2257,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2268,7 +2268,7 @@
       }
     },
     {
-      "id": "b69b35edd148795a",
+      "id": "d90bf43994497422",
       "occurrence": 1,
       "date": "2025-10-24",
       "amount": -124000,
@@ -2283,7 +2283,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-5511",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2294,7 +2294,7 @@
       }
     },
     {
-      "id": "b2b2a6d75a85f1eb",
+      "id": "38a0a5e617916d93",
       "occurrence": 1,
       "date": "2025-10-28",
       "amount": -61240,
@@ -2309,7 +2309,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2320,7 +2320,7 @@
       }
     },
     {
-      "id": "41481d54b9f29985",
+      "id": "10d9ff68fd4e463d",
       "occurrence": 1,
       "date": "2025-11-14",
       "amount": 260000,
@@ -2335,7 +2335,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2346,7 +2346,7 @@
       }
     },
     {
-      "id": "2cec22c48297db9f",
+      "id": "187e5db9b30c6ed7",
       "occurrence": 1,
       "date": "2025-11-28",
       "amount": -86250,
@@ -2361,7 +2361,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-6644",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2372,7 +2372,7 @@
       }
     },
     {
-      "id": "8f0746ee2e243650",
+      "id": "58378fbd86eb0328",
       "occurrence": 1,
       "date": "2025-11-28",
       "amount": -61240,
@@ -2387,7 +2387,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2398,7 +2398,7 @@
       }
     },
     {
-      "id": "7c8631cd1d281eef",
+      "id": "0115ee1edb8689e7",
       "occurrence": 1,
       "date": "2025-12-12",
       "amount": 260000,
@@ -2413,7 +2413,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2424,7 +2424,7 @@
       }
     },
     {
-      "id": "672952aac202054c",
+      "id": "7f86c554072b8904",
       "occurrence": 1,
       "date": "2025-12-19",
       "amount": -9500,
@@ -2439,7 +2439,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-3636",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2450,7 +2450,7 @@
       }
     },
     {
-      "id": "7a738b067a4a3688",
+      "id": "f0d191302c4526c0",
       "occurrence": 1,
       "date": "2025-12-28",
       "amount": -61240,
@@ -2465,7 +2465,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2476,7 +2476,7 @@
       }
     },
     {
-      "id": "6a57c41d43c5b517",
+      "id": "3e413defb60aa56f",
       "occurrence": 1,
       "date": "2026-01-16",
       "amount": 260000,
@@ -2491,7 +2491,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2502,7 +2502,7 @@
       }
     },
     {
-      "id": "c6e2ee3452a74e3f",
+      "id": "a5b7fe474e0b5817",
       "occurrence": 1,
       "date": "2026-01-28",
       "amount": -61240,
@@ -2517,7 +2517,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2528,7 +2528,7 @@
       }
     },
     {
-      "id": "a2afcc73994060a5",
+      "id": "98ca85c293e9660d",
       "occurrence": 1,
       "date": "2026-02-13",
       "amount": 260000,
@@ -2543,7 +2543,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2554,7 +2554,7 @@
       }
     },
     {
-      "id": "92a68ecf9f61b12e",
+      "id": "72d9ee639abd8056",
       "occurrence": 1,
       "date": "2026-02-28",
       "amount": -61240,
@@ -2569,7 +2569,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2580,7 +2580,7 @@
       }
     },
     {
-      "id": "8a5b2451196e6673",
+      "id": "15d46ca4d0135feb",
       "occurrence": 1,
       "date": "2026-03-13",
       "amount": 260000,
@@ -2595,7 +2595,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-1199",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2606,7 +2606,7 @@
       }
     },
     {
-      "id": "149ba7cf48a4f9ec",
+      "id": "94a87c4dd6cb0524",
       "occurrence": 1,
       "date": "2026-03-20",
       "amount": -51750,
@@ -2621,7 +2621,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-2277",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2632,7 +2632,7 @@
       }
     },
     {
-      "id": "ececd11085702fef",
+      "id": "d76a2b9efed31587",
       "occurrence": 1,
       "date": "2026-03-28",
       "amount": -61240,
@@ -2647,7 +2647,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-7788",
-      "account": "02-1234-0056789-001",
+      "account": "02-1234-0056781-001",
       "extras": {
         "accountLabel": "17 Rimu Lane Rental"
       },
@@ -2658,7 +2658,7 @@
       }
     },
     {
-      "id": "d215874ce7074125",
+      "id": "19bf4d665767943d",
       "occurrence": 1,
       "date": "2025-04-05",
       "amount": 345000,
@@ -2673,7 +2673,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2684,7 +2684,7 @@
       }
     },
     {
-      "id": "5914b648c0358d69",
+      "id": "a2ccf01d6c4d6201",
       "occurrence": 1,
       "date": "2025-05-05",
       "amount": 345000,
@@ -2699,7 +2699,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2710,7 +2710,7 @@
       }
     },
     {
-      "id": "679e8822a74f290d",
+      "id": "0451fbd182057665",
       "occurrence": 1,
       "date": "2025-06-05",
       "amount": 345000,
@@ -2725,7 +2725,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2736,7 +2736,7 @@
       }
     },
     {
-      "id": "9d37e4d5cb1595b9",
+      "id": "a47ddcfdf71761d1",
       "occurrence": 1,
       "date": "2025-07-05",
       "amount": 345000,
@@ -2751,7 +2751,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2762,7 +2762,7 @@
       }
     },
     {
-      "id": "016fa3d71d135bed",
+      "id": "6dbe83c7bc107c15",
       "occurrence": 1,
       "date": "2025-08-05",
       "amount": 345000,
@@ -2777,7 +2777,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2788,7 +2788,7 @@
       }
     },
     {
-      "id": "e18d32cf806e491f",
+      "id": "dbe330612c0a2c87",
       "occurrence": 1,
       "date": "2025-08-18",
       "amount": -276000,
@@ -2803,7 +2803,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-4488",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2814,7 +2814,7 @@
       }
     },
     {
-      "id": "1dca72add3c6d13c",
+      "id": "008bbfd5caf48a84",
       "occurrence": 1,
       "date": "2025-09-05",
       "amount": 345000,
@@ -2829,7 +2829,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2840,7 +2840,7 @@
       }
     },
     {
-      "id": "8a7da1dff58d3ee0",
+      "id": "a4162bae4d9da388",
       "occurrence": 1,
       "date": "2025-09-12",
       "amount": 276000,
@@ -2855,7 +2855,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2866,7 +2866,7 @@
       }
     },
     {
-      "id": "de0da6ff85ab1a98",
+      "id": "d723fb9885518ca0",
       "occurrence": 1,
       "date": "2025-10-05",
       "amount": 345000,
@@ -2881,7 +2881,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2892,7 +2892,7 @@
       }
     },
     {
-      "id": "42685276de1b98d6",
+      "id": "377b37498f43d84e",
       "occurrence": 1,
       "date": "2025-10-14",
       "amount": -46000,
@@ -2907,7 +2907,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-4747",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2918,7 +2918,7 @@
       }
     },
     {
-      "id": "3e3226e9d0b62f76",
+      "id": "089b4f9ee2706c6e",
       "occurrence": 1,
       "date": "2025-11-05",
       "amount": 345000,
@@ -2933,7 +2933,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2944,7 +2944,7 @@
       }
     },
     {
-      "id": "f3f1d598b96c2d74",
+      "id": "8418ac2e4d86b6fc",
       "occurrence": 1,
       "date": "2025-11-20",
       "amount": -63250,
@@ -2959,7 +2959,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-3355",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2970,7 +2970,7 @@
       }
     },
     {
-      "id": "27a339d9cdec73c9",
+      "id": "2dbfd0b1f2e44f01",
       "occurrence": 1,
       "date": "2025-12-03",
       "amount": -28750,
@@ -2985,7 +2985,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-9090",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -2996,7 +2996,7 @@
       }
     },
     {
-      "id": "9fb51902f4cbea8a",
+      "id": "ebd5160ee9418882",
       "occurrence": 1,
       "date": "2025-12-05",
       "amount": 345000,
@@ -3011,7 +3011,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -3022,7 +3022,7 @@
       }
     },
     {
-      "id": "f80fd99280ff18ec",
+      "id": "dba50204149a5ae4",
       "occurrence": 1,
       "date": "2026-01-05",
       "amount": 345000,
@@ -3037,7 +3037,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -3048,7 +3048,7 @@
       }
     },
     {
-      "id": "16c4449d4d740436",
+      "id": "b6c682458d1cb40e",
       "occurrence": 1,
       "date": "2026-02-05",
       "amount": 345000,
@@ -3063,7 +3063,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -3074,7 +3074,7 @@
       }
     },
     {
-      "id": "153debef7e676c5f",
+      "id": "643f42d0f1c5d3a7",
       "occurrence": 1,
       "date": "2026-02-10",
       "amount": -41400,
@@ -3089,7 +3089,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-6611",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -3100,7 +3100,7 @@
       }
     },
     {
-      "id": "d766517096f2d5df",
+      "id": "bb0def50883fd877",
       "occurrence": 1,
       "date": "2026-03-05",
       "amount": 345000,
@@ -3115,7 +3115,7 @@
       "type": "DC",
       "batch": "0000",
       "otherPartyAccount": "02-4411",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -3126,7 +3126,7 @@
       }
     },
     {
-      "id": "07104b66bd551396",
+      "id": "0de9dbe4833bf27e",
       "occurrence": 1,
       "date": "2026-03-26",
       "amount": -80500,
@@ -3141,7 +3141,7 @@
       "type": "BP",
       "batch": "0000",
       "otherPartyAccount": "02-5858",
-      "account": "02-1234-0056789-002",
+      "account": "02-1234-0056781-002",
       "extras": {
         "accountLabel": "4 Matai Street Commercial"
       },
@@ -3907,7 +3907,7 @@
     }
   ],
   "overrides": {
-    "5b365cd882ac3291": {
+    "422176041fc71bf9": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -3915,7 +3915,7 @@
       "note": "Green beans for roasting",
       "at": "2025-04-08"
     },
-    "ee4be5bdef860883": {
+    "3098ac1e239dd67b": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -3923,7 +3923,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-04-15"
     },
-    "b6b63998fc7c7c7f": {
+    "38abcf2c541a44f7": {
       "confirmed": true,
       "code": "Light, Power, Heating - 445KC",
       "treatment": "standard",
@@ -3931,7 +3931,7 @@
       "note": "Power at the roastery",
       "at": "2025-04-29"
     },
-    "0ecdda6f9424d88c": {
+    "1145f3d34550aa84": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -3939,7 +3939,7 @@
       "note": "Green beans for roasting",
       "at": "2025-05-06"
     },
-    "11c1985cb30cbd45": {
+    "54a721a6bcb5ecfd": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -3947,7 +3947,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-05-15"
     },
-    "f022fd7135f65247": {
+    "72113b2788d09edf": {
       "confirmed": true,
       "code": "Light, Power, Heating - 445KC",
       "treatment": "standard",
@@ -3955,7 +3955,7 @@
       "note": "Power at the roastery",
       "at": "2025-05-28"
     },
-    "b4aae5fff9abc809": {
+    "40b0c21f24198241": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -3963,7 +3963,7 @@
       "note": "Green beans for roasting",
       "at": "2025-06-10"
     },
-    "4ad85b7c07731ce5": {
+    "9c91905f39885e0d": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -3971,7 +3971,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-06-16"
     },
-    "634920dd07950123": {
+    "fd7963d31624596b": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -3979,7 +3979,7 @@
       "note": "Green beans for roasting",
       "at": "2025-07-08"
     },
-    "81a6e37735ad48b4": {
+    "9607b7958348962c": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -3987,7 +3987,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-07-15"
     },
-    "bda725c665a824b0": {
+    "3bc57dddccf830f8": {
       "confirmed": true,
       "code": "Light, Power, Heating - 445KC",
       "treatment": "standard",
@@ -3995,7 +3995,7 @@
       "note": "Power at the roastery",
       "at": "2025-07-30"
     },
-    "b88e7568dce1452c": {
+    "082ed43571fcc564": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4003,7 +4003,7 @@
       "note": "Green beans for roasting",
       "at": "2025-08-12"
     },
-    "7caa6b314437c098": {
+    "17d893efa66d1910": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4011,7 +4011,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-08-15"
     },
-    "2621e42c8ff3285f": {
+    "db2bc091d9963b37": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4019,7 +4019,7 @@
       "note": "Green beans for roasting",
       "at": "2025-09-09"
     },
-    "441002cd6664e8a4": {
+    "c97d29d4936d603c": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4027,7 +4027,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-09-15"
     },
-    "f728686fa49cc74a": {
+    "08dfdd1b41afe2b2": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4035,7 +4035,7 @@
       "note": "Green beans for roasting",
       "at": "2025-10-07"
     },
-    "be21d3579959d634": {
+    "bb615f156cd957ac": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4043,7 +4043,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-10-15"
     },
-    "9f11c370642077d9": {
+    "9968983984682bf1": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4051,7 +4051,7 @@
       "note": "Green beans for roasting",
       "at": "2025-11-11"
     },
-    "b66c512a0fab375d": {
+    "a78b93bf9bbde6d5": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4059,7 +4059,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-11-17"
     },
-    "6355ca9210804c93": {
+    "1244358e1b00f1ab": {
       "confirmed": true,
       "code": "Light, Power, Heating - 445KC",
       "treatment": "standard",
@@ -4067,7 +4067,7 @@
       "note": "Power at the roastery",
       "at": "2025-11-25"
     },
-    "799f3e331515953d": {
+    "2625d1e7e22066a5": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4075,7 +4075,7 @@
       "note": "Green beans for roasting",
       "at": "2025-12-09"
     },
-    "b8d83ef8169421ba": {
+    "d459aae58e18f732": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4083,7 +4083,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2025-12-15"
     },
-    "a523b68bd7d19376": {
+    "841bf82417d2d09e": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4091,7 +4091,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2026-01-13"
     },
-    "5dc1b0810b02a64f": {
+    "579da95f6459a227": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4099,7 +4099,7 @@
       "note": "Green beans for roasting",
       "at": "2026-01-27"
     },
-    "a03c28438bf42107": {
+    "bf9a31be065ed17f": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4107,7 +4107,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2026-02-16"
     },
-    "6e0b54a4447f1bbd": {
+    "85f3df8756529e95": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4115,7 +4115,7 @@
       "note": "Green beans for roasting",
       "at": "2026-02-24"
     },
-    "fee9a41e87d15e71": {
+    "9ded2130e6c892d9": {
       "confirmed": true,
       "code": "Light, Power, Heating - 445KC",
       "treatment": "standard",
@@ -4123,7 +4123,7 @@
       "note": "Power at the roastery",
       "at": "2026-03-03"
     },
-    "cce2438c002ee17a": {
+    "c101f3672100b6d2": {
       "confirmed": true,
       "code": "Rent - 469KC",
       "treatment": "standard",
@@ -4131,7 +4131,7 @@
       "note": "Monthly rent on the roastery unit",
       "at": "2026-03-16"
     },
-    "053c70b4723ae4e6": {
+    "f50360769ec1a10e": {
       "confirmed": true,
       "code": "Cost of Goods Sold - 310KC",
       "treatment": "standard",
@@ -4139,7 +4139,7 @@
       "note": "Green beans for roasting",
       "at": "2026-03-24"
     },
-    "bdfcfa53267a7bfc": {
+    "4f8e6785ea5c5734": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4147,7 +4147,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-04-04"
     },
-    "58a614d09e7e5430": {
+    "eecbb90691d91a58": {
       "confirmed": true,
       "code": "Rates and water - 420RL",
       "treatment": "exempt",
@@ -4155,7 +4155,7 @@
       "note": "Council rates on the rental",
       "at": "2025-04-18"
     },
-    "48c222ba64e07980": {
+    "945a1b96adec3a18": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4163,7 +4163,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-04-28"
     },
-    "4de19f94850aa3b4": {
+    "c493ad3130f11d2c": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4171,7 +4171,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-05-02"
     },
-    "150969381decfc8f": {
+    "1744cd42bb51f9c7": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4179,7 +4179,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-05-28"
     },
-    "e31b29790990f807": {
+    "a1c4ab63ba84e83f": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4187,7 +4187,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-05-30"
     },
-    "e60b2bd0a8af97a2": {
+    "a50c987c16a9d17a": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4195,7 +4195,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-06-27"
     },
-    "06f42e7c13648974": {
+    "38d2d40436cc13bc": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4203,7 +4203,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-06-28"
     },
-    "41652afa25ef29f9": {
+    "311bb2cab5a9c1f1": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4211,7 +4211,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-07-25"
     },
-    "301ae1a09f46f0c7": {
+    "ca28ad8a8f3485df": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4219,7 +4219,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-07-28"
     },
-    "6435f82ecdaa4391": {
+    "5e3508d4d75527b9": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4227,7 +4227,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-08-22"
     },
-    "9800ccc892442152": {
+    "493dd82895c3f81a": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4235,7 +4235,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-08-28"
     },
-    "e749463040378d65": {
+    "4f00a0643535597d": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4243,7 +4243,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-09-19"
     },
-    "2677a51f230b2746": {
+    "04a5b405dcffdeae": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4251,7 +4251,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-09-28"
     },
-    "c57e88eaf7ff5173": {
+    "0daeb26fe385fc2b": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4259,7 +4259,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-10-17"
     },
-    "b69b35edd148795a": {
+    "d90bf43994497422": {
       "confirmed": true,
       "code": "Rates and water - 420RL",
       "treatment": "exempt",
@@ -4267,7 +4267,7 @@
       "note": "Council rates on the rental",
       "at": "2025-10-24"
     },
-    "b2b2a6d75a85f1eb": {
+    "38a0a5e617916d93": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4275,7 +4275,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-10-28"
     },
-    "41481d54b9f29985": {
+    "10d9ff68fd4e463d": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4283,7 +4283,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-11-14"
     },
-    "8f0746ee2e243650": {
+    "58378fbd86eb0328": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4291,7 +4291,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-11-28"
     },
-    "7c8631cd1d281eef": {
+    "0115ee1edb8689e7": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4299,7 +4299,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2025-12-12"
     },
-    "7a738b067a4a3688": {
+    "f0d191302c4526c0": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4307,7 +4307,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2025-12-28"
     },
-    "6a57c41d43c5b517": {
+    "3e413defb60aa56f": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4315,7 +4315,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2026-01-16"
     },
-    "c6e2ee3452a74e3f": {
+    "a5b7fe474e0b5817": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4323,7 +4323,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2026-01-28"
     },
-    "a2afcc73994060a5": {
+    "98ca85c293e9660d": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4331,7 +4331,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2026-02-13"
     },
-    "92a68ecf9f61b12e": {
+    "72d9ee639abd8056": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4339,7 +4339,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2026-02-28"
     },
-    "8a5b2451196e6673": {
+    "15d46ca4d0135feb": {
       "confirmed": true,
       "code": "Rent received - 200RL",
       "treatment": "exempt",
@@ -4347,7 +4347,7 @@
       "note": "Residential rent, exempt from GST",
       "at": "2026-03-13"
     },
-    "ececd11085702fef": {
+    "d76a2b9efed31587": {
       "confirmed": true,
       "code": "Interest - 437RL",
       "treatment": "exempt",
@@ -4355,7 +4355,7 @@
       "note": "Mortgage interest on the rental",
       "at": "2026-03-28"
     },
-    "d215874ce7074125": {
+    "19bf4d665767943d": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4363,7 +4363,7 @@
       "note": "Commercial rent",
       "at": "2025-04-05"
     },
-    "5914b648c0358d69": {
+    "a2ccf01d6c4d6201": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4371,7 +4371,7 @@
       "note": "Commercial rent",
       "at": "2025-05-05"
     },
-    "679e8822a74f290d": {
+    "0451fbd182057665": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4379,7 +4379,7 @@
       "note": "Commercial rent",
       "at": "2025-06-05"
     },
-    "9d37e4d5cb1595b9": {
+    "a47ddcfdf71761d1": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4387,7 +4387,7 @@
       "note": "Commercial rent",
       "at": "2025-07-05"
     },
-    "016fa3d71d135bed": {
+    "6dbe83c7bc107c15": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4395,7 +4395,7 @@
       "note": "Commercial rent",
       "at": "2025-08-05"
     },
-    "e18d32cf806e491f": {
+    "dbe330612c0a2c87": {
       "confirmed": true,
       "code": "Insurance - 433MS",
       "treatment": "standard",
@@ -4403,7 +4403,7 @@
       "note": "Commercial property policy",
       "at": "2025-08-18"
     },
-    "1dca72add3c6d13c": {
+    "008bbfd5caf48a84": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4411,7 +4411,7 @@
       "note": "Commercial rent",
       "at": "2025-09-05"
     },
-    "8a7da1dff58d3ee0": {
+    "a4162bae4d9da388": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4419,7 +4419,7 @@
       "note": "Insurance repaid by the tenant",
       "at": "2025-09-12"
     },
-    "de0da6ff85ab1a98": {
+    "d723fb9885518ca0": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4427,7 +4427,7 @@
       "note": "Commercial rent",
       "at": "2025-10-05"
     },
-    "3e3226e9d0b62f76": {
+    "089b4f9ee2706c6e": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4435,7 +4435,7 @@
       "note": "Commercial rent",
       "at": "2025-11-05"
     },
-    "9fb51902f4cbea8a": {
+    "ebd5160ee9418882": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4443,7 +4443,7 @@
       "note": "Commercial rent",
       "at": "2025-12-05"
     },
-    "f80fd99280ff18ec": {
+    "dba50204149a5ae4": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4451,7 +4451,7 @@
       "note": "Commercial rent",
       "at": "2026-01-05"
     },
-    "16c4449d4d740436": {
+    "b6c682458d1cb40e": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4459,7 +4459,7 @@
       "note": "Commercial rent",
       "at": "2026-02-05"
     },
-    "d766517096f2d5df": {
+    "bb0def50883fd877": {
       "confirmed": true,
       "code": "Rent received - 200MS",
       "treatment": "standard",
@@ -4515,7 +4515,7 @@
       "note": "Accounting software",
       "at": "2025-09-09"
     },
-    "814cd938bdf84e22": {
+    "7864f695370a00ca": {
       "confirmed": true,
       "code": "Sales - 200KC",
       "treatment": "standard",
@@ -4523,7 +4523,7 @@
       "note": "Settles INV-1001. Coded from the invoice.",
       "at": "2025-04-03"
     },
-    "d48893956b362216": {
+    "7496acff620131fe": {
       "confirmed": true,
       "code": "Sales - 200KC",
       "treatment": "standard",
@@ -4531,7 +4531,7 @@
       "note": "Settles INV-1002. Coded from the invoice.",
       "at": "2025-04-22"
     },
-    "e52d36b200b6ab50": {
+    "0a23e19b2fa666c8": {
       "confirmed": true,
       "code": "Sales - 200KC",
       "treatment": "standard",
@@ -4541,7 +4541,7 @@
     }
   },
   "splits": {
-    "8cb59870f7161f4d": [
+    "f4dea1e7cb2630d5": [
       {
         "amount": -51750,
         "code": "Repairs and maintenance - 473RL",
@@ -4575,13 +4575,13 @@
     ]
   },
   "invoiceMatches": {
-    "814cd938bdf84e22": "INV-1001",
-    "d48893956b362216": "INV-1002",
-    "e52d36b200b6ab50": "INV-1003"
+    "7864f695370a00ca": "INV-1001",
+    "7496acff620131fe": "INV-1002",
+    "0a23e19b2fa666c8": "INV-1003"
   },
   "transfers": {
-    "1a753f4463f00482": "5b0e6def40e069fd",
-    "5b0e6def40e069fd": "1a753f4463f00482"
+    "bb7604285494895a": "5b0e6def40e069fd",
+    "5b0e6def40e069fd": "bb7604285494895a"
   },
   "entities": {
     "entities": [
@@ -4755,16 +4755,16 @@
       "820MS": "4-matai-street"
     },
     "banks": {
-      "02-1234-0056789-000": [
+      "02-1234-0056781-000": [
         "kea-coffee-roasters-limited"
       ],
       "kea-card-4021": [
         "kea-coffee-roasters-limited"
       ],
-      "02-1234-0056789-001": [
+      "02-1234-0056781-001": [
         "17-rimu-lane"
       ],
-      "02-1234-0056789-002": [
+      "02-1234-0056781-002": [
         "4-matai-street"
       ]
     }
@@ -5991,7 +5991,7 @@
     "asAt": "2025-04-01",
     "source": "Last year's financial statements",
     "accounts": {
-      "02-1234-0056789-000": 1800000,
+      "02-1234-0056781-000": 1800000,
       "730KC": 1850000,
       "731KC": -240500,
       "740KC": 2400000,
@@ -6552,20 +6552,20 @@
   "aiEnabled": true,
   "exampleAiSuggestions": [
     {
-      "id": "3be726384a8b18f4",
+      "id": "ba784a893fde87bc",
       "code": "730KC",
       "confidence": 0.74,
       "because": "A coffee grinder at $2,500 before GST is equipment the roastery will use for years: an asset, not a cost.",
       "caution": "Over $1,000, so it is depreciated rather than written off. Add it to the fixed asset register."
     },
     {
-      "id": "885ff31eb089221b",
+      "id": "f968a8644531bc93",
       "code": "473RL",
       "confidence": 0.91,
       "because": "Lawn mowing at 17 Rimu Lane, paid from the rental account: upkeep of the property."
     },
     {
-      "id": "2c7d4ba3ea919fd6",
+      "id": "bcd391be97c776ce",
       "code": "980KC",
       "confidence": 0.55,
       "because": "Money paid to a shareholder with no invoice or payslip behind it.",

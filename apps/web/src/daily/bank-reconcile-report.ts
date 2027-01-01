@@ -15,6 +15,7 @@ import type {
   ReferenceLine,
 } from "@nzosa/core";
 import { state } from "../state.js";
+import { openingForChecks } from "./bank-import.js";
 import { redraw } from "../app.js";
 import { banks, bankLabel } from "../books.js";
 import { amountCell, dollars, nameCell, note, download } from "../ui.js";
@@ -267,7 +268,7 @@ export function buildReconcileModel(accountId: string, year?: number): Reconcile
     for (const d of bankSection.days) bankDaysMap.set(d.date, d.closing);
   }
 
-  const balanceChecks = bankSection ? checkDailyBalances([bankSection], allTxs) : [];
+  const balanceChecks = bankSection ? checkDailyBalances([bankSection], allTxs, openingForChecks()) : [];
   const balanceCheck = balanceChecks[0] ?? null;
   const breaksMap = new Map<IsoDate, Cents>();
   if (balanceCheck) {

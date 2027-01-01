@@ -1,5 +1,5 @@
 import { isCostOfSalesType, searchFold, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
-import { newStockShortfalls, stockShortfalls } from "@nzosa/core";
+import { isReturnCost, newStockShortfalls, stockShortfalls } from "@nzosa/core";
 import { provisionalDueDates } from "@nzosa/core";
 import { redraw, showPage } from "./app.js";
 import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, type ReturnsOf,
@@ -19,6 +19,7 @@ import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, 
   localStamp,
   documentKey,
   documentNumberOf,
+  storedFor,
   namesInvoice,
   historicalAccountIn,
   owingAtStart,
@@ -3053,6 +3054,26 @@ export function documentAsPosted(invoice: Invoice): Invoice {
   return accountingInvoiceAsPosted(invoice, books, fxRates(), total);
 }
 
+/**
+ * The documents a save is posting again now. Anything else already posted
+ * keeps the cost it was posted at (Principle P4).
+ */
+let postingAgain: ReadonlySet<string> = new Set();
+
+/**
+ * Whether a credit note's stock stays valued as it was before returns went out
+ * at cost on hand and came back at the cost on their invoice: one posted that
+ * way and not being posted again. Valued the new way
+ * here, the stock would no longer agree with the inventory account it is in.
+ */
+function returnAsPosted(credit: Invoice): boolean {
+  const key = documentKey(credit);
+  const posted = isPersistedGl(state.ledger) ? state.ledger.posted : undefined;
+  if (posted === undefined || postingAgain.has(key)) return false;
+  const entries = entriesForSource(posted, `doc:${key}`);
+  return entries.length > 0 && !entries.some((e) => isReturnCost(e.narration));
+}
+
 /** Each stocked product's invoices and bills, as the stock tracking reads them. */
 export function stockTracked(
   adjustments: readonly StockAdjustment[] = state.ledger.stockAdjustments ?? [],
@@ -3065,6 +3086,7 @@ export function stockTracked(
     invoices === undefined
       ? invoicesInPlay()
       : documentsInPlay([...invoices], booksStartKnown() as IsoDate | undefined, state.ledger.openingDocuments ?? []);
+  const links = state.ledger.creditNotes ?? {};
   const documents = inPlay
     .filter(isPosted)
     // In the books' own money, as the ledger has them: a US$1,000 bill put
@@ -3075,6 +3097,10 @@ export function stockTracked(
       kind: i.kind,
       issued: i.issued,
       credit: isCreditDocument(i),
+      ...(isCreditDocument(i) && i.kind === "sales" && (storedFor(links, i) ?? "") !== ""
+        ? { creditsInvoice: documentNumberOf(storedFor(links, i) ?? "") }
+        : {}),
+      ...(isCreditDocument(i) && returnAsPosted(i) ? { asPosted: true } : {}),
       lines: i.lines.map((l) => ({
         ...(l.itemCode !== undefined ? { itemCode: l.itemCode } : {}),
         ...(l.quantity !== undefined ? { quantity: l.quantity } : {}),
@@ -3183,7 +3209,7 @@ function stockCostJournals(): PostedJournal[] {
     const desc = c.narration ?? `Stock sold, ${c.number}`;
     out.push({
       transactionId: c.transactionId,
-      ...(c.number !== "" ? { document: documentKey("sales", c.number) } : {}),
+      ...(c.number !== "" ? { document: documentKey(c.kind ?? "sales", c.number) } : {}),
       date: c.date as IsoDate,
       narration: c.narration ?? `Cost of stock sold on ${c.number}`,
       lines: [
@@ -4485,6 +4511,16 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
     for (const inv of [prevDocs.get(key), nextDocs.get(key)]) if (inv !== undefined) numbers.add(inv.number);
   }
 
+  // What a customer's credit note credits says what the stock on it comes back
+  // at, so a link made or changed posts that cost again. Not in a locked year:
+  // there the link is only which invoice it settles.
+  const lockedTo = ledger.lockDates?.year ?? "";
+  for (const key of changedKeys(prev.creditNotes, ledger.creditNotes)) {
+    const credit = nextDocs.get(key as DocumentKey) ?? [...nextDocs.values()].find((inv) => inv.number === key && isCreditDocument(inv));
+    if (credit === undefined || credit.kind !== "sales" || credit.issued <= lockedTo) continue;
+    if (credit.lines.some((l) => (l.itemCode ?? "") !== "")) want(`doc:${documentKey(credit)}`);
+  }
+
   for (const id of changedKeys(keyedById(prev.manualJournals), keyedById(ledger.manualJournals))) want(`manual:${id}`, `mj:${id}`);
   for (const id of changedKeys(keyedById(prev.payroll?.payRuns), keyedById(ledger.payroll?.payRuns))) want(`payroll:${id}`, `pay:nz:${id}`);
   for (const id of changedKeys(keyedById(prev.auPayroll?.payRuns), keyedById(ledger.auPayroll?.payRuns))) want(`au-payroll:${id}`, `pay:au:${id}`);
@@ -4504,6 +4540,7 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
 
   const held = state.ledger;
   state.ledger = ledger;
+  postingAgain = new Set([...refs.keys()].filter((r) => r.startsWith("doc:")).map((r) => r.slice(4)));
   let current = ledger;
   try {
     // Principle P9: refuse silent 1:1 posting when a changed foreign bank line
@@ -4605,6 +4642,8 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
     }
     state.ledger = held;
     throw err;
+  } finally {
+    postingAgain = new Set();
   }
   state.ledger = held;
 

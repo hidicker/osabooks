@@ -1,3 +1,4 @@
+import { settleTypedDates } from "./date-boxes.js";
 import { wireNumberPad } from "./number-pad.js";
 import { applyNewBooksCountry } from "./new-books-country.js";
 import { wirePresentation } from "./presentation.js";
@@ -805,6 +806,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
 }
 
 function wireUp(): void {
+  settleTypedDates(document);
   // Each menu item named for a screen reader, and for a tip on hover, by its
   // own label: narrowed to icons, the label is hidden, and a hidden label
   // names nothing -- a row of buttons a screen reader could only call "button".

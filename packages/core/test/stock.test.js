@@ -172,3 +172,49 @@ test("a product already short holds changes to no worse", () => {
   assert.deepEqual(newStockShortfalls(was, [{ ...was[0], date: "2026-04-01" }]), [], "short later, not worse");
   assert.equal(newStockShortfalls(was, [{ ...was[0], lowest: -100 }]).length, 1, "a further sale, later, of stock not there");
 });
+
+const widget = [{ id: "w", name: "Widget", kind: "product", tracked: true }];
+const wline = (quantity, net) => ({ itemCode: "w", quantity, net, description: "" });
+
+test("stock sent back goes out at cost on hand: none left is worth nothing, the price difference to cost of sales", async () => {
+  const { stockWithoutQuantity } = await import("../dist/index.js");
+  const docs = [
+    { number: "B1", kind: "purchase", issued: "2026-01-01", credit: false, lines: [wline(10, 5000)] },
+    { number: "B2", kind: "purchase", issued: "2026-01-02", credit: false, lines: [wline(10, 7000)] },
+    { number: "I1", kind: "sales", issued: "2026-01-03", credit: false, lines: [wline(10, 20000)] },
+    { number: "C1", kind: "purchase", issued: "2026-01-04", credit: true, lines: [wline(10, 7000)] },
+  ];
+  const { onHand, costs } = trackStock(widget, docs, []);
+  assert.deepEqual(onHand.get("w"), { quantity: 0, value: 0 });
+  // The credit note takes 70.00 out of inventory, for stock held at 60.00: 10.00 back in, a gain.
+  const back = costs.find((c) => c.number === "C1");
+  assert.equal(back.cost, -1000);
+  assert.equal(back.kind, "purchase");
+  assert.equal(back.transactionId, "bill:C1:cost");
+  // Inventory: 50 + 70 bought, 60 sold, 70 credited, and the 10 put back.
+  assert.equal(5000 + 7000 - costs.reduce((s, c) => s + c.cost, 0) - 7000, 0);
+  // One posted the old way stays as it was posted, and is pointed out.
+  const old = trackStock(widget, docs.map((d) => (d.number === "C1" ? { ...d, asPosted: true } : d)), []);
+  assert.equal(old.costs.some((c) => c.number === "C1"), false);
+  assert.deepEqual(stockWithoutQuantity(widget, old.onHand), [{ itemId: "w", name: "Widget", value: -1000 }]);
+  assert.deepEqual(stockWithoutQuantity(widget, onHand), []);
+});
+
+test("a customer's return comes back at what it was sold at, not today's average", () => {
+  const docs = [
+    { number: "B1", kind: "purchase", issued: "2026-01-01", credit: false, lines: [wline(10, 5000)] },
+    { number: "I1", kind: "sales", issued: "2026-01-02", credit: false, lines: [wline(3, 9000)] },
+    { number: "I2", kind: "sales", issued: "2026-01-02", credit: false, lines: [wline(7, 21000)] },
+    { number: "B2", kind: "purchase", issued: "2026-01-03", credit: false, lines: [wline(10, 9000)] },
+    { number: "CN1", kind: "sales", issued: "2026-01-04", credit: true, creditsInvoice: "I1", lines: [wline(2, 6000)] },
+    { number: "CN2", kind: "sales", issued: "2026-01-05", credit: true, creditsInvoice: "I1", lines: [wline(1, 3000)] },
+  ];
+  const cost = (docs2, n) => trackStock(widget, docs2, []).costs.find((c) => c.number === n).cost;
+  assert.equal(cost(docs, "CN1"), -1000);
+  assert.equal(cost(docs, "CN2"), -500);
+  // With no invoice named, at the average: 9.00.
+  assert.equal(cost(docs.map((d) => ({ ...d, creditsInvoice: undefined })), "CN1"), -1800);
+  // More back than that invoice sold: the rest at the average, (90 + 15) / 13 each.
+  const more = docs.slice(0, 5).map((d) => (d.number === "CN1" ? { ...d, lines: [wline(4, 12000)] } : d));
+  assert.equal(cost(more, "CN1"), -(1500 + 900));
+});

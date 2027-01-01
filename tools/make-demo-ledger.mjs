@@ -25,9 +25,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "apps/web/public/demo");
 const transactions = JSON.parse(readFileSync(join(root, "tools/.demo-transactions.json"), "utf8"));
 
-const TRADING = "02-1234-0056789-000";
-const RENTAL = "02-1234-0056789-001";
-const COMMERCIAL = "02-1234-0056789-002";
+const TRADING = "02-1234-0056781-000";
+const RENTAL = "02-1234-0056781-001";
+const COMMERCIAL = "02-1234-0056781-002";
 const CARD = "kea-card-4021";
 
 /** The one bank line matching a description, so a decision can be pinned to it. */

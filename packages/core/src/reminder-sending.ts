@@ -1,3 +1,5 @@
+import { withReminded } from "./reminders.js";
+
 /**
  * Sending payment reminders, and recording each as it goes.
  *
@@ -13,7 +15,7 @@
 export interface ReminderToSend {
   customer: string;
   to: string;
-  /** The stage each invoice is now reminded at, to record once it is sent. */
+  /** The day step each invoice is now reminded at, to record once it is sent. */
   stages: Readonly<Record<string, number>>;
 }
 
@@ -37,7 +39,7 @@ export async function sendReminders<E extends ReminderToSend>(
   record: (held: RemindersHeld) => Promise<void>,
   now: () => string = () => new Date().toISOString(),
 ): Promise<RemindersHeld & { count: number }> {
-  const sent = { ...held.sent };
+  let sent = { ...held.sent };
   const log = [...held.log];
   let count = 0;
   for (const email of emails) {
@@ -49,7 +51,7 @@ export async function sendReminders<E extends ReminderToSend>(
       log.unshift({ at, to: email.to, customer: email.customer, invoices, failed: (error as Error).message });
       continue;
     }
-    Object.assign(sent, email.stages);
+    sent = withReminded(sent, email.stages);
     log.unshift({ at, to: email.to, customer: email.customer, invoices });
     count += 1;
     // Before the next one goes: a failure here stops the run.

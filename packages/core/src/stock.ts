@@ -99,7 +99,8 @@ export function lowStock<T extends StockItemLike & { reorderAt?: number; active?
  *
  * A bill line for a stocked product (its `itemCode` the product's id, SKU code, or name)
  * adds what it says to what is on hand, at what it cost; the line is coded to
- * the inventory account, so the books hold it there. An invoice line takes it
+ * the inventory account, so the books hold it there. One sent back goes out at
+ * the average, any price difference going to cost of goods sold. An invoice line takes it
  * out again at the average cost of what is on hand, and that cost is posted
  * from inventory to cost of goods sold on the invoice's date. Single-item
  * adjustments record opening stock, damage, shrinkage, or write-offs. A count
@@ -122,6 +123,15 @@ export interface StockDocumentLike {
   issued: string;
   /** Credit notes put stock back (a customer's return) or take it out (one sent back). */
   credit: boolean;
+  /** For a customer's credit note, the invoice it credits: what comes back goes in at what it went out at. */
+  creditsInvoice?: string;
+  /**
+   * A credit note posted before returns were valued this way: a supplier's
+   * taken out at what the note says, a customer's put back at the average. It
+   * stays as it was posted (Principle P4), so the stock still agrees with the
+   * inventory account.
+   */
+  asPosted?: boolean;
   lines: { itemCode?: string; quantity?: number; net: Cents; description: string }[];
 }
 
@@ -151,8 +161,10 @@ export interface StockCostJournal {
   /** `<invoice number>:cost` (or `<invoice number>:cost:<inv>:<cogs>` when per-item accounts differ, or `stock-adj:<id>`). */
   transactionId: string;
   date: string;
-  /** Invoice number for sales COGS, empty string for single-item stock adjustments. */
+  /** Invoice number for sales COGS, the supplier's credit note for goods sent back, empty string for single-item stock adjustments. */
   number: string;
+  /** Which kind of document `number` is, where it is one. */
+  kind?: "sales" | "purchase";
   /** Positive = Dr COGS/Adjustment, Cr Inventory. Negative = Dr Inventory, Cr COGS/Adjustment. */
   cost: Cents;
   /** Optional per-item Inventory Asset account override. */
@@ -190,6 +202,15 @@ const REASON_LABELS: Record<StockAdjustmentReason, string> = {
   other: "Stock adjustment",
 };
 
+/** How the cost of goods sent back, and of goods returned against their invoice, is said in the ledger. */
+const SENT_BACK = "Price difference on stock sent back";
+const RETURNED = "Cost of stock returned";
+
+/** Whether a posted entry says its document's return was valued as `trackStock` does now. */
+export function isReturnCost(narration: string): boolean {
+  return narration.startsWith(SENT_BACK) || narration.startsWith(RETURNED);
+}
+
 export function trackStock(
   items: readonly StockItemLike[],
   documents: readonly StockDocumentLike[],
@@ -198,7 +219,7 @@ export function trackStock(
 ): { onHand: Map<string, StockOnHand>; costs: StockCostJournal[]; history: Map<string, StockMove[]> } {
   const stocked = items.filter((i) => isTrackedItem(i));
   type Move =
-    | { date: string; order: number; kind: "in" | "out"; item: StockItemLike; quantity: number; net: Cents; number: string; document: string }
+    | { date: string; order: number; kind: "in" | "out"; item: StockItemLike; quantity: number; net: Cents; doc: StockDocumentLike }
     | { date: string; order: number; kind: "adjust"; item: StockItemLike; adjustment: StockAdjustment }
     | { date: string; order: number; kind: "count"; item: StockItemLike; quantity: number; unitCost: Cents };
   const moves: Move[] = [];
@@ -217,8 +238,7 @@ export function trackStock(
         item,
         quantity,
         net: Math.abs(line.net),
-        number: doc.kind === "sales" ? doc.number : "",
-        document: doc.number,
+        doc,
       });
     }
   }
@@ -244,6 +264,28 @@ export function trackStock(
   const onHand = new Map<string, StockOnHand>();
   const costs = new Map<string, StockCostJournal>();
   const history = new Map<string, StockMove[]>();
+  // What each invoice took out of each product and has not had back.
+  const soldOn = new Map<string, { quantity: number; cost: Cents }>();
+  const soldKey = (number: string, item: StockItemLike): string => `${number}\u0000${item.id}`;
+  const costJournal = (doc: StockDocumentLike, item: StockItemLike, cost: Cents, narration?: string): void => {
+    const invAcc = item.inventoryAccountCode?.trim() || undefined;
+    const cogsAcc = item.cogsAccountCode?.trim() || undefined;
+    const suffix = invAcc || cogsAcc ? `:${invAcc ?? ""}:${cogsAcc ?? ""}` : "";
+    // A supplier's credit note can share its number with an invoice.
+    const id = `${doc.kind === "purchase" ? "bill:" : ""}${doc.number}:cost${suffix}`;
+    const journal = costs.get(id) ?? {
+      transactionId: id,
+      date: doc.issued,
+      number: doc.number,
+      kind: doc.kind,
+      cost: 0,
+      ...(invAcc ? { inventoryAccountCode: invAcc } : {}),
+      ...(cogsAcc ? { cogsAccountCode: cogsAcc } : {}),
+      ...(narration !== undefined ? { narration } : {}),
+    };
+    journal.cost += cost;
+    costs.set(id, journal);
+  };
   for (const move of moves) {
     const held = onHand.get(move.item.id) ?? { quantity: 0, value: 0 };
     const before = { ...held };
@@ -288,35 +330,49 @@ export function trackStock(
     } else {
       // What is on hand is worth its average; with none, the product's cost.
       const average = held.quantity > 0 ? held.value / held.quantity : (move.item.unitCost ?? 0);
-      if (move.number === "") {
-        // Bought, or sent back to the supplier: at what the bill says.
-        const sign = move.kind === "in" ? 1 : -1;
-        held.quantity += sign * move.quantity;
-        held.value += sign * move.net;
-        what = move.kind === "in" ? "Bought" : "Sent back";
+      const { doc, quantity } = move;
+      const atAverage = Math.round(quantity * average);
+      if (move.kind === "in" && doc.kind === "purchase") {
+        held.quantity += quantity;
+        held.value += move.net;
+        what = "Bought";
+      } else if (doc.kind === "purchase") {
+        // Sent back to the supplier: out at what it is on hand at, as a sale
+        // is, so none on hand is always worth nothing. What the supplier gives
+        // for it above or below that is a gain or loss, in the cost of sales:
+        // the credit note itself takes its own price out of inventory.
+        const cost = doc.asPosted === true ? move.net : atAverage;
+        held.quantity -= quantity;
+        held.value -= cost;
+        what = "Sent back";
+        if (cost !== move.net) costJournal(doc, move.item, cost - move.net, `${SENT_BACK} on ${doc.number}`);
+      } else if (move.kind === "out") {
+        held.quantity -= quantity;
+        held.value -= atAverage;
+        what = "Sold";
+        const key = soldKey(doc.number, move.item);
+        const sold = soldOn.get(key) ?? { quantity: 0, cost: 0 };
+        soldOn.set(key, { quantity: sold.quantity + quantity, cost: sold.cost + atAverage });
+        costJournal(doc, move.item, atAverage);
       } else {
-        // Sold, or returned by the customer: at the average.
-        const cost = Math.round(move.quantity * average);
-        const sign = move.kind === "out" ? 1 : -1;
-        held.quantity -= sign * move.quantity;
-        held.value -= sign * cost;
-        what = move.kind === "out" ? "Sold" : "Returned";
-        const invAcc = move.item.inventoryAccountCode?.trim() || undefined;
-        const cogsAcc = move.item.cogsAccountCode?.trim() || undefined;
-        const suffix = invAcc || cogsAcc ? `:${invAcc ?? ""}:${cogsAcc ?? ""}` : "";
-        const id = `${move.number}:cost${suffix}`;
-        const journal = costs.get(id) ?? {
-          transactionId: id,
-          date: move.date,
-          number: move.number,
-          cost: 0,
-          ...(invAcc ? { inventoryAccountCode: invAcc } : {}),
-          ...(cogsAcc ? { cogsAccountCode: cogsAcc } : {}),
-        };
-        journal.cost += sign * cost;
-        costs.set(id, journal);
+        // Returned by the customer: back in at what it went out at on the
+        // invoice it credits, or at the average where no invoice is named.
+        // More back than that invoice sold: the rest at the average.
+        const key = doc.creditsInvoice === undefined || doc.asPosted === true ? undefined : soldKey(doc.creditsInvoice, move.item);
+        const sold = key === undefined ? undefined : soldOn.get(key);
+        let cost = atAverage;
+        if (key !== undefined && sold !== undefined && sold.quantity > 0) {
+          const back = Math.min(quantity, sold.quantity);
+          const itsCost = Math.round((sold.cost * back) / sold.quantity);
+          soldOn.set(key, { quantity: sold.quantity - back, cost: sold.cost - itsCost });
+          cost = itsCost + Math.round((quantity - back) * average);
+        }
+        held.quantity += quantity;
+        held.value += cost;
+        what = "Returned";
+        costJournal(doc, move.item, -cost, key === undefined ? undefined : `${RETURNED} on ${doc.number}, at its cost on ${doc.creditsInvoice}`);
       }
-      moveNumber = move.document;
+      moveNumber = doc.number;
     }
 
     onHand.set(move.item.id, held);
@@ -444,4 +500,24 @@ export function newStockShortfalls(
       Math.round((a.lowest - was.lowest) * 1e6) < 0
     );
   });
+}
+
+/**
+ * Products with none on hand that still have a value, or a value below zero:
+ * the quantity looks right, and the inventory account is not.
+ */
+export function stockWithoutQuantity(
+  items: readonly StockItemLike[],
+  onHand: ReadonlyMap<string, StockOnHand>,
+): { itemId: string; name: string; value: Cents }[] {
+  const out: { itemId: string; name: string; value: Cents }[] = [];
+  for (const item of items) {
+    const held = onHand.get(item.id);
+    if (held === undefined) continue;
+    const none = Math.round(held.quantity * 1e6) === 0;
+    if ((none && held.value !== 0) || (held.quantity > 0 && held.value < 0)) {
+      out.push({ itemId: item.id, name: item.name, value: held.value });
+    }
+  }
+  return out;
 }
