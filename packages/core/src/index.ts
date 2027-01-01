@@ -257,6 +257,7 @@ export type {
   DedupeOptions,
   DedupeResult,
   DedupeStatus,
+  SetAsideLine,
 } from "./dedupe.js";
 
 export type {

@@ -180,6 +180,8 @@ import { tellOnPage } from "./ui.js";
 export function reclassify(): void {
   state.entries = dedupe(state.ledger.transactions, {
     legitimateDuplicates: state.ledger.legitimateDuplicates,
+    setAside: state.ledger.setAside ?? [],
+    held: new Set(state.ledger.transactions.map((t) => t.id)),
   }).entries;
 }
 

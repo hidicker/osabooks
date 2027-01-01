@@ -66,8 +66,10 @@ import type {
   BalanceSection,
   IsoDate,
   AkahuAccount,
+  DedupeEntry,
   DuplicateJudgement,
   ImportProblem,
+  SetAsideLine,
   Transaction,
 } from "@nzosa/core";
 import { loadCheckFiles } from "../migrate/coding-reconciliation.js";
@@ -413,15 +415,7 @@ export async function handleFiles(files: File[]): Promise<void> {
   // keeps its provenance. Anything already judged a duplicate and thrown
   // away is not offered again.
   const discarded = new Set(state.ledger.removedDuplicates ?? []);
-  const merged = holdLocked(
-    dedupe(
-      [...state.ledger.transactions, ...incoming.filter((t) => !discarded.has(t.id))],
-      { legitimateDuplicates: state.ledger.legitimateDuplicates },
-    ),
-  );
-
-  state.ledger = { ...state.ledger, transactions: merged.kept };
-  state.entries = merged.entries;
+  takeIn(incoming.filter((t) => !discarded.has(t.id)));
   // A trial balance loaded before these lines held the bank under its code.
   settleBankOpeningBalances();
   showWhatNeedsDeciding();
@@ -550,23 +544,79 @@ export function mergeIncoming(
   if (options.restoreRemoved === true) {
     const back = new Set(incoming.map((transaction) => transaction.id));
     if ([...back].some((id) => removed.has(id))) {
+      const wasRemoved = new Set([...back].filter((id) => removed.has(id)));
       for (const id of back) removed.delete(id);
-      state.ledger = { ...state.ledger, removedDuplicates: [...removed] };
+      state.ledger = {
+        ...state.ledger,
+        removedDuplicates: [...removed],
+        setAside: (state.ledger.setAside ?? []).filter((one) => !wasRemoved.has(one.transaction.id)),
+      };
     }
   }
   const wanted = incoming.filter((transaction) => !removed.has(transaction.id));
   const skippedAsRemoved = incoming.length - wanted.length;
 
-  const merged = holdLocked(
-    dedupe([...state.ledger.transactions, ...wanted], {
-      legitimateDuplicates: state.ledger.legitimateDuplicates,
-    }),
-  );
-
-  state.ledger = { ...state.ledger, transactions: merged.kept };
-  state.entries = merged.entries;
+  takeIn(wanted);
   settleBankOpeningBalances();
   return { skippedAsRemoved };
+}
+
+/**
+ * Put new lines beside the ones held: duplicates found, lines dated inside a
+ * lock held aside, and a line another source had already brought kept in the
+ * books' list of those, where it can be seen and brought back.
+ */
+function takeIn(wanted: readonly Transaction[]): void {
+  const before = state.ledger.setAside ?? [];
+  const found = dedupe([...state.ledger.transactions, ...wanted], {
+    legitimateDuplicates: state.ledger.legitimateDuplicates,
+    setAside: before,
+    held: new Set(state.ledger.transactions.map((t) => t.id)),
+  });
+  const merged = holdLocked(found);
+  // One that came in after all, the line kept for it having gone, is not aside.
+  const kept = new Set(found.kept.map((t) => t.id));
+  const setAside = [...before, ...found.setAside].filter(
+    (one) => one.transaction.id === one.duplicateOf || !kept.has(one.transaction.id),
+  );
+  state.ledger = { ...state.ledger, transactions: merged.kept, setAside };
+  state.entries = merged.entries;
+}
+
+/** Lines left out as another source's copy that can be brought back. */
+function asideNow(): SetAsideLine[] {
+  return (state.ledger.setAside ?? []).filter((one) => one.transaction.id !== one.duplicateOf);
+}
+
+/** Every line to list: what the last import found, and what has been set aside. */
+function listedEntries(): DedupeEntry[] {
+  const aside = asideNow();
+  const ids = new Set(aside.map((one) => one.transaction.id));
+  return [
+    ...state.entries.filter((entry) => !(entry.status === "duplicate" && ids.has(entry.transaction.id))),
+    ...aside.map((one): DedupeEntry => ({
+      transaction: one.transaction,
+      status: "duplicate",
+      reason: one.reason,
+      duplicateOf: one.duplicateOf,
+    })),
+  ];
+}
+
+/** Put a line that was left out into the books, as a payment of its own. */
+async function bringBack(transaction: Transaction): Promise<void> {
+  const key = dedupeKey(transaction);
+  const allowed = state.ledger.legitimateDuplicates;
+  state.ledger = {
+    ...state.ledger,
+    legitimateDuplicates: allowed.includes(key) ? allowed : [...allowed, key],
+    removedDuplicates: (state.ledger.removedDuplicates ?? []).filter((id) => id !== transaction.id),
+    setAside: (state.ledger.setAside ?? []).filter((one) => one.transaction.id !== transaction.id),
+  };
+  takeIn([transaction]);
+  reclassify();
+  state.persistent = await save(state.ledger);
+  render();
 }
 
 /** Mark a transaction's key as a genuine repeat and re-run classification. */
@@ -583,16 +633,26 @@ async function allow(transaction: Transaction): Promise<void> {
   render();
 }
 
-async function remove(transaction: Transaction): Promise<void> {
+async function remove(transaction: Transaction, entry: DedupeEntry): Promise<void> {
   // Remembered, not just removed. The feed still holds it, and without a note
   // that it was judged it arrives again on the next fetch and is asked about
   // all over again -- a decision that has to be made every morning is not a
   // decision, it is a chore.
   const removed = state.ledger.removedDuplicates ?? [];
+  // Kept aside as well, so it can be brought back, and so the line it is a
+  // copy of is not taken for the copy of the next payment like it.
+  const { duplicateOf } = entry;
+  const setAside = [
+    ...(state.ledger.setAside ?? []),
+    ...(duplicateOf === undefined || duplicateOf === transaction.id
+      ? []
+      : [{ transaction, duplicateOf, reason: `Removed by you. ${entry.reason}` }]),
+  ];
   state.ledger = {
     ...state.ledger,
     transactions: state.ledger.transactions.filter((t) => t !== transaction),
     removedDuplicates: removed.includes(transaction.id) ? removed : [...removed, transaction.id],
+    setAside,
   };
   reclassify();
   state.persistent = await save(state.ledger);
@@ -1568,10 +1628,11 @@ function renderBalanceEntry(): void {
  * than no count at all.
  */
 export function renderStatus(): void {
+  const entries = listedEntries();
   const counts = {
-    total: state.entries.length,
-    review: state.entries.filter((entry) => entry.status === "review").length,
-    duplicate: state.entries.filter((entry) => entry.status === "duplicate").length,
+    total: entries.length,
+    review: entries.filter((entry) => entry.status === "review").length,
+    duplicate: entries.filter((entry) => entry.status === "duplicate").length,
   };
 
   $("stat-total").textContent = String(state.ledger.transactions.length);
@@ -1691,7 +1752,7 @@ function truncatedAccounts(): string[] {
 export function renderTable(): void {
   const body = $("rows");
 
-  let entries = state.entries;
+  let entries = listedEntries();
   if (state.filter !== "all") {
     entries = entries.filter((entry) => entry.status === state.filter);
   }
@@ -1719,6 +1780,8 @@ export function renderTable(): void {
     b.transaction.date.localeCompare(a.transaction.date),
   );
 
+  const inBooks = new Set(state.ledger.transactions);
+  const aside = new Set(asideNow().map((one) => one.transaction.id));
   const limit = 500;
   const shown = sorted.slice(0, limit);
 
@@ -1769,6 +1832,13 @@ export function renderTable(): void {
             // An exact copy already in the books -- let in before "Keep both"
             // stopped letting copies through -- can only be taken out.
             if (entry.status === "duplicate") {
+              if (aside.has(t.id)) {
+                return (
+                  `<p class="reason">Left out of the books. Bring it back if it is a payment of its own.</p>` +
+                  `<div class="actions"><button data-action="back" data-index="${index}">Bring it back</button></div>`
+                );
+              }
+              if (!inBooks.has(t)) return "";
               return `<div class="actions"><button data-action="remove" data-index="${index}" class="primary">Remove this one</button></div>`;
             }
             if (entry.status !== "review") return "";
@@ -1811,7 +1881,13 @@ export function renderTable(): void {
       // row where this one was, so the place being worked through stays put.
       const row = button.closest("tr");
       const top = row?.getBoundingClientRect().top ?? null;
-      const done = button.dataset.action === "keep" ? allow(entry.transaction) : remove(entry.transaction);
+      const { action } = button.dataset;
+      const done =
+        action === "keep"
+          ? allow(entry.transaction)
+          : action === "back"
+            ? bringBack(entry.transaction)
+            : remove(entry.transaction, entry);
       void Promise.resolve(done).then(() => keepPlace(body, index, top));
     });
   }

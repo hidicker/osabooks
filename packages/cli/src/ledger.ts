@@ -10,6 +10,7 @@ import type {
   Journal,
   VarianceNote,
   PaymentAllocation,
+  SetAsideLine,
   Splits,
   Transaction,
 } from "@nzosa/core";
@@ -30,6 +31,8 @@ export interface Ledger {
   jurisdiction?: string;
   /** Dedupe keys the user has confirmed are genuine repeats, not duplicates. */
   legitimateDuplicates: string[];
+  /** Bank lines left out as another source's copy, kept so they can be checked. */
+  setAside?: SetAsideLine[];
   /**
    * Known-good balances to reconcile against, keyed by account id.
    *
@@ -269,6 +272,7 @@ function readLedger(path: string): Ledger {
     ...(typeof jurisdiction === "string" ? { jurisdiction } : {}),
     legitimateDuplicates: ledger.legitimateDuplicates ?? [],
     transactions: ledger.transactions ?? [],
+    ...(ledger.setAside ? { setAside: ledger.setAside } : {}),
     ...(ledger.balances ? { balances: ledger.balances } : {}),
     ...(ledger.overrides ? { overrides: ledger.overrides } : {}),
     ...(ledger.splits ? { splits: ledger.splits } : {}),
@@ -349,12 +353,15 @@ export function merge(
 ): { ledger: Ledger; result: DedupeResult; added: number } {
   const result = dedupe([...ledger.transactions, ...incoming], {
     legitimateDuplicates: ledger.legitimateDuplicates,
+    setAside: ledger.setAside ?? [],
+    held: new Set(ledger.transactions.map((t) => t.id)),
   });
+  const setAside = [...(ledger.setAside ?? []), ...result.setAside];
 
   const added = result.kept.length - ledger.transactions.length;
 
   return {
-    ledger: { ...ledger, transactions: result.kept },
+    ledger: { ...ledger, transactions: result.kept, ...(setAside.length > 0 ? { setAside } : {}) },
     result,
     added,
   };
