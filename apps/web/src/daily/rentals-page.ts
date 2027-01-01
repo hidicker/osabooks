@@ -422,7 +422,7 @@ function card(t: Tenancy, entities: Entity[], asAt: IsoDate): HTMLElement {
   for (const said of position.notes) box.append(note(said));
   if (position.unclear.length > 0) box.append(whoseRent(t, position.unclear));
   const sharing = rentWithoutWords(state.ledger.tenancies ?? []).get(t.id);
-  if (sharing !== undefined) {
+  if (sharing !== undefined && (t.end === undefined || t.end >= asAt)) {
     const warn = note(
       `Its rent account also takes ${sharing.map((o) => `${o.tenant}'s`).join(" and ")} rent, and no words are given to tell this tenant's payments by. ` +
         "Edit it and give words from their payments, such as the tenant's name.",
