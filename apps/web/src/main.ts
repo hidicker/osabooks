@@ -1,10 +1,13 @@
+import { settleTypedDates } from "./date-boxes.js";
 import { wireNumberPad } from "./number-pad.js";
 import { applyNewBooksCountry } from "./new-books-country.js";
 import { wirePresentation } from "./presentation.js";
 import { afterPress, watchBusyButtons } from "./busy.js";
 import { INBOX_FRESH_HOURS, readMorning, restoreMorning } from "./nightly.js";
 import { watchForSuggestions } from "./suggested-inbox.js";
-import { redraw, registerPages, routeFor, showPage, syncCurrentRoute } from "./app.js";
+import { isBookWide, redraw, registerPages, routeFor, showPage, syncCurrentRoute } from "./app.js";
+import { folderBooksOf, onlineBooksOf, switchQuestion } from "./linked-books.js";
+import { notInTheseBooks, sayLinkNotice } from "./route-notice.js";
 import type { PageName } from "./app.js";
 import {
   confirmLeaveDirty,
@@ -15,7 +18,7 @@ import {
   type ParsedRoute,
 } from "./router.js";
 import { pageAfterReload, reloadOnto } from "./reload-onto.js";
-import { authenticators, currentSession, listBooks, passwordRecoveryPending, signedInWithCode, wireCloudIdleTimeout } from "./cloud.js";
+import { authenticators, currentSession, passwordRecoveryPending, signedInWithCode, wireCloudIdleTimeout } from "./cloud.js";
 import { twoFactorOffered } from "./daily/two-factor-ui.js";
 import { applyModules } from "./modules.js";
 import { chooseEntity } from "./entity-choice.js";
@@ -163,6 +166,7 @@ import {
   separateCodingNotes,
 } from "@nzosa/core";
 import {
+  askOnPage,
   setLoadingStatus,
 } from "./ui.js";
 import {
@@ -186,6 +190,7 @@ import {
   openCloudBookId,
   ledgerId,
   savesPending,
+  switchLedger,
   cloudBookRefused,
   ledgerName,
   booksAreEmpty,
@@ -337,21 +342,31 @@ async function init(): Promise<void> {
     // Capture any deep-link hash (`#/...`) before load() so cloud book links
     // (`#/b/<bookId>/...`) open the target book on first load.
     const initialRoute = parseRoute(location.hash);
-    let linkedBookMissing = false;
-    if (
-      initialRoute?.bookId !== undefined &&
-      signedIn() &&
-      initialRoute.bookId !== openCloudBookId().toLowerCase()
-    ) {
-      const available = await listBooks();
-      const targetBook = available.find((b) => b.id.toLowerCase() === initialRoute.bookId);
-      if (targetBook !== undefined) {
-        openCloudBook({ id: targetBook.id, name: targetBook.name });
-      } else {
-        linkedBookMissing = true;
-      }
+    let linkedBookMissing = "";
+    if (initialRoute !== null) {
+      const linked = await onlineBooksOf(initialRoute);
+      if (linked.kind === "cloud") openCloudBook({ id: linked.id, name: linked.name });
+      if (linked.kind === "missing") linkedBookMissing = linked.why;
     }
     const loaded = await load();
+    // A link to another folder on this computer: asked before anything below
+    // writes to the books that are open.
+    if (initialRoute !== null && linkedBookMissing === "") {
+      const linked = await folderBooksOf(initialRoute);
+      if (linked.kind === "missing") linkedBookMissing = linked.why;
+      if (linked.kind === "folder") {
+        dismissLoading();
+        if (await askOnPage(switchQuestion(linked.name), `Open ${linked.name}`, "Stay here")) {
+          if ((await switchLedger(linked.id)) !== null) {
+            location.reload();
+            return;
+          }
+          linkedBookMissing = `${linked.name} could not be opened. Showing your current books instead.`;
+        } else {
+          linkedBookMissing = `That link is to ${linked.name}, which is not open.`;
+        }
+      }
+    }
     state.ledger = loaded.ledger;
     // The copy left at an old address (moved.ts), with nothing kept in this
     // browser: straight on to the new one. Before anything below, which would
@@ -630,16 +645,11 @@ async function init(): Promise<void> {
       state.page = "books";
     }
 
-    if (linkedBookMissing) {
-      state.startupMessage =
-        "That link points to a set of books you do not have access to. Showing your current books instead.";
-    }
-
-    if (!forcedPage && initialRoute !== null && !linkedBookMissing) {
-      runInPopstate(() => applyParsedRoute(initialRoute));
-      syncCurrentRoute(initialRoute.record, "replace");
+    if (!forcedPage && initialRoute !== null && linkedBookMissing === "") {
+      followRoute(initialRoute);
     } else {
       showPage(state.page, undefined, { history: "replace", skipDirtyCheck: true });
+      if (linkedBookMissing !== "") sayLinkNotice(linkedBookMissing);
     }
     // Restored books that came back on the derived ledger move to the
     // Immutable General Ledger now, with their own rules and chart loaded.
@@ -649,15 +659,34 @@ async function init(): Promise<void> {
   }
 }
 
-/** Apply a parsed `#/...` deep link to the UI (used on initial load and browser Back/Forward). */
-function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean }): void {
+/**
+ * Go where a link or Back points, and say so when what it names is not in
+ * these books. The address then drops the record that is not there, so a
+ * reload or a copied link does not say it again.
+ */
+function followRoute(route: ParsedRoute): void {
+  const missing = runInPopstate(() => applyParsedRoute(route));
+  syncCurrentRoute(missing === "" ? route.record : undefined, "replace");
+  if (missing !== "") sayLinkNotice(missing);
+}
+
+/** Apply a parsed `#/...` link to the page. Returns what it names that is not here, in words, or "". */
+function applyParsedRoute(route: ParsedRoute): string {
   const validPage = document.getElementById(`page-${route.page}`) !== null ? route.page : "reconcile";
+  let missing = "";
   if (validPage !== route.page) {
-    state.startupMessage = `Page “${route.page}” does not exist. Showing Reconcile instead.`;
+    missing = `There is no page called “${route.page}”. Showing Reconcile instead.`;
   }
 
   // No entity in the link, or one these books do not have, is every entity.
-  chooseEntity(route.params.entity);
+  // A page that is the same for every entity has none in its address, and
+  // says nothing about which is chosen: that stays as it was.
+  if (!isBookWide(validPage)) {
+    chooseEntity(route.params.entity);
+    if (missing === "" && route.params.entity !== undefined && state.entityFilter === "") {
+      missing = notInTheseBooks("The entity in that link", "every entity");
+    }
+  }
 
   // Restore report selector, year, basis, GST, comparison and period before drawing Reports.
   if (validPage === "reports") {
@@ -666,6 +695,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
       const targetKind = route.record ?? "home";
       const hasOption = [...kindEl.options].some((o) => o.value === targetKind);
       kindEl.value = hasOption ? targetKind : "home";
+      if (!hasOption) missing = `There is no report called “${targetKind}”. Showing every report instead.`;
     }
     if (route.params.year !== undefined) {
       const yearEl = document.getElementById("report-year");
@@ -702,7 +732,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
 
   showPage(validPage, "top", {
     record: route.record,
-    history: options?.fromPopstate ? "none" : "replace",
+    history: "replace",
     skipDirtyCheck: true,
   });
 
@@ -759,8 +789,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
       if (match !== undefined) editInvoice(match.number);
       else {
         closeDocumentEditor();
-        state.startupMessage = `Invoice ${route.record} was not found in these books.`;
-        showPage("invoices", "top", { history: "replace", skipDirtyCheck: true });
+        missing = notInTheseBooks(`Invoice ${route.record}`, "every invoice");
       }
     } else {
       closeDocumentEditor();
@@ -773,8 +802,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
       if (match !== undefined) editBill(match.number);
       else {
         closeDocumentEditor();
-        state.startupMessage = `Bill ${route.record} was not found in these books.`;
-        showPage("bills", "top", { history: "replace", skipDirtyCheck: true });
+        missing = notInTheseBooks(`Bill ${route.record}`, "every bill");
       }
     } else {
       closeDocumentEditor();
@@ -783,7 +811,10 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
     if (route.record !== undefined) {
       const match = (state.ledger.contacts ?? []).find((c) => c.id === route.record);
       if (match !== undefined) editContact(match.id);
-      else closeContactEditor();
+      else {
+        closeContactEditor();
+        missing = notInTheseBooks("The contact in that link", "every contact");
+      }
     } else {
       closeContactEditor();
     }
@@ -794,6 +825,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
       else {
         state.reconcileFocus = null;
         redraw("reconcile");
+        missing = notInTheseBooks("The bank line in that link", "every line");
       }
     } else if (state.reconcileFocus !== null) {
       state.reconcileFocus = null;
@@ -802,9 +834,11 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
   } else if (validPage === "settings" && route.record !== undefined) {
     openSetting(route.record);
   }
+  return missing;
 }
 
 function wireUp(): void {
+  settleTypedDates(document);
   // Each menu item named for a screen reader, and for a tip on hover, by its
   // own label: narrowed to icons, the label is hidden, and a hidden label
   // names nothing -- a row of buttons a screen reader could only call "button".
@@ -840,32 +874,44 @@ function wireUp(): void {
   window.addEventListener("popstate", () => {
     const route = parseRoute(location.hash);
     if (route === null) return;
-    if (!confirmLeaveDirty()) {
+    // Stay on the page shown, with its own address back in the bar.
+    const stay = (): void => {
       const prev = lastSyncedHash();
-      if (prev !== "") {
-        try {
-          history.pushState(null, "", `${location.pathname}${location.search}${prev}`);
-        } catch {
-          // Ignore in restricted origins.
-        }
+      if (prev === "") return;
+      try {
+        history.pushState(null, "", `${location.pathname}${location.search}${prev}`);
+      } catch {
+        // Ignore in restricted origins.
       }
+    };
+    if (!confirmLeaveDirty()) {
+      stay();
       return;
     }
-    if (
-      route.bookId !== undefined &&
-      signedIn() &&
-      route.bookId !== openCloudBookId().toLowerCase()
-    ) {
-      void listBooks().then((available) => {
-        const targetBook = available.find((b) => b.id.toLowerCase() === route.bookId);
-        if (targetBook !== undefined) {
-          openCloudBook({ id: targetBook.id, name: targetBook.name });
-          location.reload();
-        }
-      });
+    if (route.bookId === undefined && route.folderId === undefined) {
+      followRoute(route);
       return;
     }
-    runInPopstate(() => applyParsedRoute(route, { fromPopstate: true }));
+    void (async () => {
+      const online = await onlineBooksOf(route);
+      const linked = online.kind === "open" ? await folderBooksOf(route) : online;
+      if (linked.kind === "open") {
+        followRoute(route);
+      } else if (linked.kind === "missing") {
+        stay();
+        sayLinkNotice(linked.why);
+      } else if (linked.kind === "cloud") {
+        openCloudBook({ id: linked.id, name: linked.name });
+        location.reload();
+      } else if (!(await askOnPage(switchQuestion(linked.name), `Open ${linked.name}`, "Stay here"))) {
+        stay();
+      } else if ((await switchLedger(linked.id)) !== null) {
+        location.reload();
+      } else {
+        stay();
+        sayLinkNotice(`${linked.name} could not be opened. Showing your current books instead.`);
+      }
+    })();
   });
 
   $<HTMLSelectElement>("entity-filter").addEventListener("change", () => {

@@ -7,6 +7,8 @@ import { holdWrites, ledgerFromParts } from "./store.js";
 import type { StoredLedger } from "./store.js";
 import {
   collectionLetter,
+  contactKey,
+  creditsOnAccount,
   emailForContact,
   fillWording,
   findContact,
@@ -15,9 +17,10 @@ import {
   owingByCurrency,
   reminderStageFor,
   remindersDue,
+  unappliedPrepayments,
   wordingFor,
 } from "@nzosa/core";
-import type { Invoice, ReminderDue, RemindersToday } from "@nzosa/core";
+import type { Cents, Invoice, ReminderDue, RemindersToday } from "@nzosa/core";
 
 // The reminders function sends through this, from the same bundle (run.js):
 // each email recorded as it goes (packages/core/src/reminder-sending.ts).
@@ -40,7 +43,7 @@ export interface ReminderEmail {
   subject: string;
   text: string;
   html: string;
-  /** The stage each invoice is now reminded at, to record once it is sent. */
+  /** The day step each invoice is now reminded at, to record once it is sent. */
   stages: Record<string, number>;
 }
 
@@ -64,7 +67,26 @@ export function remindersToday(ledger: StoredLedger, sent: Readonly<Record<strin
     // The minimum is in the books' money; a foreign invoice is measured against it converted.
     inBooks: (b) => owingInBooks(b.invoice as Invoice, b.remaining),
     books: booksCurrency(),
+    creditOf: (name) => unusedCredit(ledger, name),
+    money: (amount, currency) => moneyByCurrency([{ currency, owing: amount }], booksCurrency()),
   });
+}
+
+/** What a customer has in credit and has not used: credit notes, overpayments and deposits, by currency. */
+function unusedCredit(ledger: StoredLedger, customer: string): { currency: string; available: Cents }[] {
+  const who = contactKey(customer);
+  const held = creditsOnAccount(invoiceBalanceMap().values(), "sales", ledger.creditNotes ?? {})
+    .filter((c) => contactKey(c.contact) === who)
+    .map((c) => ({ currency: c.currency, available: c.available }));
+  for (const { prepayment, remaining } of unappliedPrepayments(ledger.customerPrepayments ?? [], ledger.invoices ?? [])) {
+    if (contactKey(prepayment.contact) === who) held.push({ currency: prepayment.currency ?? "", available: remaining });
+  }
+  const sums = new Map<string, Cents>();
+  for (const c of held) {
+    const currency = (c.currency.trim() || booksCurrency()).toUpperCase();
+    sums.set(currency, (sums.get(currency) ?? 0) + c.available);
+  }
+  return [...sums].map(([currency, available]) => ({ currency, available }));
 }
 
 /** The email for one customer due a reminder; or why it cannot go. */

@@ -371,6 +371,7 @@ export function renderPersonalYearEnd(): void {
       whereInMyir: "In myIR: Income Tax -> File IR3 return",
       wholeDollars: false,
       hideZeroByDefault: true,
+      unconfirmed: open,
       rows,
     });
   });

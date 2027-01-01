@@ -202,6 +202,14 @@ export interface BalanceCheck {
   breaks: BalanceBreak[];
   /** The total of every break: what the account is out by at the end. */
   outBy: Cents;
+  /**
+   * The first day compared. With no opening balance to hold it against, this
+   * day sets the opening position and so proves nothing itself: a line held
+   * twice on it disappears into `openingOffset`.
+   */
+  comparedFrom: IsoDate | null;
+  /** Whether the first day was checked too, against the account's opening balance. */
+  openingChecked: boolean;
   /** The last day both sides agreed. Null when they never did. */
   agreedUntil: IsoDate | null;
 }
@@ -209,6 +217,8 @@ export interface BalanceCheck {
 export function checkDailyBalances(
   sections: readonly BalanceSection[],
   transactions: readonly Transaction[],
+  /** The opening balances entered, by account id, each as at the start of the day `asAt`. */
+  opening?: { asAt: IsoDate; accounts: Readonly<Record<string, Cents>> },
 ): BalanceCheck[] {
   const accounts = [...new Set(transactions.map((t) => t.account))];
   const byAccount = new Map<string, Transaction[]>();
@@ -235,6 +245,8 @@ export function checkDailyBalances(
         openingOffset: 0,
         breaks: [],
         outBy: 0,
+        comparedFrom: null,
+        openingChecked: false,
         agreedUntil: null,
       };
     }
@@ -258,6 +270,17 @@ export function checkDailyBalances(
     // is what it always was.
     const firstOurs = ours[0]?.date;
 
+    // What the bank's balance should be ahead of our running total by, where
+    // the account's opening balance says so. Lines dated before the opening
+    // balance are already in it.
+    const opens = opening?.accounts[account];
+    const expected =
+      opening === undefined || opens === undefined
+        ? undefined
+        : opens - ours.filter((t) => t.date < opening.asAt).reduce((sum, t) => sum + t.amount, 0);
+    let comparedFrom: IsoDate | null = null;
+    let openingChecked = false;
+
     for (const day of section.days) {
       if (firstOurs !== undefined && day.date < firstOurs) continue;
       while (index < ours.length && (ours[index] as Transaction).date <= day.date) {
@@ -266,8 +289,11 @@ export function checkDailyBalances(
       }
       const offset = day.closing - running;
       if (previous === null) {
-        openingOffset = offset;
-        agreedUntil = day.date;
+        comparedFrom = day.date;
+        openingChecked = expected !== undefined && opening !== undefined && day.date >= opening.asAt;
+        openingOffset = openingChecked ? (expected as Cents) : offset;
+        if (offset === openingOffset) agreedUntil = day.date;
+        else breaks.push({ date: day.date, difference: offset - openingOffset });
       } else if (offset !== previous) {
         breaks.push({ date: day.date, difference: offset - previous });
       } else if (breaks.length === 0) {
@@ -283,6 +309,8 @@ export function checkDailyBalances(
       openingOffset,
       breaks,
       outBy: breaks.reduce((sum, b) => sum + b.difference, 0),
+      comparedFrom,
+      openingChecked,
       agreedUntil,
     };
   });
@@ -361,6 +389,16 @@ export function judgeDuplicates(
         transactionId: transaction.id,
         verdict: "cannot tell" as const,
         reason: "The daily balances do not reach this date.",
+      };
+    }
+
+    if (check.comparedFrom === null || (!check.openingChecked && day.date <= check.comparedFrom)) {
+      return {
+        transactionId: transaction.id,
+        verdict: "cannot tell" as const,
+        reason:
+          "This is the first day the balances cover, with nothing earlier to compare it with. " +
+          "An opening balance for the account would settle it.",
       };
     }
 

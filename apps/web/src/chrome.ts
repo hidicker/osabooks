@@ -372,7 +372,9 @@ export function wireChrome(): void {
       books.addEventListener("change", () => {
         flag.replaceChildren(flagOf(books.value));
         const busy = document.createElement("button");
+        books.disabled = true;
         void loadDemoData(busy, books.value).finally(() => {
+          books.disabled = false;
           placeExampleSuggestions();
           books.value = currentDemoPersona();
           flag.replaceChildren(flagOf(books.value));

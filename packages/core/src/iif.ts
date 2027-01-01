@@ -5,7 +5,10 @@ import type { Item } from "./items.js";
 import { parseDate } from "./dates.js";
 import { parseAmount } from "./money.js";
 import type { ImportProblem, Transaction } from "./types.js";
+import type { Invoice } from "./invoices.js";
+import type { PurchaseOrder } from "./purchase-orders.js";
 import {
+  NON_POSTING,
   quickBooksAccountId,
   quickBooksBooksFrom,
   quickBooksPlacement,
@@ -73,7 +76,11 @@ const TRANSACTION_TYPES: Record<string, string> = {
   "SALES TAX PAYMENT": "Sales Tax Payment",
   "INVENTORY ADJUST": "Inventory Qty Adjust",
   ESTIMATE: "Estimate",
-  "PURCHORD": "Purchase Order",
+  ESTIMATES: "Estimate",
+  PURCHORD: "Purchase Order",
+  "PURCHASE ORDER": "Purchase Order",
+  SALESORD: "Sales Order",
+  "SALES ORDER": "Sales Order",
 };
 
 function titleCase(text: string): string {
@@ -267,11 +274,15 @@ export function parseIif(text: string, options: { currency?: string } = {}): Iif
     if (account === "") return;
     const memo = get("MEMO");
     const named = get("NAME");
+    const quantity = Math.abs(Number(get("QNTY")));
+    const item = get("INVITEM");
     open.legs.push({
       account,
       debit: amount,
       ...(memo !== "" ? { memo } : {}),
       ...(named !== "" && named !== open.name ? { name: named } : {}),
+      ...(Number.isFinite(quantity) && quantity !== 0 ? { quantity } : {}),
+      ...(item !== "" ? { item } : {}),
     });
   });
   close();
@@ -290,6 +301,10 @@ export type ReadBooks = QuickBooksBooks & {
   classNames: string[];
   /** Products and services the file lists, with the account's code where the chart has it. */
   items: Omit<Item, "id">[];
+  /** Estimates, as quotes: kept with the invoices, and posting nothing. */
+  quotes: Invoice[];
+  /** Purchase orders, as drafts for somebody to approve. */
+  orders: PurchaseOrder[];
   /** The class each bank line and document (by its key) was given, where the file gave one. */
   classOf: { transactions: Map<Transaction, string>; invoices: Map<string, string> };
 };
@@ -301,6 +316,90 @@ export function parseIifBooks(
 ): ReadBooks {
   const file = parseIif(text, options.currency !== undefined ? { currency: options.currency } : {});
   return booksFromEntries(file, chart, { ...options, file: options.file ?? "quickbooks.iif" }, "quickbooks-iif");
+}
+
+/**
+ * What the file holds that is not in the books: its estimates as quotes, and
+ * its purchase orders as orders. Their first posting is the whole, to an
+ * account QuickBooks keeps for them alone; the rest are their lines. A
+ * sales order has nothing like it here, so it is said and left out.
+ */
+function notPosted(
+  entries: readonly QuickBooksEntry[],
+  chart: QuickBooksChart,
+  currency: string,
+  problems: ImportProblem[],
+): { quotes: Invoice[]; orders: PurchaseOrder[] } {
+  const codes = new Map(chart.accounts.map((a) => [a.name, a.code]));
+  const quotes: Invoice[] = [];
+  const orders: PurchaseOrder[] = [];
+  const taken = new Set<string>();
+  const numbered = (stem: string): string => {
+    let number = stem;
+    for (let n = 2; taken.has(number); n += 1) number = `${stem}-${n}`;
+    taken.add(number);
+    return number;
+  };
+  for (const entry of entries) {
+    if (!NON_POSTING.test(entry.type)) continue;
+    const said = `${entry.date} ${entry.type} ${entry.num}`.trim();
+    const quote = /^estimate$/i.test(entry.type);
+    if (!quote && !/^purchase order$/i.test(entry.type)) {
+      problems.push({ line: 0, row: [], message: `${said}: a sales order is not in the books and has no place here, so it was left out` });
+      continue;
+    }
+    const sign = quote ? -1 : 1;
+    const lines = entry.legs.slice(1).filter((leg) => leg.debit !== 0);
+    const total = lines.reduce((sum, leg) => sum + sign * leg.debit, 0);
+    if (lines.length === 0 || total <= 0) {
+      problems.push({ line: 0, row: [], message: `${said} has nothing on it, so it was left out` });
+      continue;
+    }
+    const made = lines.map((leg) => ({
+      description: leg.memo ?? leg.item ?? entry.memo,
+      accountCode: codes.get(leg.account) ?? "",
+      taxType: "No GST",
+      net: sign * leg.debit,
+      tax: 0,
+      gross: sign * leg.debit,
+      ...(leg.quantity !== undefined ? { quantity: leg.quantity } : {}),
+      ...(leg.item !== undefined ? { itemCode: leg.item } : {}),
+    }));
+    const stem = entry.num !== "" ? entry.num : entry.date.replace(/-/g, "");
+    if (quote) {
+      quotes.push({
+        // Numbered apart from invoices: QuickBooks counts the two separately,
+        // so estimate 1001 and invoice 1001 are different documents.
+        number: numbered(`EST-${stem}`),
+        kind: "sales",
+        contact: entry.name,
+        reference: "QuickBooks",
+        issued: entry.date,
+        due: null,
+        total,
+        tax: 0,
+        paid: 0,
+        outstanding: total,
+        currency,
+        status: "Estimate",
+        lines: made,
+      });
+    } else {
+      orders.push({
+        number: numbered(`PO-${stem.replace(/^PO-?/i, "")}`),
+        supplier: entry.name,
+        reference: "QuickBooks",
+        issued: entry.date,
+        deliveryDate: null,
+        currency,
+        status: "Draft",
+        lines: made.map((l) => ({ ...l, quantity: l.quantity ?? 1, unitPrice: Math.round(l.net / (l.quantity ?? 1)) })),
+        total,
+        tax: 0,
+      });
+    }
+  }
+  return { quotes, orders };
 }
 
 /**
@@ -318,7 +417,9 @@ export function booksFromEntries(
   const known = new Set(used.accounts.map((a) => a.name));
   const banks = new Set(used.bankNames);
   const problems: ImportProblem[] = [...file.problems];
+  const { quotes, orders } = notPosted(file.entries, used, options.currency ?? "USD", problems);
   const entries = file.entries.filter((entry) => {
+    if (NON_POSTING.test(entry.type)) return false;
     const missing = entry.legs.find((leg) => !known.has(leg.account));
     if (missing === undefined) return true;
     problems.push({ line: 0, row: [], message: `${entry.date} ${entry.type} ${entry.num}: account "${missing.account}" is not in the chart` });
@@ -381,6 +482,8 @@ export function booksFromEntries(
     problems: [...problems, ...books.problems],
     chart: used,
     listed: file.contacts,
+    quotes,
+    orders,
     classNames: [...new Set([...(file.classNames ?? []), ...file.classes.values()])],
     items: file.items.map(({ account, ...rest }) => {
       const code = account === undefined ? undefined : used.accounts.find((a) => a.name === account)?.code;

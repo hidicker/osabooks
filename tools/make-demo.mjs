@@ -23,9 +23,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "apps/web/public/demo");
 mkdirSync(out, { recursive: true });
 
-const TRADING = "02-1234-0056789-000";
-const RENTAL = "02-1234-0056789-001";
-const COMMERCIAL = "02-1234-0056789-002";
+const TRADING = "02-1234-0056781-000";
+const RENTAL = "02-1234-0056781-001";
+const COMMERCIAL = "02-1234-0056781-002";
 const CARD = "kea-card-4021";
 
 /** The twelve months of the demo's financial year. */

@@ -3,7 +3,8 @@ import type { IsoDate } from "./dates.js";
 import type { Account } from "./chart.js";
 import type { PostedJournal } from "./posting.js";
 import type { OpeningBalances } from "./balance-sheet.js";
-import { isShareholderCurrentAccount } from "./ir10.js";
+import { isShareholderAccount, shareholderAccountConfirmed } from "./ir10.js";
+import { canonicalType } from "./account-types.js";
 
 /**
  * The shareholder current account, and why it is worth its own schedule.
@@ -71,8 +72,37 @@ export interface ShareholderAccounts {
   drawingsCodes?: readonly string[];
 }
 
-const DEFAULT_INTRODUCED = ["910", "970"];
-const DEFAULT_DRAWINGS = ["980"];
+const DEFAULT_INTRODUCED: string[] = ["910", "970"];
+const DEFAULT_DRAWINGS: string[] = ["980"];
+
+/**
+ * The accounts in a chart that make up shareholders' current accounts, for the
+ * report, the IR4, the accounts pack and the AI guide alike.
+ *
+ * What was confirmed decides; an account nobody has confirmed is read by its
+ * name, as the balance sheet reads it. Xero's 910, 970 and 980 count by their
+ * codes only while nothing in the chart is confirmed: once something is, a
+ * code that happens to be one of them is no evidence.
+ */
+export function shareholderAccountsIn(
+  chart: readonly Account[],
+  only: (account: Account) => boolean = () => true,
+): { introducedCodes: string[]; drawingsCodes: string[] } {
+  const mine = chart.filter(only);
+  const confirmed = mine.some((a) => shareholderAccountConfirmed(a) === true);
+  const standard = new Set([...DEFAULT_INTRODUCED, ...DEFAULT_DRAWINGS]);
+  const found = mine.filter((a) => {
+    if (isShareholderAccount(a)) return true;
+    const type = canonicalType(a.type ?? "");
+    return !confirmed && standard.has(a.code) && shareholderAccountConfirmed(a) === undefined && (type === "" || type === "equity" || type.includes("liability"));
+  });
+  if (found.length === 0 && chart.length === 0) return { introducedCodes: DEFAULT_INTRODUCED, drawingsCodes: DEFAULT_DRAWINGS };
+  const drawn = (a: Account): boolean => /drawing/i.test(a.name) || (a.detailType === "owner_drawings" && !/introduced/i.test(a.name));
+  return {
+    introducedCodes: found.filter((a) => !drawn(a)).map((a) => a.code),
+    drawingsCodes: found.filter(drawn).map((a) => a.code),
+  };
+}
 
 /**
  * Build the current account schedule for a period.
@@ -91,23 +121,9 @@ export function shareholderSchedule(options: {
   accounts?: ShareholderAccounts;
 }): ShareholderSchedule {
   const { from, to, journals, openingBalances, chart } = options;
-  // Xero's codes where the chart has them; otherwise the accounts the balance
-  // sheet sets out as shareholder current accounts, by their names -- "881
-  // Shareholder current account, Rewi Moana", "921KC Current account --
-  // Nikau" -- which the fixed codes never found.
-  const hasDefaults = [...DEFAULT_INTRODUCED, ...DEFAULT_DRAWINGS].some((code) => chart.some((a) => a.code === code));
-  const found =
-    options.accounts !== undefined || hasDefaults
-      ? []
-      : chart.filter((a) => isShareholderCurrentAccount(a.code, a.name, a.type ?? "", a.shareholderCurrentAccount ?? (a.detailType === "shareholder_current" ? true : undefined)));
-  const introducedCodes = new Set(
-    options.accounts?.introducedCodes ??
-      (found.length > 0 ? found.filter((a) => !/drawing/i.test(a.name)).map((a) => a.code) : DEFAULT_INTRODUCED),
-  );
-  const drawingsCodes = new Set(
-    options.accounts?.drawingsCodes ??
-      (found.length > 0 ? found.filter((a) => /drawing/i.test(a.name)).map((a) => a.code) : DEFAULT_DRAWINGS),
-  );
+  const accounts = options.accounts ?? shareholderAccountsIn(chart);
+  const introducedCodes = new Set(accounts.introducedCodes ?? DEFAULT_INTRODUCED);
+  const drawingsCodes = new Set(accounts.drawingsCodes ?? DEFAULT_DRAWINGS);
   const codes = new Set([...introducedCodes, ...drawingsCodes]);
   const byCode = new Map(chart.map((a) => [a.code, a]));
 

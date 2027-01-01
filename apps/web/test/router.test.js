@@ -278,3 +278,34 @@ test("nothing sets or compares the entity filter with a word for every entity", 
     .filter((f) => /entityFilter\s*(=|===|!==)\s*"[^"]+"/.test(readFileSync(join(src, String(f)), "utf8")));
   assert.deepEqual(bad, []);
 });
+
+test("a link names the folder its books are kept in, and an older link names none (F53)", () => {
+  const route = { folderId: "My.books-2", page: "invoices", record: "INV/1", params: {} };
+  assert.equal(formatRoute(route), "#/f/My.books-2/invoices/INV%2F1");
+  assert.deepEqual(parseRoute(formatRoute(route)), route);
+  assert.deepEqual(parseRoute("#/invoices/INV-1"), { page: "invoices", record: "INV-1", params: {} });
+  assert.equal(parseRoute("#/f/../invoices").folderId, undefined, "a name no folder may have is no folder");
+  assert.equal(formatRoute({ folderId: "..", page: "invoices", params: {} }), "#/invoices");
+});
+
+test("what a link could not find is said until the app is at another address (F51)", async () => {
+  const bundle = join(out, "notice.mjs");
+  await build({
+    stdin: { contents: `export * from "./route-notice.ts"; export * from "./router.ts";`, resolveDir: join(webRoot, "src"), loader: "ts" },
+    bundle: true, platform: "node", format: "esm", target: ["node20"], outfile: bundle, logLevel: "silent",
+  });
+  const was = [globalThis.location, globalThis.history];
+  globalThis.location = { hash: "", pathname: "/", search: "" };
+  globalThis.history = { pushState() {}, replaceState() {} };
+  try {
+    const n = await import(pathToFileURL(bundle).href);
+    n.syncRoute({ page: "invoices", params: {} }, "replace");
+    n.sayLinkNotice(n.notInTheseBooks("Invoice INV-9999", "every invoice"));
+    n.syncRoute({ page: "invoices", params: {} }, "replace");
+    assert.equal(n.linkNotice(), "Invoice INV-9999 is not in these books. Showing every invoice instead.", "drawn again: still said");
+    n.syncRoute({ page: "reports", params: {} });
+    assert.equal(n.linkNotice(), "");
+  } finally {
+    [globalThis.location, globalThis.history] = was;
+  }
+});

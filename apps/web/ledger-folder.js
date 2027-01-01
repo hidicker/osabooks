@@ -114,9 +114,8 @@ function isEmpty(value) {
   return false;
 }
 
-export function writePart(folder, part, data, expected, allowEmpty = false) {
-  mkdirSync(folder, { recursive: true });
-  const current = readPart(folder, part);
+/** Why a part may not be written, or null; `read` gives another part as it will be. */
+function refusal(current, part, data, expected, allowEmpty, read) {
   if (expected !== undefined && expected !== null && current.version !== expected) {
     return { ok: false, conflict: current };
   }
@@ -134,21 +133,62 @@ export function writePart(folder, part, data, expected, allowEmpty = false) {
   // stale tab, an older app, a script -- not only when the page notices.
   // A part written for the first time is books being made (an import, a
   // restore into a cleared folder), not a change to what was locked.
-  const locked = current.version === 0 ? null : lockedWriteRefusal(part, current.data, data, (other) => readPart(folder, other).data);
-  if (locked !== null) {
-    return { ok: false, locked, current };
-  }
+  const locked = current.version === 0 ? null : lockedWriteRefusal(part, current.data, data, read);
+  return locked === null ? null : { ok: false, locked, current };
+}
 
-  const version = current.version + 1;
-  const file = join(folder, `${part}.json`);
-  const temporary = join(folder, `.${part}.json.writing`);
-  writeFileSync(temporary, JSON.stringify({ version, data }, null, 1));
-  renameSync(temporary, file);
-  return { ok: true, version };
+export function writePart(folder, part, data, expected, allowEmpty = false) {
+  const result = writeParts(folder, [{ part, data, version: expected, allowEmpty }]);
+  return result.ok ? { ok: true, version: result.versions[0] } : result;
+}
+
+/**
+ * Write several parts of one change: all of them, or none.
+ *
+ * An asset's sale is its date in one file and its proceeds in another. Written
+ * one after the other, the second refused left the first behind: an asset
+ * sold for nothing (F77). Every part is checked before any is written, as the
+ * hosted books do in one transaction. A refusal names its part.
+ */
+export function writeParts(folder, writes) {
+  mkdirSync(folder, { recursive: true });
+  const coming = new Map();
+  const read = (other) => (coming.has(other) ? coming.get(other) : readPart(folder, other).data);
+  const ready = [];
+  for (const { part, data, version, allowEmpty } of writes) {
+    const current = readPart(folder, part);
+    const refused = refusal(current, part, data, version, allowEmpty === true, read);
+    if (refused !== null) return { ...refused, part };
+    coming.set(part, data);
+    ready.push({ part, version: current.version + 1, data });
+  }
+  const placed = [];
+  try {
+    for (const one of ready) {
+      one.file = join(folder, `${one.part}.json`);
+      one.temporary = join(folder, `.${one.part}.json.writing`);
+      one.was = ready.length > 1 && existsSync(one.file) ? readFileSync(one.file) : null;
+      writeFileSync(one.temporary, JSON.stringify({ version: one.version, data: one.data }, null, 1));
+    }
+    for (const one of ready) {
+      renameSync(one.temporary, one.file);
+      placed.push(one);
+    }
+  } catch (error) {
+    // A file held open by something else: what was already put in place goes back.
+    for (const one of placed) {
+      if (one.was === null) rmSync(one.file, { force: true });
+      else writeFileSync(one.file, one.was);
+    }
+    for (const one of ready) if (one.temporary !== undefined) rmSync(one.temporary, { force: true });
+    throw error;
+  }
+  return { ok: true, versions: ready.map((one) => one.version) };
 }
 
 /** Every part, with its version. What the app loads on start. */
 export function readLedger(folder) {
+  finishRestore(folder);
   const parts = {};
   const problems = [];
   for (const part of PARTS) {
@@ -290,7 +330,9 @@ export function heldBy(folder) {
 /** Remove a temporary file left behind by a write that never finished. */
 export function tidy(folder) {
   if (!existsSync(folder)) return;
+  finishRestore(folder);
   for (const name of readdirSync(folder)) {
+    if (name.startsWith(STAGED)) rmSync(join(folder, name), { recursive: true, force: true });
     if (name.endsWith(".writing")) rmSync(join(folder, name), { force: true });
   }
 }
@@ -364,4 +406,100 @@ export function restoreArchive(folder, stamp) {
   }
 
   return { ok: true, restored, saved: saved.archived };
+}
+
+/**
+ * Putting a backup file back: all of it, or none.
+ *
+ * Every part is first written beside the books, in a folder of its own, where
+ * nothing reads it. Only once all of them are there are they made ready, by
+ * one rename, and from then on the restore is done whatever happens: the
+ * books it replaces go into a dated copy, and the new parts into their place.
+ * A power cut before that rename leaves the books as they were; one after it
+ * is finished by the next opening. Written part by part over the books, a
+ * failure half way left some of each (F87).
+ */
+const STAGED = ".restoring-";
+const READY = ".restore-ready";
+const PLACING = ".restore-placing";
+const COPY_NAME = "copy-name";
+
+const stagedFolder = (folder, token) => {
+  if (!/^[a-z0-9-]{8,64}$/.test(token)) throw new Error("not a restore");
+  return join(folder, `${STAGED}${token}`);
+};
+
+export function stagePart(folder, token, part, data) {
+  if (!PARTS.includes(part)) throw new Error(`no such part: ${part}`);
+  const into = stagedFolder(folder, token);
+  mkdirSync(into, { recursive: true });
+  writeFileSync(join(into, `${part}.json`), JSON.stringify({ version: 0, data }, null, 1));
+}
+
+export function dropStaged(folder, token) {
+  rmSync(stagedFolder(folder, token), { recursive: true, force: true });
+}
+
+/** Put the staged parts in place of the books. `parts` are all it should hold: one missing, and nothing is done. */
+export function commitRestore(folder, token, parts) {
+  const from = stagedFolder(folder, token);
+  const missing = parts.find((part) => !PARTS.includes(part) || !existsSync(join(from, `${part}.json`)));
+  if (missing !== undefined || !parts.includes("transactions")) {
+    return { ok: false, error: `the backup did not all arrive (${missing ?? "transactions"})` };
+  }
+  for (const part of PARTS) {
+    if (!parts.includes(part)) {
+      rmSync(join(from, `${part}.json`), { force: true });
+      continue;
+    }
+    // A version past the one it replaces, so a page still holding the old
+    // books is refused rather than saving over the new ones.
+    let held = 0;
+    try {
+      held = readPart(folder, part).version;
+    } catch {
+      // Unreadable: one more reason to be restoring it.
+    }
+    const { data } = readPart(from, part);
+    writeFileSync(join(from, `${part}.json`), JSON.stringify({ version: held + 1, data }, null, 1));
+  }
+  let stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-");
+  while (existsSync(join(folder, "archive", stamp))) stamp += "-1";
+  writeFileSync(join(from, COPY_NAME), stamp);
+  renameSync(from, join(folder, READY));
+  return { ok: true, saved: finishRestore(folder) };
+}
+
+const bookFiles = (folder) => readdirSync(folder).filter((n) => n.endsWith(".json") && !n.startsWith(".") && n !== META);
+
+/** Carry a restore that was made ready through to its end. Returns the dated copy's place, or null where there is none to finish. */
+export function finishRestore(folder) {
+  const ready = join(folder, READY);
+  const placing = join(folder, PLACING);
+  let copy = null;
+  if (existsSync(ready)) {
+    const stamp = readFileSync(join(ready, COPY_NAME), "utf8");
+    const into = join(folder, "archive", stamp);
+    mkdirSync(into, { recursive: true });
+    try {
+      for (const name of bookFiles(folder)) {
+        renameSync(join(folder, name), join(into, name));
+      }
+      renameSync(ready, placing);
+    } catch (error) {
+      // A file held open by something else. The books go back as they were,
+      // and the restore is not half done but not done.
+      for (const name of readdirSync(into)) renameSync(join(into, name), join(folder, name));
+      rmSync(into, { recursive: true, force: true });
+      rmSync(ready, { recursive: true, force: true });
+      throw error;
+    }
+    copy = join("archive", stamp);
+  }
+  if (existsSync(placing)) {
+    copy ??= join("archive", readFileSync(join(placing, COPY_NAME), "utf8"));
+    for (const name of bookFiles(placing)) renameSync(join(placing, name), join(folder, name));
+    rmSync(placing, { recursive: true, force: true });
+  }
+  return copy;
 }

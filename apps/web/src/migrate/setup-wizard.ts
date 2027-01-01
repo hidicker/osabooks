@@ -1,4 +1,5 @@
 import { chartWarnings } from "../daily/account-type-notice.js";
+import { reloadIntoBooks } from "../reload-onto.js";
 import { postSeededBooks, upgradeRestoredBooks } from "../daily/lock-dates.js";
 import { booksCountry, booksCurrency } from "../country.js";
 import { documentKey, jurisdictionOf, localToday } from "@nzosa/core";
@@ -1863,8 +1864,9 @@ async function startAgainIn(country: string, button: HTMLButtonElement): Promise
   button.textContent = "Starting again…";
   try {
     if (!folder) await downloadBackupNow(ledgerName());
-    if (backendKind() === "cloud" && !(await emptyCloudBooks())) {
-      await tellOnPage("These books could not be emptied on the server, so they are as they were or part emptied. Reload to see which, and try again.");
+    const emptied = backendKind() === "cloud" ? await emptyCloudBooks() : ({ ok: true } as const);
+    if (!emptied.ok) {
+      await tellOnPage(`These books could not be emptied. ${emptied.why}`);
       button.disabled = false;
       button.textContent = button.dataset["label"] ?? "Start again";
       return;
@@ -1881,7 +1883,7 @@ async function startAgainIn(country: string, button: HTMLButtonElement): Promise
     // On the demo, empty books are otherwise filled with demo books as they
     // open: chosen empty, they stay empty until Demo books are chosen again.
     if (isDemoBuild()) setDemoEmpty(true);
-    location.reload();
+    reloadIntoBooks();
   } catch (error) {
     await tellOnPage(`Could not start these books again: ${(error as Error).message}`);
     button.disabled = false;
@@ -2102,7 +2104,37 @@ export function clearHereControl(): HTMLElement {
   return wrap;
 }
 
+/**
+ * What every set of books filled from shipped files needs next, wherever they
+ * are kept: the demo in a browser, on the demo site or in a folder. The folder
+ * one missed it, and its books stayed on the derived ledger (F54).
+ */
+async function finishSeeding(): Promise<void> {
+  reclassify();
+  // The accounts for money between entities, which the opening added before
+  // these books were in: without them each entity's balance sheet was out.
+  await ensureBetweenAccounts();
+  postSeededBooks();
+}
+
+let changingDemo = false;
+
+/**
+ * Open a set of demo books. One change at a time: a second choice made while
+ * the first is being asked about or loaded is left alone, rather than put a
+ * second question on top of it.
+ */
 export async function loadDemoData(button: HTMLButtonElement, persona?: string): Promise<void> {
+  if (changingDemo) return;
+  changingDemo = true;
+  try {
+    await openDemoData(button, persona);
+  } finally {
+    changingDemo = false;
+  }
+}
+
+async function openDemoData(button: HTMLButtonElement, persona?: string): Promise<void> {
   const which = persona ?? currentDemoPersona();
   const landing = DEMO_PERSONAS.find((p) => p.id === which)?.page ?? "reconcile";
   if (writesToFolder()) {
@@ -2122,9 +2154,13 @@ export async function loadDemoData(button: HTMLButtonElement, persona?: string):
     state.chart = opened.chart ?? [];
     state.events = await loadEvents();
     // The demo ledger is the open one now. Filling it cannot touch anything
-    // else, and if it already holds the demo the reload simply shows it.
-    await loadStartupFiles("demo", true);
-    location.reload();
+    // else, and if it already holds the demo the reload simply shows it, with
+    // whatever has been done in it since.
+    if (opened.transactions.length === 0) {
+      await loadStartupFiles("demo", true);
+      await finishSeeding();
+    }
+    reloadIntoBooks();
     return;
   }
 
@@ -2154,14 +2190,12 @@ export async function loadDemoData(button: HTMLButtonElement, persona?: string):
     await loadStartupFiles(demoFolder(which), true);
     // Only once it has loaded: a choice that failed must not be remembered.
     if (state.ledger.transactions.length > 0) rememberDemoPersona(which);
-    reclassify();
-    await ensureBetweenAccounts();
-    postSeededBooks();
+    await finishSeeding();
     // Another country's books come with another country's reports, tax and
     // currency, set as the app opens: drawn again from the start, so none of
     // the last books' pages is left behind. What was loaded is already kept.
     if (booksCountry().id !== countryBefore) {
-      location.reload();
+      reloadIntoBooks();
       return;
     }
     state.entityFilter = "";
@@ -2283,11 +2317,7 @@ export async function seedBrowser(): Promise<void> {
   if (state.ledger.transactions.length === 0) return; // nothing shipped; say nothing
   markDemoSeeded();
   rememberDemoPersona(which);
-  reclassify();
-  // The accounts for money between entities, which the opening added before
-  // these books were in: without them each entity's balance sheet was out.
-  await ensureBetweenAccounts();
-  postSeededBooks();
+  await finishSeeding();
   const about = DEMO_PERSONAS.find((p) => p.id === which)?.about;
   state.startupMessage =
     (which === "" || about === undefined

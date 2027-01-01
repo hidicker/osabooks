@@ -1,3 +1,4 @@
+import { holderIrdInput } from "./holder-ird.js";
 import { type AccountDetailType, canonicalType, detailTypeLabel, detailTypesForAccountType, parseAccountDetailType, suggestDetailType } from "@nzosa/core";
 import { subTypeReview } from "./subtype-review.js";
 import { needsAttentionSection } from "./needs-attention.js";
@@ -850,6 +851,15 @@ export function renderEntities(): void {
     const holdersBox = document.createElement("div");
     holdersBox.className = "entity-owners-part";
     holdersBox.append(holdersLabel, holders, holdersSaid);
+    // Each one's IRD number, which the IR4 asks for at question 40.
+    if (booksCountry().id === "nz") {
+      for (const holder of entity.shareholders ?? []) {
+        const row = document.createElement("label");
+        row.className = "entity-holder-ird";
+        row.append(`${holder.name}'s IRD number `, holderIrdInput(entity.id, holder.name));
+        holdersBox.append(row);
+      }
+    }
     holdersBox.hidden = !holdersShown;
     ownersWrap.append(holdersBox);
 

@@ -147,6 +147,14 @@ export function parseFixedAssets(text: string): AssetImportResult {
       problems.push({ message: `${name}: no depreciation start date`, line: record.line });
     }
 
+    const boost = boostCell(cells.get("InvestmentBoost"));
+    if (boost.investmentBoost !== undefined && isFullAtPurchase(cells.get("Book_DepreciationMethod"))) {
+      problems.push({
+        message: `${name}: has Investment Boost and is written off in full when bought. There is nothing left to boost, so none is claimed. Check which one is right.`,
+        line: record.line,
+      });
+    }
+
     assets.push({
       number: cells.get("*AssetNumber"),
       name,
@@ -159,7 +167,7 @@ export function parseFixedAssets(text: string): AssetImportResult {
       method: cells.get("Book_DepreciationMethod"),
       averaging: cells.get("Book_AveragingMethod"),
       disposed: parseDate(cells.get("DisposalDate")),
-      ...boostCell(cells.get("InvestmentBoost")),
+      ...boost,
     });
   }
 

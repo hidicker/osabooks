@@ -169,8 +169,9 @@ export const US_TIME_ZONE =
 
 export function rememberDemoPersona(id: string): void {
   try {
-    if (id === "") localStorage.removeItem(KEY);
-    else localStorage.setItem(KEY, id);
+    // The main books are kept by name too. Forgotten instead, a visitor on
+    // United States time who chose them was told the United States set was open.
+    localStorage.setItem(KEY, id);
   } catch {
     // Without storage the demo simply opens on the main books next time.
   }

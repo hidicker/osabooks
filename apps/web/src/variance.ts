@@ -400,6 +400,8 @@ export interface DetailLine {
   amount: number;
   who: string;
   what: string;
+  /** The GST in it. */
+  gst: number;
 }
 
 export interface Detail {
@@ -412,8 +414,7 @@ export interface Detail {
   ourGst: number;
 }
 
-const gstOf = (lines: readonly { amount: number }[]): number =>
-  lines.reduce((sum, line) => sum + taxWithin(line.amount), 0);
+const gstOf = (lines: readonly DetailLine[]): number => lines.reduce((sum, line) => sum + line.gst, 0);
 
 /** The lines behind one period, matched up. */
 export function detailFor(row: VarianceRow): Detail | null {
@@ -421,9 +422,12 @@ export function detailFor(row: VarianceRow): Detail | null {
 
   const ourLines: DetailLine[] = row.computed.lines
     // Import GST is already a tax figure bound for Box 13, not a rated line.
-    .filter((line) => line.classification.side !== "imports")
+    // Nor is a zero-rated sale: only the filed return's 15% lines are compared,
+    // and it was listed as a difference with GST it never had.
+    .filter((line) => line.classification.side !== "imports" && line.classification.treatment === "standard")
     .map((line) => {
       return {
+        gst: taxWithin(line.amount),
         date: line.transaction.date,
         amount: line.amount,
         who: line.transaction.otherParty,
@@ -437,6 +441,7 @@ export function detailFor(row: VarianceRow): Detail | null {
     .map((line) => ({
       date: line.date,
       amount: line.gross,
+      gst: taxWithin(line.gross),
       who: line.contact,
       what: line.description,
     }));

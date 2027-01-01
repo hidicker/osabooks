@@ -6,7 +6,7 @@ import { $, state } from "../state.js";
 import { save as saveLedger, savePart } from "../store.js";
 import { note, tellOnPage } from "../ui.js";
 import { invoiceDueDays, numberingFor } from "../book-settings.js";
-import { findContact, nextInvoiceNumber, parseAmount, timeInvoiceLines, timeValue, unbilledTime, localToday } from "@nzosa/core";
+import { dueOn, readPaymentTerm, findContact, nextInvoiceNumber, parseAmount, timeInvoiceLines, timeValue, unbilledTime, localToday } from "@nzosa/core";
 import type { Invoice, TimeEntry } from "@nzosa/core";
 
 /**
@@ -54,22 +54,10 @@ function hoursSaid(hours: number): string {
   return Number.isInteger(hours) ? String(hours) : hours.toFixed(2);
 }
 
-/**
- * "Net 30" as 30 days. When the customer's terms say nothing readable, the
- * books' own "Invoices due" setting, as an invoice typed by hand uses (a
- * week when that is not set either).
- */
-function termsDays(customer: string): number {
-  const terms = findContact(state.ledger.contacts ?? [], customer)?.terms ?? "";
-  if (/receipt/i.test(terms)) return 0;
-  const days = /(\d+)/.exec(terms);
-  return days !== null ? Number(days[1]) : invoiceDueDays();
-}
-
-function addDays(iso: string, days: number): string {
-  const at = new Date(`${iso}T00:00:00Z`);
-  at.setUTCDate(at.getUTCDate() + days);
-  return at.toISOString().slice(0, 10);
+/** When an invoice to this customer is due: their own terms, else the books' usual. */
+function dueFor(customer: string, issued: string): string {
+  const term = readPaymentTerm(findContact(state.ledger.contacts ?? [], customer)?.terms);
+  return dueOn(issued, term ?? { days: invoiceDueDays() });
 }
 
 async function invoiceTime(customer: string, entries: readonly TimeEntry[]): Promise<void> {
@@ -92,7 +80,7 @@ async function invoiceTime(customer: string, entries: readonly TimeEntry[]): Pro
     contact: customer,
     reference: "Time",
     issued,
-    due: addDays(issued, termsDays(customer)),
+    due: dueFor(customer, issued),
     total,
     tax: gst,
     paid: 0,
@@ -115,9 +103,16 @@ async function invoiceTime(customer: string, entries: readonly TimeEntry[]): Pro
     state.ledger = { ...state.ledger, classes: { ...classes, assigned: { ...classes.assigned, [number]: only } } };
   }
   state.persistent = await savePart(state.ledger, "invoices");
-  state.persistent = await savePart(state.ledger);
-  await record("invoice", `Created ${number} — ${customer} ${booksMoney(total)} from time`, null, draft, number);
-  await record("time", `${entries.length} entries put on ${number}`, before, after);
+  // One change: undone together, or the same hours could be invoiced twice.
+  const moved = (list: readonly TimeEntry[]): TimeEntry[] => list.filter((e) => ids.has(e.id));
+  await record(
+    "invoice",
+    `Created ${number} — ${customer} ${booksMoney(total)} from ${entries.length} time ${entries.length === 1 ? "entry" : "entries"}`,
+    null,
+    draft,
+    number,
+    [{ kind: "time", before: moved(before), after: moved(after) }],
+  );
   await tellOnPage(`${number} for ${booksMoney(total)} is drafted on Invoices. Approve it there to post it.`);
   redraw("time");
   redraw("invoices");

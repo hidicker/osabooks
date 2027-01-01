@@ -16,7 +16,9 @@ import {
   stateWithholdingWorked,
   suiWageBase,
   usNextPeriod,
+  NO_DE4,
   usPayLine,
+  withoutDe4,
   usPayRunAsPayday,
   usTablesCurrent,
 } from "@nzosa/core";
@@ -249,8 +251,9 @@ function employeeForm(payroll: UsPayroll, editing?: UsEmployee): HTMLElement {
   const [exemptLabel, exempt] = checkbox("Claims exemption from federal withholding", w4.exempt === true);
   const where = select(STATES, (editing?.state ?? "") as string, `The employer's (${stateName(payroll.employer.state)})`);
   const de4 = editing?.de4;
-  const caStatus = select(STATUSES, de4?.status ?? w4.status);
-  const caAllowances = input(de4 === undefined ? "1" : String(de4.allowances));
+  const [caFiledLabel, caFiled] = checkbox("DE 4 on file", de4 !== undefined);
+  const caStatus = select(STATUSES, de4?.status ?? NO_DE4.status);
+  const caAllowances = input(String((de4 ?? NO_DE4).allowances));
   const caEstimated = input(de4?.estimated === undefined ? "" : String(de4.estimated), "0");
   const caExtra = input(centsText(de4?.extra), "0.00");
   const localRate = input(editing?.localRate === undefined ? "" : String(editing.localRate), "e.g. 1.5");
@@ -291,7 +294,14 @@ function employeeForm(payroll: UsPayroll, editing?: UsEmployee): HTMLElement {
     field("Extra California withholding each paycheck", caExtra),
   );
   const caBox = document.createElement("div");
-  caBox.append(heading("California DE 4"), caGrid);
+  const caNone = note("No DE 4 on file: California tax is withheld as single with no allowances, whatever the W-4 says, as EDD requires.");
+  const showDe4 = (): void => {
+    caGrid.hidden = !caFiled.checked;
+    caNone.hidden = caFiled.checked;
+  };
+  caFiled.addEventListener("change", showDe4);
+  showDe4();
+  caBox.append(heading("California DE 4"), caFiledLabel, caGrid, caNone);
   const it = editing?.it2104;
   const nyStatus = select<"single" | "married">([["single", "Single or head of household"], ["married", "Married"]], it?.status ?? (w4.status === "married" ? "married" : "single"));
   const nyAllowances = input(it === undefined ? "1" : String(it.allowances));
@@ -362,7 +372,7 @@ function employeeForm(payroll: UsPayroll, editing?: UsEmployee): HTMLElement {
       }
       const state2 = where.value;
       const caDe4: CaDe4 | undefined =
-        (state2 || payroll.employer.state) === "CA"
+        (state2 || payroll.employer.state) === "CA" && caFiled.checked
           ? {
               status: caStatus.value as UsFilingStatus,
               allowances: caAllowed,
@@ -530,6 +540,9 @@ function newPayRun(body: HTMLElement, payroll: UsPayroll): void {
   const said = document.createElement("p");
   said.className = "feed-said";
 
+  const short = document.createElement("p");
+  short.className = "feed-said bad";
+
   const work = (): void => {
     for (const r of rows) {
       const gross = amount(r.gross.value);
@@ -562,6 +575,11 @@ function newPayRun(body: HTMLElement, payroll: UsPayroll): void {
       r.net.textContent = money(line.net);
     }
     const when = pay.value || localToday();
+    short.textContent = rows
+      .filter((r) => (r.line?.extraNotWithheld ?? 0) > 0)
+      .map((r) => `${r.employee.name}'s pay does not cover the extra withholding asked for: ${money(r.line?.extraNotWithheld ?? 0)} of it is not withheld.`)
+      .join(" ");
+    short.hidden = short.textContent === "";
     said.textContent = usTablesCurrent(when) ? "" : `Worked with 2026's tables: ${when.slice(0, 4)}'s are not held here. Check each figure.`;
   };
 
@@ -594,8 +612,14 @@ function newPayRun(body: HTMLElement, payroll: UsPayroll): void {
   }
   t.append(tb);
   pay.addEventListener("change", work);
-  body.append(wideTable(t));
+  body.append(wideTable(t), short);
   work();
+  const noDe4 = active.filter((e) => withoutDe4(e, payroll.employer));
+  if (noDe4.length > 0) {
+    body.append(
+      note(`No DE 4 on file for ${noDe4.map((e) => e.name).join(", ")}: California tax is withheld as single with no allowances.`),
+    );
+  }
 
   const unworked = [...new Set(active.map((e) => (e.state ?? payroll.employer.state).toUpperCase()))].filter((s) => !stateWithholdingWorked(s));
   if (unworked.length > 0) {

@@ -271,7 +271,7 @@ function write(name, built) {
       ["960", "Accumulated funds", "Retained Earnings", "o"],
     ],
   });
-  const bank = b.bank("03-0702-0345678-000", "Harbourside Sailing Club Cheque");
+  const bank = b.bank("03-0702-0345679-000", "Harbourside Sailing Club Cheque");
   b.open(bank, 2_428_640);
   b.open("960", -2_428_640);
 
@@ -434,7 +434,7 @@ function write(name, built) {
       ["975", "Beneficiary income allocated", "Equity", "o"],
     ],
   });
-  const bank = b.bank("38-9014-0789012-000", "Whitcombe Family Trust");
+  const bank = b.bank("38-9014-0789015-000", "Whitcombe Family Trust");
   b.open(bank, 984_015);
   b.open("610", 5_500_000);
   b.open("720", 68_500_000);
@@ -569,8 +569,8 @@ function write(name, built) {
       ["980R", "Capital withdrawn, Kawai Street", "Equity", "o", flat.id],
     ],
   });
-  const everyday = b.bank("12-3140-0456789-000", "Sam Taylor Everyday", sam.id);
-  const rental = b.bank("12-3140-0456789-050", "Kawai Street Rental", flat.id);
+  const everyday = b.bank("12-3140-0456791-000", "Sam Taylor Everyday", sam.id);
+  const rental = b.bank("12-3140-0456791-050", "Kawai Street Rental", flat.id);
 
   // Opening position: a home with a loan, and the flat with its own.
   b.open(everyday, 485_020);
@@ -742,7 +742,7 @@ function write(name, built) {
       ["960", "Retained Earnings", "Retained Earnings", "o"],
     ],
   });
-  const bank = b.bank("02-0712-0067890-000", "Māpua Bakehouse Trading");
+  const bank = b.bank("02-0712-0067895-000", "Māpua Bakehouse Trading");
 
   // The oven and the rest, straight line, full months.
   const assets = [
@@ -979,7 +979,7 @@ function write(name, built) {
       ["960", "Retained Earnings", "Retained Earnings", "o"],
     ],
   });
-  const bank = b.bank("02-0948-0071234-000", "Ridgeline Trading");
+  const bank = b.bank("02-0948-0071241-000", "Ridgeline Trading");
 
   // School gear and the retrieve van. Paragliding gear is written off over
   // eighteen months at 67% straight line; the van at 21%.

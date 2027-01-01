@@ -1,4 +1,5 @@
 import { isCostType, isIncomeType } from "@nzosa/core";
+import { reloadIntoBooks } from "../reload-onto.js";
 import { ASKED, MODULES, moduleOn, modulesPanel, previousSystem } from "../modules.js";
 import { showPage } from "../app.js";
 import { openReport } from "../menu.js";
@@ -2479,7 +2480,7 @@ async function startBooksFor(
   // Both sets know where each entity went: this one, and the one opening now.
   rememberOnboarding({ entities });
   carryOnboardingTo(id, { ...answers, entities, at: "plan" });
-  location.reload();
+  reloadIntoBooks();
 }
 
 // --- the router between them ------------------------------------------------

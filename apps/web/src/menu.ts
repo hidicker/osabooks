@@ -9,7 +9,7 @@ import { bankLabel, billsAvailable } from "./books.js";
 import { editBill, editInvoice, startNewBill, startNewInvoice, startNewReceipt } from "./daily/invoices.js";
 import { openQuickEntry } from "./daily/quick-entry.js";
 import { booksMoney } from "./country.js";
-import { searchBooks } from "@nzosa/core";
+import { searchBooks, searchFold } from "@nzosa/core";
 import type { SearchHit } from "@nzosa/core";
 import { startNewJournal } from "./daily/reports.js";
 import { showOneLine } from "./daily/reconcile-page.js";
@@ -326,11 +326,11 @@ function actions(): Destination[] {
 
 /** Chart accounts by code or name: opened on the chart, the row found. */
 function accountsMatching(query: string, limit = 4): Destination[] {
-  const words = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
+  const words = searchFold(query).split(/\s+/).filter((w) => w !== "");
   if (words.length === 0) return [];
   return state.chart
     .filter((a) => a.code.trim() !== "" || a.name.trim() !== "")
-    .filter((a) => words.every((w) => `${a.code} ${a.name}`.toLowerCase().includes(w)))
+    .filter((a) => words.every((w) => searchFold(`${a.code} ${a.name}`).includes(w)))
     .sort((a, b) => (a.code.toLowerCase().startsWith(words[0]!) ? 0 : 1) - (b.code.toLowerCase().startsWith(words[0]!) ? 0 : 1))
     .slice(0, limit)
     .flatMap((a) => [{
@@ -410,13 +410,13 @@ function inTheBooks(query: string, limit = 8): Destination[] {
 }
 
 function pageMatches(query: string, limit: number): Destination[] {
-  const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
+  const words = searchFold(query).split(/\s+/).filter((word) => word !== "");
   if (words.length === 0) return [];
   const phrase = words.join(" ");
   return [...actions(), ...destinations()]
     .flatMap((destination) => {
-      const label = destination.label.toLowerCase();
-      const haystack = `${label} ${destination.where.toLowerCase()} ${destination.words}`;
+      const label = searchFold(destination.label);
+      const haystack = `${label} ${searchFold(`${destination.where} ${destination.words}`)}`;
       if (!words.every((word) => haystack.includes(word))) return [];
       // Names before other words for them, so "gst" finds the GST pages
       // ahead of a report that merely mentions GST among its keywords.
@@ -784,8 +784,12 @@ function wireQuickAdd(): void {
       } else if (report) {
         openReport(report);
       } else if (page === "invoices") {
+        // The page first: the form is drawn on it, and pressed from any other
+        // page nothing was seen to happen.
+        showPage("invoices", "top");
         startNewInvoice();
       } else if (page === "bills") {
+        showPage("bills", "top");
         startNewBill();
       } else if (page) {
         showPage(page as PageName);

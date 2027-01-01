@@ -12,6 +12,7 @@ import type {
   BankReconciliation,
   Contact,
   LeaveSettings,
+  MonthlySchedule,
   LeaveTaken,
   AgentStatement,
   Prepayment,
@@ -105,6 +106,8 @@ export interface PayrollData {
   leave?: LeaveTaken[] | undefined;
   /** Each employee's days a week, pay-as-you-go 8%, and opening balances. */
   leaveSettings?: LeaveSettings[] | undefined;
+  /** When monthly pay periods end and are paid, as meant; the dates of each new pay run follow it. */
+  monthlySchedule?: MonthlySchedule | undefined;
 }
 
 /** A message kept to put at the foot of invoices. */
@@ -947,8 +950,8 @@ async function retryNow(): Promise<void> {
   retryTimer = null;
   const held = [...retryParts];
   retryParts.clear();
-  // Each goes back through putPart, which holds it again if it still fails.
-  for (const [part, data] of held) await putPart(part, data);
+  // They go back through putParts, which holds them again if that still fails.
+  await putParts(held);
 }
 
 if (typeof window !== "undefined") {
@@ -1158,29 +1161,51 @@ async function api(path: string, init?: RequestInit): Promise<Response> {
 
 /** Write one part, unless what is in memory is the object already sent. */
 function putPart(part: string, data: unknown): Promise<boolean> {
-  return oneAtATime(() => putPartNow(part, data));
+  return putParts([[part, data]]);
 }
 
-async function putPartNow(part: string, data: unknown): Promise<boolean> {
-  if (data === undefined) return true;
-  if (lastWritten.get(part) === data) {
+/** Write several parts of one change to the folder: all of them, or none. */
+function putParts(given: readonly (readonly [string, unknown])[]): Promise<boolean> {
+  return oneAtATime(() => putPartsNow(given));
+}
+
+/** Off where the OsaBooks running on this computer is older than this page. */
+let takesSeveralParts = true;
+
+async function putPartsNow(given: readonly (readonly [string, unknown])[]): Promise<boolean> {
+  const sending = given.filter(([part, data]) => {
+    if (data === undefined) return false;
+    if (lastWritten.get(part) !== data) return true;
     markSaved(part);
-    return true;
+    return false;
+  });
+  if (sending.length === 0) return true;
+  if (sending.length > 1 && !takesSeveralParts) {
+    let ok = true;
+    for (const one of sending) if (!(await putPartsNow([one]))) ok = false;
+    return ok;
   }
-  // A newer write of this part supersedes one waiting to be tried again.
-  retryParts.delete(part);
+  const names = sending.map(([part]) => part);
+  const unsaved = (): void => names.forEach((part) => markUnsaved(part));
+  // A newer write of a part supersedes one waiting to be tried again.
+  for (const part of names) retryParts.delete(part);
+  const [only] = sending;
   let response: Response;
   try {
-    response = await api(`ledger/parts/${part}`, {
+    response = await api(sending.length === 1 ? `ledger/parts/${only![0]}` : "ledger/parts", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: versions.get(part) ?? 0, data }),
+      body: JSON.stringify(
+        sending.length === 1
+          ? { version: versions.get(only![0]) ?? 0, data: only![1] }
+          : { parts: sending.map(([part, data]) => ({ part, version: versions.get(part) ?? 0, data })) },
+      ),
     });
   } catch {
     // Nothing answered: OsaBooks on this computer was closed, or the connection
     // to it dropped. Said at once, and tried again until it is back.
-    markUnsaved(part);
-    retryLater(part, data);
+    unsaved();
+    for (const [part, data] of sending) retryLater(part, data);
     tellAboutTrouble({
       kind: "offline",
       why:
@@ -1189,13 +1214,21 @@ async function putPartNow(part: string, data: unknown): Promise<boolean> {
     });
     return false;
   }
+  if (sending.length > 1 && (response.status === 404 || response.status === 413)) {
+    // An older OsaBooks on this computer, or books too large to send at once.
+    const was = takesSeveralParts;
+    takesSeveralParts = false;
+    const ok = await putPartsNow(sending);
+    takesSeveralParts = was && response.status === 413;
+    return ok;
+  }
   try {
     if (response.status === 409) {
       // Someone else changed it underneath. Take their version so the next
       // write is built on it rather than fighting. Never tried again.
-      const body = (await response.json()) as { current?: { version?: number } };
-      versions.set(part, body.current?.version ?? 0);
-      markUnsaved(part);
+      const body = (await response.json()) as { part?: string; current?: { version?: number } };
+      versions.set(body.part ?? names[0]!, body.current?.version ?? 0);
+      unsaved();
       tellAboutTrouble({
         kind: "conflict",
         why:
@@ -1208,7 +1241,7 @@ async function putPartNow(part: string, data: unknown): Promise<boolean> {
       // Refused because it would change a locked period, as hosted books refuse
       // with 42501. Not tried again: the same write would be refused again.
       const body = (await response.json().catch(() => ({}))) as { error?: string };
-      markUnsaved(part);
+      unsaved();
       tellAboutTrouble({
         kind: "refused",
         why: `${body.error ?? "That period is locked; move the lock date first."} Nothing was saved.`,
@@ -1216,20 +1249,22 @@ async function putPartNow(part: string, data: unknown): Promise<boolean> {
       return false;
     }
     if (!response.ok) {
-      markUnsaved(part);
+      unsaved();
       tellAboutTrouble({
         kind: "failed",
         why: `Your last change could not be saved to the folder (the app said ${response.status}). Reload, then make it again.`,
       });
       return false;
     }
-    const body = (await response.json()) as { version: number };
-    versions.set(part, body.version);
-    lastWritten.set(part, data);
-    markSaved(part);
+    const body = (await response.json()) as { version?: number; versions?: number[] };
+    sending.forEach(([part, data], i) => {
+      versions.set(part, body.versions?.[i] ?? body.version ?? 0);
+      lastWritten.set(part, data);
+      markSaved(part);
+    });
     return true;
   } catch {
-    markUnsaved(part);
+    unsaved();
     tellAboutTrouble({
       kind: "failed",
       why: "Your last change could not be saved to the folder. Reload, then make it again.",
@@ -1909,42 +1944,33 @@ async function putCloudPart(part: string, data: unknown): Promise<boolean> {
   return false;
 }
 
+/** Each part as it is in books just made. */
+const EMPTY_PARTS: Record<string, unknown> = {
+  transactions: [],
+  chart: [],
+  entities: { entities: [], accounts: {}, banks: {} },
+  rules: {},
+  rulesarchive: { version: 1, entries: [] },
+  invoices: [],
+  allocations: [],
+  assets: [],
+  journals: [],
+  reference: [],
+  filed: [],
+  events: [],
+  payroll: { employerIrd: "", employees: [], payRuns: [] },
+  posted: { version: 1, nextSeq: 1, entries: {}, reversals: {} },
+};
+
 /**
  * Empty the open books online: every part the server holds is written back
- * as it is in books just made. The server keeps no copy, so the caller takes
- * a backup first. False when any part was not written, and then nothing more
- * is tried: the books are part emptied, which the caller says.
+ * as it is in books just made, all of them or none. The server keeps no copy,
+ * so the caller takes a backup first. It refuses where a finished period or a
+ * posted journal would go, and says so.
  */
-export async function emptyCloudBooks(): Promise<boolean> {
-  if (backend !== "cloud" || cloudBook === null || readOnly) return false;
-  const blank: Record<string, unknown> = {
-    transactions: [],
-    decisions: decisionsOf(emptyLedger()),
-    chart: [],
-    entities: { entities: [], accounts: {}, banks: {} },
-    rules: {},
-    rulesarchive: { version: 1, entries: [] },
-    invoices: [],
-    allocations: [],
-    assets: [],
-    journals: [],
-    reference: [],
-    filed: [],
-    events: [],
-    payroll: { employerIrd: "", employees: [], payRuns: [] },
-  };
-  // Every part, not only those the server held when the page opened: books
-  // made a moment ago held none then, and have been written to since.
-  for (const part of FOLDER_PARTS) {
-    const outcome = await sendToCloud(part, blank[part]);
-    if (outcome.kind !== "saved") {
-      markUnsaved(part);
-      tellCloudTrouble(outcome);
-      return false;
-    }
-    markSaved(part);
-  }
-  return true;
+export async function emptyCloudBooks(): Promise<{ ok: true } | { ok: false; why: string }> {
+  if (backend !== "cloud" || readOnly) return { ok: false, why: "These books can only be read. Nothing was changed." };
+  return oneAtATime(() => replaceOnline(new Map()));
 }
 
 /** A part as the server sent it when these books were opened. */
@@ -2327,17 +2353,18 @@ async function writeFolder(
   ledger: StoredLedger,
   parts: readonly string[],
 ): Promise<boolean> {
-  let ok = true;
-  for (const part of parts) {
+  const writing: [string, unknown][] = [];
+  for (const part of new Set(parts)) {
     const value = partValue(ledger, part);
     if (value === undefined) continue;
     // Never a part this session did not read. `filed` and `transactions` have
     // a fallback of an empty list, so without this a page that never loaded
     // them would write those empty lists straight over the files.
     if (!loadedParts.has(part) && !changedParts.has(part)) continue;
-    if (!(await putPart(part, value))) ok = false;
+    writing.push([part, value]);
   }
-  return ok;
+  // Together, so a change kept in two files is never half saved.
+  return putParts(writing);
 }
 
 /**
@@ -2381,6 +2408,20 @@ export async function savePart(
   return write(ledger, [...parts, ...idbExtra]);
 }
 
+/** Ask for a ledger to be written, within a transaction the caller waits for. */
+function putLedger(store: IDBObjectStore, ledger: StoredLedger, parts: readonly LedgerPart[]): void {
+  // The core record never carries the split parts, or they would be
+  // written twice and could disagree with each other.
+  const core = { ...ledger } as unknown as Record<string, unknown>;
+  for (const part of PARTS) delete core[part];
+  store.put(core, KEY);
+  for (const part of parts) {
+    const value = ledger[part];
+    if (value === undefined) store.delete(`ledger:${part}`);
+    else store.put(value, `ledger:${part}`);
+  }
+}
+
 async function write(
   ledger: StoredLedger,
   parts: readonly LedgerPart[],
@@ -2389,20 +2430,7 @@ async function write(
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      const store = tx.objectStore(STORE);
-
-      // The core record never carries the split parts, or they would be
-      // written twice and could disagree with each other.
-      const core = { ...ledger } as unknown as Record<string, unknown>;
-      for (const part of PARTS) delete core[part];
-      store.put(core, KEY);
-
-      for (const part of parts) {
-        const value = ledger[part];
-        if (value === undefined) store.delete(`ledger:${part}`);
-        else store.put(value, `ledger:${part}`);
-      }
-
+      putLedger(tx.objectStore(STORE), ledger, parts);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -2675,6 +2703,127 @@ async function put(key: string, value: unknown): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Put other books in place of these: every part of them, or none.
+ *
+ * For restoring a backup, which is the one save that replaces rather than
+ * changes. What the new books do not hold is emptied, not left from the old
+ * ones, and nothing of them is written until all of them can be (F87).
+ * Written exactly as given: nothing is posted or worked out on the way.
+ */
+export function replaceBooks(books: {
+  ledger: StoredLedger;
+  rules: StoredRules | null;
+  rulesArchive: RulesArchive;
+  events: readonly LedgerEvent[];
+}): Promise<{ ok: true } | { ok: false; why: string }> {
+  if (readOnly) return Promise.resolve({ ok: false, why: "These books can only be read. Nothing was changed." });
+  const parts = new Map<string, unknown>();
+  for (const part of FOLDER_PARTS) {
+    const value =
+      part === "rules" ? (books.rules ?? {})
+      : part === "rulesarchive" ? books.rulesArchive
+      : part === "events" ? books.events
+      : partValue(books.ledger, part);
+    if (value !== undefined) parts.set(part, value);
+  }
+  // In the write queue, so a save still on its way lands in the books it was
+  // made to, before they are replaced.
+  return oneAtATime(async () => {
+    if (backend === "folder") return replaceInFolder(parts);
+    if (backend === "cloud") return replaceOnline(parts);
+    return replaceInBrowser(books);
+  });
+}
+
+async function replaceInFolder(parts: ReadonlyMap<string, unknown>): Promise<{ ok: true } | { ok: false; why: string }> {
+  const where = `ledger/restoring/${crypto.randomUUID()}`;
+  const headers = { "content-type": "application/json" };
+  const undone = async (why: string): Promise<{ ok: false; why: string }> => {
+    await api(where, { method: "DELETE", headers }).catch(() => undefined);
+    return { ok: false, why: `${why} Nothing was changed.` };
+  };
+  try {
+    for (const [part, data] of parts) {
+      const sent = await api(`${where}/${part}`, { method: "PUT", headers, body: JSON.stringify({ data }) });
+      if (sent.status === 404) {
+        return { ok: false, why: "The OsaBooks on this computer is older than this page. Close it, start it again, and restore then. Nothing was changed." };
+      }
+      if (sent.status === 413) return await undone(`The backup's ${part} are too large for OsaBooks to take.`);
+      if (!sent.ok) return await undone("The backup could not be written to the folder.");
+    }
+  } catch {
+    return undone("OsaBooks on this computer stopped answering.");
+  }
+  try {
+    const done = await api(where, { method: "POST", headers, body: JSON.stringify({ parts: [...parts.keys()] }) });
+    if (done.ok) return { ok: true };
+    return await undone("The backup could not be put in place of these books.");
+  } catch {
+    // Asked for, and no answer: it may have been done.
+    return {
+      ok: false,
+      why: "OsaBooks on this computer stopped answering as the backup was put in place. Start it again and look at which books open before restoring again.",
+    };
+  }
+}
+
+async function replaceOnline(parts: ReadonlyMap<string, unknown>): Promise<{ ok: true } | { ok: false; why: string }> {
+  const book = cloudBook;
+  if (book === null) return { ok: false, why: "No books are open. Nothing was changed." };
+  const changes: PartChange[] = [];
+  for (const part of FOLDER_PARTS) {
+    const version = versions.get(part) ?? 0;
+    if (!parts.has(part) && version === 0) continue;
+    const value = parts.has(part) ? parts.get(part) : part === "decisions" ? decisionsOf(emptyLedger()) : EMPTY_PARTS[part];
+    const before = serverCopies.get(part);
+    const found = before !== undefined && version > 0 ? partChanges(before, value) : null;
+    if (found !== null && found.ops.length === 0) continue;
+    changes.push(
+      found !== null && JSON.stringify(found.ops).length <= copySize(found.copy) * CHANGES_AT_MOST
+        ? { part, version, ops: found.ops }
+        : { part, version, data: value },
+    );
+  }
+  if (changes.length === 0) return { ok: true };
+  const outcome = await saveCloudChanges(book.id, changes);
+  if (outcome.kind === "saved") return { ok: true };
+  if (outcome.kind === "conflict") {
+    return { ok: false, why: "Somebody else changed these books since they were opened here. Reload, and restore again. Nothing was changed." };
+  }
+  if (outcome.kind === "missing") {
+    return { ok: false, why: "Your own project was set up before it could save several parts at once. Run the latest own-project.sql in it, then restore. Nothing was changed." };
+  }
+  return {
+    ok: false,
+    why:
+      `${outcome.why} Nothing was changed.` +
+      (outcome.kind === "refused" ? " Start a new set of books on the Books page and use that instead." : ""),
+  };
+}
+
+async function replaceInBrowser(books: Parameters<typeof replaceBooks>[0]): Promise<{ ok: true } | { ok: false; why: string }> {
+  try {
+    const db = await open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const store = tx.objectStore(STORE);
+      putLedger(store, books.ledger, PARTS);
+      if (books.rules === null) store.delete(RULES_KEY);
+      else store.put(books.rules, RULES_KEY);
+      store.put(books.rulesArchive, ARCHIVE_KEY);
+      store.put(books.events, EVENTS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, why: `This browser could not keep the backup (${(error as Error | null)?.message ?? "no room"}). Nothing was changed.` };
   }
 }
 

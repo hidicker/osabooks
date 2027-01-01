@@ -24,13 +24,18 @@ export interface RouteParams {
 }
 
 export interface ParsedRoute {
+  /** The books online the link is to. */
   bookId?: string;
+  /** The folder on this computer the link is to (`#/f/<folder>/…`). */
+  folderId?: string;
   page: string;
   record?: string;
   params: RouteParams;
 }
 
 const BOOK_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A folder's name, as the server allows one: a single ordinary path segment. */
+const FOLDER_ID_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/;
 const PAGE_RE = /^[a-z0-9-]+$/;
 const PERIOD_RE = /^[a-z0-9-]+$/i;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -66,6 +71,14 @@ export function parseRoute(hash: string): ParsedRoute | null {
       offset = 2;
     }
   }
+  let folderId: string | undefined;
+  if (segments[0] === "f" && segments.length >= 3) {
+    const candidate = safeDecode(segments[1] ?? "");
+    if (FOLDER_ID_RE.test(candidate)) {
+      folderId = candidate;
+      offset = 2;
+    }
+  }
 
   const rawPage = safeDecode(segments[offset] ?? "").toLowerCase();
   if (!PAGE_RE.test(rawPage)) return null;
@@ -95,6 +108,7 @@ export function parseRoute(hash: string): ParsedRoute | null {
 
   return {
     ...(bookId !== undefined ? { bookId } : {}),
+    ...(folderId !== undefined ? { folderId } : {}),
     page: rawPage,
     ...(record !== undefined && record !== "" ? { record } : {}),
     params,
@@ -106,6 +120,8 @@ export function formatRoute(route: ParsedRoute): string {
   const parts: string[] = [];
   if (route.bookId !== undefined && BOOK_ID_RE.test(route.bookId)) {
     parts.push("b", route.bookId.toLowerCase());
+  } else if (route.folderId !== undefined && FOLDER_ID_RE.test(route.folderId)) {
+    parts.push("f", route.folderId);
   }
   parts.push(encodeURIComponent(route.page));
   if (route.record !== undefined && route.record !== "") {
@@ -192,6 +208,12 @@ export function routeUrl(route: ParsedRoute): string {
 
 let popstateDepth = 0;
 let lastRouteHash = "";
+const routeListeners: ((hash: string) => void)[] = [];
+
+/** Told of every address the app comes to, by a click, a link or Back. */
+export function onRouteSynced(listener: (hash: string) => void): void {
+  routeListeners.push(listener);
+}
 
 /** True while applying a browser Back/Forward (`popstate`) transition. */
 export function isRestoringRoute(): boolean {
@@ -199,10 +221,10 @@ export function isRestoringRoute(): boolean {
 }
 
 /** Run a callback marked as a Back/Forward restoration so it does not push duplicate history. */
-export function runInPopstate(fn: () => void): void {
+export function runInPopstate<T>(fn: () => T): T {
   popstateDepth += 1;
   try {
-    fn();
+    return fn();
   } finally {
     popstateDepth -= 1;
   }
@@ -218,6 +240,7 @@ export function syncRoute(route: ParsedRoute, mode: "push" | "replace" = "push")
   if (typeof history === "undefined" || typeof location === "undefined") return;
   const nextHash = formatRoute(route);
   lastRouteHash = nextHash;
+  for (const listener of routeListeners) listener(nextHash);
   if (popstateDepth > 0) return;
   if (location.hash === nextHash) return;
   const nextUrl = `${location.pathname}${location.search}${nextHash}`;

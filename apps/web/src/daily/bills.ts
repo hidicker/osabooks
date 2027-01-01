@@ -1,3 +1,4 @@
+import { bookSettings } from "../book-settings.js";
 import { documentMoney, owingInBooks } from "../fx-books.js";
 import { redraw, showPage } from "../app.js";
 import {
@@ -15,12 +16,16 @@ import { savePart } from "../store.js";
 import { numberingFor } from "../book-settings.js";
 import { amountCell, askOnPage, invoiceCell, nameCell, note, noteBriefly, tellOnPage } from "../ui.js";
 import { approveBill, creditNoteSection, editBill, startNewBill, voidDocument } from "./invoices.js";
+import { whoseDocuments } from "./whose-documents.js";
 import { addPayableFor } from "./standard-accounts-panel.js";
 import {
   accountEntityKey,
   canonicalType,
   isCostType,
   convertPoToBill,
+  dueOn,
+  readPaymentTerm,
+  searchFold,
   daysBetween,
   documentStatus,
   emptyEntityModel,
@@ -116,6 +121,9 @@ export function renderBills(): void {
     body.append(payableMissing(entity));
   }
 
+  const whose = whoseDocuments("bills");
+  if (whose !== null) body.append(whose);
+
   const balances = invoiceBalanceMap();
   const now = today();
   $("bill-bankfile").hidden = !(booksCountry().id === "nz" || booksCountry().id === "au");
@@ -151,13 +159,13 @@ export function renderBills(): void {
     filter.value = "open";
   }
   const keep = FILTERS.find((f) => f.value === filter.value)?.keep ?? (() => true);
-  const needle = $<HTMLInputElement>("bill-search").value.trim().toLowerCase();
+  const needle = searchFold($<HTMLInputElement>("bill-search").value.trim());
   const shown = rows
     .filter((r) => keep(r.status))
     .filter(
       (r) =>
         needle === "" ||
-        `${r.bill.number} ${r.bill.contact} ${r.bill.reference}`.toLowerCase().includes(needle),
+        searchFold(`${r.bill.number} ${r.bill.contact} ${r.bill.reference}`).includes(needle),
     )
     .sort((a, b) => (a.bill.due ?? a.bill.issued).localeCompare(b.bill.due ?? b.bill.issued));
 
@@ -694,6 +702,10 @@ function purchaseOrdersSection(): HTMLElement {
       })
       .filter((a) => poEntity === undefined || model.entities.length <= 1 || ownedBy(a) === undefined || ownedBy(a) === poEntity)
       .sort((a, b) => (a.code || a.name).localeCompare(b.code || b.name));
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = expenseAccounts.length === 0 ? "No account to choose: add one on Entities & accounts" : "Choose an account";
+    acct.append(none);
     for (const a of expenseAccounts) {
       const opt = document.createElement("option");
       opt.value = a.code || a.name;
@@ -741,6 +753,7 @@ function purchaseOrdersSection(): HTMLElement {
       const unitCents = parseAmount(unitPrice.value, booksCurrency()) ?? Number.NaN;
       if (sup === "") return await tellOnPage("Enter a supplier name.");
       if (d === "") return await tellOnPage("Enter a line description.");
+      if (acct.value === "") return await tellOnPage("Choose the account the order is for. Its bill is coded to it.");
       if (!Number.isFinite(q) || q <= 0) return await tellOnPage("Quantity must be greater than zero.");
       if (!Number.isFinite(unitCents) || unitCents <= 0) return await tellOnPage("Enter a valid unit price.");
       const ratePct = Number(gstRate.value);
@@ -870,19 +883,24 @@ function purchaseOrdersSection(): HTMLElement {
         const billNumber = nextInvoiceNumber("purchase", state.ledger.invoices ?? [], numberingFor("purchase"));
         // The order's own entity, whichever is chosen on screen now.
         const entityId = po.entityId ?? (state.entityFilter || billEntities()[0]?.id);
-        const rawBill = convertPoToBill(po, { billNumber, issued: today() });
+        // Due on the supplier's terms, else the books' usual days for bills. The
+        // day the goods were due to arrive is not when they are to be paid for.
+        const days = bookSettings().billDueDays;
+        const term = readPaymentTerm(findContact(state.ledger.contacts ?? [], po.supplier)?.terms) ?? (days === undefined ? null : { days });
+        const rawBill = convertPoToBill(po, { billNumber, issued: today(), due: term === null ? null : dueOn(today(), term) });
         const bill: Invoice = entityId !== undefined ? { ...rawBill, entityId } : rawBill;
         const billedDoc = documentKey(bill);
-        const ordersBefore = state.ledger.purchaseOrders ?? [];
-        const ordersAfter = ordersBefore.map((p) => (p === po ? { ...p, status: "Billed" as const, billedDocument: billedDoc } : p));
+        const ordersAfter = (state.ledger.purchaseOrders ?? []).map((p) => (p === po ? { ...p, status: "Billed" as const, billedDocument: billedDoc } : p));
         state.ledger = {
           ...state.ledger,
           invoices: [...(state.ledger.invoices ?? []), bill],
           purchaseOrders: ordersAfter,
         };
         state.persistent = await savePart(state.ledger, "invoices");
-        await record("invoice", `${bill.number} — ${bill.contact}: draft bill from ${po.number}`, null, bill, bill.number);
-        await record("purchaseOrders", `${po.number} billed as ${bill.number}`, ordersBefore, ordersAfter);
+        // One change: undone together, or the order could be billed twice.
+        await record("invoice", `${bill.number} — ${bill.contact}: draft bill from ${po.number}`, null, bill, bill.number, [
+          { kind: "purchaseOrders", before: [po], after: ordersAfter.filter((p) => p.number === po.number) },
+        ]);
         noteBriefly(`Created Draft bill ${bill.number} from ${po.number}.`);
         redraw("bills");
       });

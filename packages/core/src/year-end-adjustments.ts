@@ -138,7 +138,7 @@ export function kilometreClaim(
 }
 
 export interface VehicleAdjustment {
-  /** The percentage actually used, after the no-logbook limit. */
+  /** The percentage used, after the no-logbook limit, to one decimal place for showing. */
   businessPercent: number;
   /** The private share taken out of each account, ex GST. */
   byAccount: { code: string; name: string; privateShare: Cents }[];
@@ -190,7 +190,8 @@ export function vehicleAdjustment(
   const kilometre = use.method === "kilometre";
   let percent = Math.min(100, Math.max(0, use.businessPercent));
   if (kilometre && (use.totalKm ?? 0) > 0) {
-    percent = Math.min(100, Math.round(((use.businessKm ?? 0) / (use.totalKm ?? 1)) * 1000) / 10);
+    // Kept exact: rounded first, a third of 30,000 km claimed 7.57 too little.
+    percent = Math.min(100, ((use.businessKm ?? 0) / (use.totalKm ?? 1)) * 100);
   }
   const logbookValid =
     use.logbookFrom !== undefined &&
@@ -213,11 +214,13 @@ export function vehicleAdjustment(
     if (percent > NO_LOGBOOK_LIMIT) {
       notes.push(
         `Without a current logbook, business use is limited to ${NO_LOGBOOK_LIMIT}% ` +
-          `(section DE 4), so ${NO_LOGBOOK_LIMIT}% is used rather than ${percent}%.`,
+          `(section DE 4), so ${NO_LOGBOOK_LIMIT}% is used rather than ${Math.round(percent * 10) / 10}%.`,
       );
       percent = NO_LOGBOOK_LIMIT;
     }
   }
+  /** For showing only. */
+  const shown = Math.round(percent * 10) / 10;
   // With kilometre rates every actual cost is private: the rate is the claim.
   const privateShare = kilometre ? 1 : (100 - percent) / 100;
   let claim = 0;
@@ -232,7 +235,7 @@ export function vehicleAdjustment(
       const total = use.totalKm ?? 0;
       claim = kilometreClaim((percent / 100) * total, total, rates);
       notes.push(
-        `Kilometre rates: ${percent}% of ${total.toLocaleString("en-NZ")} km at ` +
+        `Kilometre rates: ${shown}% of ${total.toLocaleString("en-NZ")} km at ` +
           `${rates.tier1}c (first 14,000 km) and ${rates.tier2}c (beyond). The year's actual ` +
           "vehicle costs, depreciation and the GST claimed on them come out in full, because " +
           "the rate replaces them and no GST can be claimed when using it.",
@@ -281,7 +284,7 @@ export function vehicleAdjustment(
   const privateGst = Math.round(gstClaimed * privateShare);
 
   if (byAccount.length === 0 && privateGst === 0 && claim === 0) {
-    return { businessPercent: percent, byAccount, privateGst, journal: null, notes };
+    return { businessPercent: shown, byAccount, privateGst, journal: null, notes };
   }
 
   const gstCode = options.gstAccountCode ?? "820";
@@ -290,7 +293,7 @@ export function vehicleAdjustment(
     accountName: a.name,
     amount: -a.privateShare,
     taxType: "NONE",
-    description: `Private use, ${100 - percent}%`,
+    description: `Private use, ${Math.round((100 - percent) * 10) / 10}%`,
   }));
   if (privateGst !== 0) {
     lines.push({
@@ -321,15 +324,15 @@ export function vehicleAdjustment(
   });
 
   return {
-    businessPercent: percent,
+    businessPercent: shown,
     byAccount,
     privateGst,
     journal: {
       transactionId: `vehicle:${use.entityId}:${use.year}`,
       date: end,
       narration: kilometre
-        ? `Vehicle, kilometre rates — ${percent}% business, year to ${end}`
-        : `Vehicle private use — ${percent}% business, year to ${end}`,
+        ? `Vehicle, kilometre rates — ${shown}% business, year to ${end}`
+        : `Vehicle private use — ${shown}% business, year to ${end}`,
       lines,
       source: "adjustment",
       taxBasis: "both",

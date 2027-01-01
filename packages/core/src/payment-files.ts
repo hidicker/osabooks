@@ -249,10 +249,14 @@ export interface NzPaymentFileOptions {
 
 /**
  * A New Zealand bank payment file. Throws when the paying account is not an
- * NZ account number, or (Westpac) not a Westpac one: the file would be
- * refused whole.
+ * NZ account number, or (Westpac) not a Westpac one, when the day to pay has
+ * gone, or when there is nobody to pay: the file would be refused whole.
  */
 export function nzPaymentFile(options: NzPaymentFileOptions): PaymentFile {
+  if (options.payments.length === 0) throw new Error("There is nobody to pay in this file.");
+  if (options.due < options.created) {
+    throw new Error(`The day to pay, ${options.due}, has gone. Banks will not take a payment dated before today: choose today or later.`);
+  }
   const from = nzAccountParts(options.from);
   if (from === null) throw new Error(`${options.from.trim() || "The paying account"} is not a New Zealand bank account number.`);
   if (options.format === "westpac" && from.bank !== "03") {

@@ -3,7 +3,7 @@ import type { IsoDate } from "./dates.js";
 import type { Account } from "./chart.js";
 import type { Journal } from "./journals.js";
 import type { PostedJournal, PostedLine } from "./posting.js";
-import { isShareholderCurrentAccount } from "./ir10.js";
+import { isShareholderCurrentAccount, shareholderAccountConfirmed } from "./ir10.js";
 import { placeOfType } from "./account-types.js";
 
 /**
@@ -331,7 +331,7 @@ export function computeBalanceSheet(options: {
     if (
       (gathered === true || (typeof gathered === "function" && gathered(code))) &&
       account !== undefined &&
-      isShareholderCurrentAccount(code, account.name, type, account.shareholderCurrentAccount ?? (account.detailType === "shareholder_current" ? true : undefined))
+      isShareholderCurrentAccount(code, account.name, type, shareholderAccountConfirmed(account))
     ) {
       shareholder.opening += openingAmount;
       shareholder.movement += movement;

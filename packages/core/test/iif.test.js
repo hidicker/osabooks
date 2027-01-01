@@ -109,3 +109,35 @@ test("the list of classes, used or not", () => {
   assert.deepEqual(parseIifBooks(text, null).classNames, ["Landscaping", "Design"]);
   assert.deepEqual(parseIifBooks(FILE, null).classNames, ["Shop"]);
 });
+
+test("F87: an estimate is a quote and a purchase order an order, and neither is in the books", () => {
+  const SPL = ["!SPL", "SPLID", "TRNSTYPE", "DATE", "ACCNT", "NAME", "CLASS", "AMOUNT", "DOCNUM", "MEMO", "QNTY", "INVITEM"];
+  const books = parseIifBooks(
+    [
+      ...FILE.split("\n").slice(0, 1),
+      T("ACCNT", "Accounts Receivable", "AR", "1100", ""),
+      T("ACCNT", "Sales", "INC", "4000", ""),
+      T("ACCNT", "Supplies", "EXP", "5000", ""),
+      T("!TRNS", "TRNSID", "TRNSTYPE", "DATE", "ACCNT", "NAME", "CLASS", "AMOUNT", "DOCNUM", "MEMO"),
+      T(...SPL),
+      T("!ENDTRNS"),
+      T("TRNS", "", "INVOICE", "03/02/2026", "Accounts Receivable", "Acme Co", "", "500.00", "1001", ""),
+      T("SPL", "", "INVOICE", "03/02/2026", "Sales", "", "", "-500.00", "", "Work", "", ""),
+      T("ENDTRNS"),
+      T("TRNS", "", "ESTIMATE", "03/03/2026", "Estimates", "Acme Co", "", "700.00", "1001", ""),
+      T("SPL", "", "ESTIMATE", "03/03/2026", "Sales", "", "", "-700.00", "", "Deck", "-2", "Decking"),
+      T("ENDTRNS"),
+      T("TRNS", "", "PURCHORD", "03/04/2026", "Purchase Orders", "Timber Co", "", "-90.00", "7", ""),
+      T("SPL", "", "PURCHORD", "03/04/2026", "Supplies", "", "", "90.00", "", "Nails", "3", ""),
+      T("ENDTRNS"),
+    ].join("\n"),
+    null,
+  );
+  assert.deepEqual(books.invoices.map((i) => [i.number, i.total]), [["1001", 50000]]);
+  assert.equal(books.journals.length, 0, "nothing posted for either");
+  assert.equal(books.problems.length, 0);
+  const [quote] = books.quotes;
+  assert.deepEqual([quote.number, quote.status, quote.total, quote.lines[0].accountCode, quote.lines[0].quantity], ["EST-1001", "Estimate", 70000, "4000", 2]);
+  const [order] = books.orders;
+  assert.deepEqual([order.number, order.supplier, order.status, order.total, order.lines[0].unitPrice], ["PO-7", "Timber Co", "Draft", 9000, 3000]);
+});

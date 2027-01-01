@@ -4,7 +4,7 @@ import { bookYears, postedJournals, record } from "../books.js";
 import { $, state } from "../state.js";
 import { savePart } from "../store.js";
 import { amountCell, askOnPage, nameCell, note } from "../ui.js";
-import { accountEntityKey, bondStatus, emptyEntityModel, parseAmount, rentOn, rentPosition, rentSources, localToday, suggestTenancy } from "@nzosa/core";
+import { accountEntityKey, bondStatus, emptyEntityModel, parseAmount, rentOn, rentPosition, rentSources, rentWithoutWords, localToday, suggestTenancy } from "@nzosa/core";
 import type { Account, Cents, Entity, IsoDate, RentFrequency, RentReceipt, RentSource, Tenancy } from "@nzosa/core";
 import { tripsPanel } from "./vehicle-trips-panel.js";
 import { propertyCarePanel } from "./property-care-panel.js";
@@ -295,6 +295,9 @@ function editor(draft: Tenancy, entities: Entity[]): HTMLElement {
         : {}),
       accounts: chosen,
       sources,
+      // Not on this form, and not lost by using it.
+      ...(draft.receipts !== undefined ? { receipts: draft.receipts } : {}),
+      ...(draft.toldBehind !== undefined ? { toldBehind: draft.toldBehind } : {}),
     };
     const others = (state.ledger.tenancies ?? []).filter((t) => t.id !== next.id);
     editing = null;
@@ -337,6 +340,41 @@ function toldBehind(t: Tenancy, asAt: IsoDate): HTMLElement {
 
 const PERIOD_WORD: Record<RentFrequency, string> = { weekly: "week", fortnightly: "fortnight", "four-weekly": "four-week period", monthly: "month" };
 
+/**
+ * Payments that could be this tenancy's or another's: each asked about, and
+ * counted for neither until somebody says.
+ */
+function whoseRent(t: Tenancy, unclear: ReturnType<typeof rentPosition>["unclear"]): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "provisional-note";
+  const all = state.ledger.tenancies ?? [];
+  const said = document.createElement("p");
+  said.textContent =
+    `${unclear.length === 1 ? "A payment" : `${unclear.length} payments`} could be this tenancy's rent or another's, so ${unclear.length === 1 ? "it is" : "they are"} not counted for either. Whose ${unclear.length === 1 ? "is it" : "are they"}?`;
+  wrap.append(said);
+  for (const { receipt, tenancies } of unclear.slice(0, 20)) {
+    const row = document.createElement("div");
+    row.className = "settings-controls";
+    row.append(`${receipt.date}: ${money(receipt.amount)}, ${receipt.narration}`);
+    for (const id of tenancies) {
+      const whose = all.find((x) => x.id === id);
+      if (whose === undefined) continue;
+      const pick = document.createElement("button");
+      pick.type = "button";
+      pick.className = "small";
+      pick.textContent = whose.tenant;
+      pick.addEventListener("click", () => {
+        const next = (state.ledger.tenancies ?? []).map((x) => (x.id === id ? { ...x, receipts: [...(x.receipts ?? []), receipt.id] } : x));
+        void saveTenancies(next, `Rent of ${money(receipt.amount)} on ${receipt.date} is ${whose.tenant}'s`);
+      });
+      row.append(" ", pick);
+    }
+    wrap.append(row);
+  }
+  if (unclear.length > 20) wrap.append(note(`And ${unclear.length - 20} more. Words on each tenancy would tell them all apart.`));
+  return wrap;
+}
+
 /** The day rent is counted to: today, or the latest bank line or property manager statement if earlier. */
 function rentCountedTo(today: IsoDate): IsoDate {
   let latest = "";
@@ -353,7 +391,7 @@ function card(t: Tenancy, entities: Entity[], asAt: IsoDate): HTMLElement {
   // what was due is counted to then: counted to today, books whose bank lines
   // end in March showed a paid-up tenant months behind.
   const counted = rentCountedTo(asAt);
-  const position = rentPosition(t, postedJournals(), counted);
+  const position = rentPosition(t, postedJournals(), counted, state.ledger.tenancies ?? []);
 
   const title = document.createElement("p");
   title.className = "journal-narration";
@@ -382,6 +420,16 @@ function card(t: Tenancy, entities: Entity[], asAt: IsoDate): HTMLElement {
   box.append(verdict);
   if (counted < asAt) box.append(note(`As at ${counted}, the latest bank line or statement in the books.`));
   for (const said of position.notes) box.append(note(said));
+  if (position.unclear.length > 0) box.append(whoseRent(t, position.unclear));
+  const sharing = rentWithoutWords(state.ledger.tenancies ?? []).get(t.id);
+  if (sharing !== undefined && (t.end === undefined || t.end >= asAt)) {
+    const warn = note(
+      `Its rent account also takes ${sharing.map((o) => `${o.tenant}'s`).join(" and ")} rent, and no words are given to tell this tenant's payments by. ` +
+        "Edit it and give words from their payments, such as the tenant's name.",
+    );
+    warn.classList.add("warn");
+    box.append(warn);
+  }
   box.append(note(`Bond: ${bondStatus(t.bond, entity?.kind === "residential", asAt)}${t.bond ? ` $${money(t.bond.amount)}.` : ""}`));
   // Behind: whether the tenant has been told, and when.
   if (b > 0) box.append(toldBehind(t, asAt));
@@ -530,7 +578,7 @@ export function renderRentalsPage(): void {
     const meta = document.createElement("span");
     meta.className = "rental-year-meta";
     const behind = current
-      .map((t) => rentPosition(t, postedJournals(), rentCountedTo(asAt)).balance)
+      .map((t) => rentPosition(t, postedJournals(), rentCountedTo(asAt), tenancies).balance)
       .filter((b) => b > 0)
       .reduce((sum, b) => sum + b, 0);
     meta.textContent =

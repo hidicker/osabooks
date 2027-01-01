@@ -9,6 +9,7 @@ import {
   formatAmount,
   lastDigits,
   leaveBalance,
+  leavePays,
   localToday,
   nzPayslip,
   ordinaryWeeklyPayOf,
@@ -87,20 +88,12 @@ function setStatus(msg: string, bad = false): void {
 function computeLeave(data: PortalPayload, asAt: IsoDate): ReturnType<typeof leaveBalance> | null {
   const emp = data.employee;
   if (!emp || !emp.startDate) return null;
-  const pays: { date: IsoDate; gross: Cents }[] = [];
-  for (const run of data.payRuns) {
-    for (const line of run.lines) {
-      if (line.employeeId === data.employeeId && line.withholding !== true && run.payDate <= asAt) {
-        pays.push({ date: run.payDate, gross: line.gross });
-      }
-    }
-  }
   return leaveBalance({
     employeeId: data.employeeId,
     startDate: emp.startDate,
     asAt,
     ...(data.leaveSettings !== null ? { settings: data.leaveSettings } : {}),
-    pays,
+    pays: leavePays(data.payRuns, data.employeeId, asAt),
     taken: data.leave,
     ordinaryWeeklyPay: ordinaryWeeklyPayOf(emp),
   });

@@ -55,3 +55,19 @@ export function decodeText(bytes: Uint8Array): string {
     return decodeWindows1252(bytes);
   }
 }
+
+/**
+ * Text with its accents dropped and every letter kept: "Pōneke" is "Poneke".
+ *
+ * Put back together afterwards, because taking a Korean syllable apart to find
+ * its accents leaves it in pieces.
+ */
+export function withoutAccents(text: string): string {
+  if (/^[\x00-\x7f]*$/.test(text)) return text;
+  return text.normalize("NFD").replace(/\p{M}+/gu, "").normalize("NFC");
+}
+
+/** Text as a search compares it: no accents, no capitals. */
+export function searchFold(text: string): string {
+  return withoutAccents(text).toLowerCase();
+}

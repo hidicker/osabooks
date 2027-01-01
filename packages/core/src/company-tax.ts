@@ -16,6 +16,8 @@ export interface CompanyTax {
   tax: Cents;
   /** Tax less credits already paid on the income (RWT and the like). */
   residualIncomeTax: Cents;
+  /** Credits beyond the tax: RWT already paid that the tax did not need, to come back. */
+  excessCredits: Cents;
   lossCarriedForward: Cents;
   /** This year's provisional tax, from last year's filed return, where one is held. */
   provisionalThisYear: ProvisionalStandard | null;
@@ -62,6 +64,7 @@ export function companyIncomeTax(options: {
     (options.continuityMet === false ? 0 : brought - lossClaimed) + Math.max(0, -profit);
   const tax = Math.round(taxableIncome * COMPANY_TAX_RATE);
   const residualIncomeTax = Math.max(0, tax - (options.taxCredits ?? 0));
+  const excessCredits = Math.max(0, (options.taxCredits ?? 0) - tax);
 
   if (brought > 0) {
     if (options.continuityMet === false) {
@@ -80,6 +83,13 @@ export function companyIncomeTax(options: {
       );
     }
   }
+  if (excessCredits > 0) {
+    notes.push(
+      `The RWT already paid is $${(excessCredits / 100).toFixed(2)} more than the tax. Claim all of it on the IR4: ` +
+        "the excess is refunded, up to the credit balance in the company's imputation account at the end of " +
+        "the tax year, and Inland Revenue holds any rest to carry forward.",
+    );
+  }
   if (options.taxCredits === undefined && tax > 0) {
     notes.push(
       "No tax credits are counted: there is no resident withholding tax account in the books. " +
@@ -95,6 +105,7 @@ export function companyIncomeTax(options: {
     taxableIncome,
     tax,
     residualIncomeTax,
+    excessCredits,
     lossCarriedForward,
     provisionalThisYear:
       options.lastYearResidualIncomeTax === undefined

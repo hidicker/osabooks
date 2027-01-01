@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { shareholderSchedule, overdrawnWarning } from "../dist/index.js";
+import { shareholderAccountsIn, shareholderSchedule, overdrawnWarning } from "../dist/index.js";
 
 const CHART = [
   { code: "910", name: "Loan from Director", type: "Current Liability" },
@@ -122,4 +122,27 @@ test("the schedule says which account each movement came from", () => {
       ["980", "Owner Drawings", 0, 200000],
     ],
   );
+});
+
+test("accounts confirmed as shareholder current accounts are counted beside Xero's codes", () => {
+  const chart = [
+    { code: "970", name: "Owner A Funds Introduced", type: "Equity", taxCode: "" },
+    { code: "881", name: "Rewi Moana", type: "Current Liability", taxCode: "", detailType: "shareholder_current" },
+  ];
+  const run = (c) => shareholderSchedule({ ...YEAR, chart: c, journals: [jn("2025-09-01", [ln("BNZ", -500000), ln("881", 500000)])] });
+  const s = run(chart);
+  assert.equal(s.drawings, 500000);
+  assert.equal(s.overdrawn, true);
+  // Not confirmed, its name says it, 970 or no 970.
+  assert.equal(run([chart[0], { ...chart[1], name: "Shareholder current account", detailType: undefined }]).drawings, 500000);
+});
+
+test("an account confirmed as something else is not a shareholder's, whatever its code or name", () => {
+  const loan = { code: "910", name: "Loan from director's bank", type: "Non-current Liability", taxCode: "", detailType: "loan_payable" };
+  const own = { code: "881", name: "Rewi", type: "Equity", taxCode: "", detailType: "shareholder_current" };
+  assert.deepEqual(shareholderAccountsIn([loan, own]), { introducedCodes: ["881"], drawingsCodes: [] });
+  // Xero's code alone counts only while nothing is confirmed.
+  const bare = { code: "910", name: "Loan - Hana", type: "Non-current Liability", taxCode: "" };
+  assert.deepEqual(shareholderAccountsIn([bare]).introducedCodes, ["910"]);
+  assert.deepEqual(shareholderAccountsIn([bare, own]).introducedCodes, ["881"]);
 });

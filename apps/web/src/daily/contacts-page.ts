@@ -1,4 +1,4 @@
-import { isCostType, isIncomeType, isOperatingExpenseType, isValidIrdNumber, maskSsnTaxId, prepaymentRemaining } from "@nzosa/core";
+import { isCostType, searchFold, isIncomeType, isOperatingExpenseType, isValidIrdNumber, maskSsnTaxId, prepaymentRemaining } from "@nzosa/core";
 import { redraw, syncCurrentRoute } from "../app.js";
 import { attachmentsControl } from "./attachments-ui.js";
 import { invoiceBalanceMap, record } from "../books.js";
@@ -885,7 +885,7 @@ export function renderContacts(): void {
   }
 
   const money = owing();
-  const needle = query.trim().toLowerCase();
+  const needle = searchFold(query.trim());
   const shown = all
     .filter((c) =>
       filter === "inactive"
@@ -895,7 +895,7 @@ export function renderContacts(): void {
     .filter(
       (c) =>
         needle === "" ||
-        [c.name, c.company, c.email].some((text) => (text ?? "").toLowerCase().includes(needle)),
+        [c.name, c.company, c.email].some((text) => searchFold(text ?? "").includes(needle)),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
 

@@ -16,8 +16,8 @@ test("each reminder is recorded as soon as it is sent, not all at the end", asyn
   );
   assert.equal(result.count, 2);
   assert.equal(records.length, 2, "a record after each email");
-  assert.deepEqual(records[0].sent, { "INV-0": 30, "INV-1": 7 }, "the first is recorded before the second goes");
-  assert.deepEqual(records[1].sent, { "INV-0": 30, "INV-1": 7, "INV-2": 14 });
+  assert.deepEqual(records[0].sent, { "INV-0": 30, "INV-1|day": 7 }, "the first is recorded before the second goes");
+  assert.deepEqual(records[1].sent, { "INV-0": 30, "INV-1|day": 7, "INV-2|day": 14 });
   assert.deepEqual(result.log.map((l) => l.customer), ["Tui", "Kea"], "newest first");
 });
 
@@ -50,7 +50,7 @@ test("an email that fails to send is logged, not marked sent, and the rest go", 
     at,
   );
   assert.equal(result.count, 1);
-  assert.deepEqual(result.sent, { "INV-2": 14 }, "Kea's invoice is not marked: it is tried again tomorrow");
+  assert.deepEqual(result.sent, { "INV-2|day": 14 }, "Kea's invoice is not marked: it is tried again tomorrow");
   assert.equal(result.log.find((l) => l.customer === "Kea").failed, "mailbox full");
   assert.equal(records.length, 1, "recorded after the one that went");
 });

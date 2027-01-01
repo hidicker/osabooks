@@ -59,6 +59,11 @@ export interface Tenancy {
    * one of that line's accounts AND mentioning every word that line gives.
    */
   sources?: RentSource[] | undefined;
+  /**
+   * Payments somebody said are this tenancy's rent, where the books could not
+   * tell which of two it was: their bank lines or journals, by id.
+   */
+  receipts?: string[] | undefined;
   /** The day the tenant was told they were behind, when they have been. */
   toldBehind?: IsoDate | undefined;
 }
@@ -113,7 +118,9 @@ export interface RentPosition {
   paidTo: IsoDate | null;
   /** The balance in periods of the current rent, to one decimal. */
   periodsBehind: number;
-  receipts: { date: IsoDate; amount: Cents; narration: string }[];
+  receipts: RentPaid[];
+  /** Payments that may be this tenancy's or another's, not counted for either. */
+  unclear: RentShared["unclear"];
   notes: string[];
 }
 
@@ -165,20 +172,16 @@ export function rentOn(rents: readonly RentChange[], date: IsoDate): Cents {
 /** How far before the start a payment still counts: rent paid in advance, or on signing. */
 export const PAID_BEFORE_START_DAYS = 90;
 
-/** Rent received for a tenancy, from what the books posted to its accounts. */
-export function rentReceipts(
-  tenancy: Tenancy,
-  journals: readonly PostedJournal[],
-): { date: IsoDate; amount: Cents; narration: string }[] {
+/** How long after the end a payment is still taken as rent whatever is owed; after that, only what clears arrears. */
+const PAID_AFTER_END_DAYS = 31;
+
+/** What a journal paid a tenancy, by the first of its lines it matches; null when it is none of its rent. */
+function rentIn(tenancy: Tenancy): (journal: PostedJournal) => { amount: Cents; byWords: boolean } | null {
   const sources = rentSources(tenancy).map((source) => ({
     accounts: new Set(source.accounts.map((c) => c.trim())),
     words: wordsOf(source.mentioning),
   }));
-  const out: { date: IsoDate; amount: Cents; narration: string }[] = [];
-  for (const journal of journals) {
-    // Rent is paid in advance, often before the tenancy starts.
-    if (journal.date < addDays(tenancy.start, -PAID_BEFORE_START_DAYS)) continue;
-    if (tenancy.end !== undefined && journal.date > addDays(tenancy.end, 31)) continue;
+  return (journal) => {
     // The first line it matches, and only one: a payment matching two lines
     // is still one payment.
     for (const source of sources) {
@@ -194,29 +197,142 @@ export function rentReceipts(
       if (amount === 0) continue;
       const text = said.join(" ").toLowerCase();
       if (!source.words.every((w) => text.includes(w))) continue;
-      out.push({ date: journal.date, amount: amount as Cents, narration: journal.narration });
-      break;
+      return { amount: amount as Cents, byWords: source.words.length > 0 };
     }
-  }
-  return out.sort((a, b) => a.date.localeCompare(b.date));
+    return null;
+  };
+}
+
+export interface RentPaid {
+  /** The bank line or journal it came from. */
+  id: string;
+  date: IsoDate;
+  amount: Cents;
+  narration: string;
+}
+
+export interface RentShared {
+  /** Each tenancy's payments, by its id, in date order. A payment is in one of them only. */
+  paid: Map<string, RentPaid[]>;
+  /** Payments that could be either of two tenancies' rent: for somebody to say. */
+  unclear: { receipt: RentPaid; tenancies: string[] }[];
+}
+
+/** All a tenancy with an end is charged, first day to last. */
+function wholeTerm(tenancy: Tenancy): Cents {
+  return tenancy.end === undefined ? 0 : duesTo(tenancy, tenancy.end).reduce((sum, d) => sum + d.amount, 0);
 }
 
 /**
- * Where a tenancy stands on a date.
+ * Which tenancy each payment of rent is for.
  *
- * Each period's rent is due on its first day. What was paid is set against
- * what was due, oldest first, so the balance says how far behind or ahead the
- * tenant is, and `paidTo` the last day their payments cover.
+ * Two tenancies of one property are usually coded to one account, and a
+ * payment counted for both told a new tenant they were months ahead on the
+ * last one's rent. Each payment is given to one:
+ *
+ *  - the tenancy somebody said it was for, always;
+ *  - one whose words it mentions, before one that takes anything in the account;
+ *  - of one tenancy after another, the earlier until it is paid up, and then
+ *    the next. Arrears paid after the end count, however late;
+ *  - and where that does not settle it, neither: it is asked about.
  */
-export function rentPosition(
-  tenancy: Tenancy,
-  journals: readonly PostedJournal[],
-  asAt: IsoDate,
-): RentPosition {
-  const notes: string[] = [];
-  const receipts = rentReceipts(tenancy, journals).filter((r) => r.date <= asAt);
-  const last = tenancy.end !== undefined && tenancy.end < asAt ? tenancy.end : asAt;
+export function shareRent(tenancies: readonly Tenancy[], journals: readonly PostedJournal[]): RentShared {
+  const all = [...tenancies]
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .map((tenancy) => ({ tenancy, match: rentIn(tenancy), said: new Set(tenancy.receipts ?? []), term: wholeTerm(tenancy), paid: [] as RentPaid[], total: 0 }));
+  type One = (typeof all)[number];
+  const owes = (one: One): Cents => one.term - one.total;
+  const unclear: RentShared["unclear"] = [];
+  for (const journal of [...journals].sort((a, b) => a.date.localeCompare(b.date))) {
+    let could: { one: One; amount: Cents; byWords: boolean }[] = [];
+    for (const one of all) {
+      const found = one.match(journal);
+      if (found !== null) could.push({ one, ...found });
+    }
+    if (could.length === 0) continue;
+    const give = (one: One, amount: Cents): void => {
+      one.paid.push({ id: journal.transactionId, date: journal.date, amount, narration: journal.narration });
+      one.total += amount;
+    };
+    const told = could.find((c) => c.one.said.has(journal.transactionId));
+    if (told !== undefined) {
+      give(told.one, told.amount);
+      continue;
+    }
+    could = could.filter(({ one, amount }) => {
+      const { start, end } = one.tenancy;
+      // Rent is paid in advance, often before the tenancy starts.
+      if (journal.date < addDays(start, -PAID_BEFORE_START_DAYS)) return false;
+      if (end === undefined || journal.date <= addDays(end, PAID_AFTER_END_DAYS)) return true;
+      // Long after the end, only what clears what is owed.
+      return amount > 0 && amount <= owes(one);
+    });
+    if (could.some((c) => c.byWords)) could = could.filter((c) => c.byWords);
+    // An ended tenancy that is paid up is owed nothing more, where another
+    // could be: the payment is the next one's.
+    const open = could.filter(({ one }) => one.tenancy.end === undefined || owes(one) > 0);
+    if (open.length > 0) could = open;
+    if (could.length === 0) continue;
+    const settled = could.length === 1 ? could[0] : whichRent(could, journal.date, owes);
+    if (settled !== undefined) give(settled.one, settled.amount);
+    else {
+      unclear.push({
+        receipt: { id: journal.transactionId, date: journal.date, amount: could[0]!.amount, narration: journal.narration },
+        tenancies: could.map((c) => c.one.tenancy.id),
+      });
+    }
+  }
+  return { paid: new Map(all.map((one) => [one.tenancy.id, one.paid])), unclear };
+}
 
+/** Of the tenancies a payment could be for, the one it is; undefined when it cannot be told. */
+function whichRent<T extends { one: { tenancy: Tenancy }; amount: Cents }>(
+  could: readonly T[],
+  date: IsoDate,
+  owes: (one: T["one"]) => Cents,
+): T | undefined {
+  // So many whole periods of its rent, which is how rent comes.
+  const isItsRent = ({ one, amount }: T): boolean => {
+    const rent = rentOn(one.tenancy.rents, date < one.tenancy.start ? one.tenancy.start : date);
+    return rent > 0 && amount > 0 && amount % rent === 0;
+  };
+  // Nobody else's tenancy has begun: it is the earlier one's, up to what is owed.
+  const begun = could.filter(({ one }) => one.tenancy.start <= date);
+  const only = begun.length === 1 ? begun[0] : undefined;
+  if (only !== undefined) {
+    const { end, rents } = only.one.tenancy;
+    // A last payment of the usual rent, for a last period that ran short, too.
+    if (end === undefined || only.amount <= owes(only.one) || only.amount === rentOn(rents, date)) return only;
+  }
+  const fits = could.filter((c) => isItsRent(c) || (c.one.tenancy.end !== undefined && c.amount === owes(c.one)));
+  return fits.length === 1 ? fits[0] : undefined;
+}
+
+/** Rent received for a tenancy by itself, from what the books posted to its accounts. */
+export function rentReceipts(tenancy: Tenancy, journals: readonly PostedJournal[]): RentPaid[] {
+  return shareRent([tenancy], journals).paid.get(tenancy.id) ?? [];
+}
+
+/**
+ * Tenancies whose rent is taken from an account another tenancy's is too,
+ * with no words to tell theirs by. Each is named with the ones it shares with.
+ */
+export function rentWithoutWords(tenancies: readonly Tenancy[]): Map<string, Tenancy[]> {
+  const out = new Map<string, Tenancy[]>();
+  const open = (t: Tenancy): Set<string> =>
+    new Set(rentSources(t).filter((s) => wordsOf(s.mentioning).length === 0).flatMap((s) => s.accounts.map((c) => c.trim())));
+  const any = (t: Tenancy): string[] => rentSources(t).flatMap((s) => s.accounts.map((c) => c.trim()));
+  for (const t of tenancies) {
+    const wide = open(t);
+    if (wide.size === 0) continue;
+    const others = tenancies.filter((o) => o.id !== t.id && any(o).some((code) => wide.has(code)));
+    if (others.length > 0) out.set(t.id, others);
+  }
+  return out;
+}
+
+/** The rent that fell due up to and including a day, period by period. */
+function duesTo(tenancy: Tenancy, last: IsoDate): { due: IsoDate; next: IsoDate; amount: Cents }[] {
   const dues: { due: IsoDate; next: IsoDate; amount: Cents }[] = [];
   for (let n = 0; n < 5_000; n++) {
     const due = rentDueDate(tenancy.start, tenancy.frequency, n);
@@ -230,6 +346,29 @@ export function rentPosition(
     }
     dues.push({ due, next, amount });
   }
+  return dues;
+}
+
+/**
+ * Where a tenancy stands on a date.
+ *
+ * Each period's rent is due on its first day. What was paid is set against
+ * what was due, oldest first, so the balance says how far behind or ahead the
+ * tenant is, and `paidTo` the last day their payments cover.
+ */
+export function rentPosition(
+  tenancy: Tenancy,
+  journals: readonly PostedJournal[],
+  asAt: IsoDate,
+  /** The other tenancies of these books: a payment that is theirs is not this one's too. */
+  others: readonly Tenancy[] = [],
+): RentPosition {
+  const notes: string[] = [];
+  const shared = shareRent([tenancy, ...others.filter((t) => t.id !== tenancy.id)], journals);
+  const receipts = (shared.paid.get(tenancy.id) ?? []).filter((r) => r.date <= asAt);
+  const last = tenancy.end !== undefined && tenancy.end < asAt ? tenancy.end : asAt;
+
+  const dues = duesTo(tenancy, last);
 
   let due = 0;
   let paid = 0;
@@ -283,6 +422,7 @@ export function rentPosition(
     paidTo,
     periodsBehind: current > 0 ? Math.round((balance / current) * 10) / 10 : 0,
     receipts,
+    unclear: shared.unclear.filter((u) => u.receipt.date <= asAt && u.tenancies.includes(tenancy.id)),
     notes,
   };
 }

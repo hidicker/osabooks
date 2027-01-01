@@ -1,6 +1,6 @@
 import { canonicalType, isCostOfSalesType, isCostType, isIncomeType, isProfitAndLossType, placeOfType } from "./account-types.js";
 import type { FixedAsset } from "./assets.js";
-import { investmentBoostOf } from "./assets.js";
+import { depreciationSchedule } from "./assets.js";
 import type { OpeningBalances } from "./balance-sheet.js";
 import type { Account } from "./chart.js";
 import type { IsoDate } from "./dates.js";
@@ -156,6 +156,36 @@ export function isShareholderCurrentAccount(
 }
 
 /**
+ * What somebody has confirmed about an account being a shareholder's: yes, no
+ * (it was confirmed as something else, a loan say), or undefined where only
+ * its name can say.
+ */
+export function shareholderAccountConfirmed(
+  account: Pick<Account, "shareholderCurrentAccount" | "detailType">,
+): boolean | undefined {
+  if (account.shareholderCurrentAccount !== undefined) return account.shareholderCurrentAccount;
+  switch (account.detailType) {
+    case "shareholder_current":
+      return true;
+    // Funds put in and drawings are part of it in a company: by their names.
+    case undefined:
+    case "standard":
+    case "owner_drawings":
+    case "owner_capital":
+      return undefined;
+    default:
+      return false;
+  }
+}
+
+/** Whether an account is part of a shareholder's current account: as confirmed, else by its name. The one test every report uses. */
+export function isShareholderAccount(
+  account: Pick<Account, "code" | "name" | "type" | "shareholderCurrentAccount" | "detailType">,
+): boolean {
+  return isShareholderCurrentAccount(account.code, account.name, account.type ?? "", shareholderAccountConfirmed(account));
+}
+
+/**
  * Which IR10 box an account belongs to, or null when it belongs to none.
  *
  * `balance` is the account's closing balance, debit positive, and is consulted
@@ -173,6 +203,8 @@ export function ir10BoxForAccount(
   type = "",
   balance: Cents = 0,
   name = "",
+  /** What was confirmed of its being a shareholder's current account: see `shareholderAccountConfirmed`. */
+  shareholder?: boolean,
 ): number | null {
   const c = String(code).trim();
   const digits = /(\d{3,4})/.exec(c)?.[1] ?? c;
@@ -267,7 +299,7 @@ export function ir10BoxForAccount(
 
   // --- Liabilities. A shareholder's current account first: it can be typed as
   // a loan, a non-current liability or equity, and is none of those here. ---
-  if (shareholderAccount(digits, n, t)) return 47;
+  if (shareholder ?? shareholderAccount(digits, n, t)) return 47;
   if (digits === "800" || t === "accounts payable" || t === "unpaid expense claims") return 45;
   if (t.includes("liability") && /provision/.test(n)) return 44;
   if (t === "current liability" && /\bloan\b/.test(n)) return 46;
@@ -396,7 +428,8 @@ export function ir10Summary(options: Ir10Options): Ir10Summary {
     const isProfitAndLoss = isProfitAndLossType(type);
     const balance = closing.get(code) ?? 0;
     const moved = movement.get(code) ?? 0;
-    const box = ir10BoxForAccount(code, type, balance, name);
+    const shareholder = account === undefined ? undefined : shareholderAccountConfirmed(account);
+    const box = ir10BoxForAccount(code, type, balance, name, shareholder);
     if (box === null) continue;
 
     if (isProfitAndLoss) {
@@ -414,7 +447,7 @@ export function ir10Summary(options: Ir10Options): Ir10Summary {
       continue;
     }
 
-    if (box === 47 && shareholderAccount(digits, name.toLowerCase(), klass)) {
+    if (box === 47 && (shareholder ?? shareholderAccount(digits, name.toLowerCase(), klass))) {
       currentAccounts -= balance;
       if (/drawing/i.test(name)) drawings += moved;
       // Equity rather than a liability: left to owners equity, which is worked
@@ -447,14 +480,15 @@ export function ir10Summary(options: Ir10Options): Ir10Summary {
     date !== null && date >= yearStarting && date <= yearEnding;
   let additions = 0;
   let disposals = 0;
-  let boost = 0;
   for (const asset of options.assets ?? []) {
     if (inYear(asset.purchased)) additions += asset.cost;
-    // Investment Boost, claimed in the year the asset was first available for
-    // use -- not where it went again that year, which takes no depreciation.
-    if (inYear(asset.depreciationFrom) && !inYear(asset.disposed) && !/^draft$/i.test(asset.status.trim())) boost += investmentBoostOf(asset);
     if (inYear(asset.disposed)) disposals += options.proceeds?.[asset.number] ?? 0;
   }
+
+  // Box 60 is the depreciation schedule's own Investment Boost. Worked out again
+  // here under conditions of its own, it disagreed with the schedule filed
+  // beside it for an asset sold, or written off, the year it was bought.
+  const boost = depreciationSchedule(options.assets ?? [], { from: yearStarting, to: yearEnding }).totalInvestmentBoost;
 
   const dollars = (cents: Cents): Cents => Math.round(cents / 100) * 100 + 0;
   const amounts = new Map<number, Cents>();

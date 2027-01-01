@@ -1,6 +1,6 @@
 import { redraw } from "../app.js";
 import { persistRules, recomputeVariance, reclassify, record } from "../books.js";
-import { KIND_LABELS, MAX_EVENTS, canReverse, isCreditNoteLinks, isGlUpgrade, movableBooks, reverse, reverseRule } from "../events.js";
+import { KIND_LABELS, MAX_EVENTS, canReverse, isCreditNoteLinks, isGlUpgrade, movableBooks, reverse, reverseAlso, reverseRule } from "../events.js";
 import type { DepositHeld, LedgerEvent } from "../events.js";
 import type { RuleFileShape } from "../rules-ui.js";
 import { $, state } from "../state.js";
@@ -14,7 +14,7 @@ import { voidDocument } from "./invoices.js";
 import { deleteFile } from "../files.js";
 import { accountInUse, renameAccountBack } from "./entities.js";
 import { postedJournals } from "../books.js";
-import { daysWork, formatAmount, localDay, moveStillHolds, sourceIdsOf, transactionIdsIn, localStamp } from "@nzosa/core";
+import { documentKey, daysWork, formatAmount, localDay, moveStillHolds, sourceIdsOf, transactionIdsIn, localStamp } from "@nzosa/core";
 import type { MoveSnapshot } from "@nzosa/core";
 import type { PostedJournal } from "@nzosa/core";
 import { amountCell, nameCell } from "../ui.js";
@@ -98,6 +98,10 @@ The ${event.kind === "codingBatch" || event.kind === "transferBatch" ? "lines go
     if (now !== undefined && isPosted(now)) {
       if (!(await voidDocument(now, { ask: true, why: "undone from History" }))) return;
     }
+    if (event.also !== undefined) {
+      state.ledger = reverseAlso(state.ledger, event, postingAuthor());
+      state.persistent = await save(state.ledger);
+    }
     await markUndone(event);
     reclassify();
     redraw("history");
@@ -111,6 +115,14 @@ The ${event.kind === "codingBatch" || event.kind === "transferBatch" ? "lines go
       .filter((i): i is Invoice => i !== undefined && isPosted(i));
     for (const one of posted) {
       if (!(await voidDocument(one, { ask: true, why: "undone from History" }))) return;
+    }
+    if (posted.length < made.length || event.also !== undefined) {
+      // The drafts among them go, as making them is undone; those put in the
+      // books since are voided above and stay listed.
+      const voided = new Set(posted.map((i) => documentKey(i)));
+      const left = { ...event, after: made.filter((i) => !voided.has(documentKey(i))) };
+      state.ledger = reverse(state.ledger, left, postingAuthor());
+      state.persistent = await save(state.ledger);
     }
     await markUndone(event);
     reclassify();
@@ -288,7 +300,7 @@ export function renderHistory(): void {
   const table = document.createElement("table");
   table.className = "report-table owner-table";
   const head = document.createElement("thead");
-  head.innerHTML = "<tr><th>When</th><th>Who</th><th>What</th><th>Change</th><th></th></tr>";
+  head.innerHTML = "<tr><th>When</th><th>Who</th><th class='report-name'>What</th><th class='report-name'>Change</th><th></th></tr>";
   const tbody = document.createElement("tbody");
 
   for (const event of shown) {

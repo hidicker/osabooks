@@ -19,6 +19,7 @@ import {
 import type { Cents, Entity, Ir9Class, Ir9Inputs } from "@nzosa/core";
 import { taxYearEnd, taxYearEndSaid, taxYearStart } from "../tax-year.js";
 import { unconfirmedFor, unconfirmedWarning } from "./grants-page.js";
+import { openMyirCopyView, type MyirCopyRow } from "./myir-copy-ui.js";
 import { booksCurrency, booksMoney } from "../country.js";
 
 /**
@@ -196,6 +197,14 @@ export function renderIr9Page(): void {
         patch({ privateBenefit: v }, "IR9: private benefit"),
       ),
     );
+    if (inputs.privateBenefit === true) {
+      body.append(
+        note(
+          "So its income is not exempt, and it files. The $1,000 deduction for non-profit bodies is not given either: a body whose " +
+            "funds can go to its members' private benefit is not one. If that is wrong, untick the line above.",
+        ),
+      );
+    }
   }
   if (sheet.exempt) {
     const card = document.createElement("div");
@@ -355,6 +364,31 @@ export function renderIr9Page(): void {
     body.append(note(`A loss of $${money(-sheet.box.taxableIncome)} is carried forward to next year.`));
   }
 
+  const copyIr9 = document.createElement("button");
+  copyIr9.type = "button";
+  copyIr9.className = "primary";
+  copyIr9.textContent = "Copy for myIR";
+  copyIr9.addEventListener("click", () => {
+    const worked = new Set(["14D", "14F", "15", "17", "19"]);
+    const copyRows: MyirCopyRow[] = rows.map((r) => ({
+      section: "IR9",
+      box: `Box ${r.box}`,
+      label: r.label,
+      amount: r.amount,
+      calculated: worked.has(r.box),
+    }));
+    if (sheet.tax !== null) copyRows.push({ section: "IR9", box: "Box 20", label: "Tax on taxable income", amount: sheet.tax, calculated: true });
+    openMyirCopyView({
+      title: `IR9 — ${entity.name} (FY${year})`,
+      subtitle: `Year ending ${taxYearEndSaid(year)}`,
+      whereInMyir: "In myIR: Income Tax -> File IR9 return",
+      wholeDollars: false,
+      hideZeroByDefault: true,
+      unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
+      rows: copyRows,
+    });
+  });
+
   const save = document.createElement("button");
   save.type = "button";
   save.textContent = "Download the worksheet (CSV)";
@@ -363,7 +397,10 @@ export function renderIr9Page(): void {
     const text = lines.map((row) => row.map((cell) => spreadsheetCell(cell)).join(",")).join("\r\n");
     download(text, `ir9-worksheet-${year}.csv`, "text/csv");
   });
-  body.append(save);
+  const actions = document.createElement("div");
+  actions.className = "page-actions";
+  actions.append(copyIr9, save);
+  body.append(actions);
 
   body.append(
     note(

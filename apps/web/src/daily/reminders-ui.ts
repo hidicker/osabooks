@@ -6,7 +6,7 @@ import { state } from "../state.js";
 import { backendKind, readRemindersPart, save as saveLedger } from "../store.js";
 import type { BookSettings } from "../store.js";
 import { askOnPage, note } from "../ui.js";
-import { parseAmount } from "@nzosa/core";
+import { parseAmount, withReminded } from "@nzosa/core";
 import { sendStatement } from "./contacts-page.js";
 
 /**
@@ -178,7 +178,7 @@ export function remindersPanel(): HTMLElement {
       open.textContent = "Open the email";
       open.addEventListener("click", () => {
         if (!sendStatement(one.customer, "reminder", one.email)) return;
-        const sent = { ...(state.ledger.remindersSent ?? {}), ...stages };
+        const sent = withReminded(state.ledger.remindersSent ?? {}, stages);
         state.ledger = { ...state.ledger, remindersSent: sent };
         void saveLedger(state.ledger).then(() => redraw("settings"));
       });

@@ -1,3 +1,4 @@
+import { withoutAccents } from "./text.js";
 import type { Cents } from "./money.js";
 import type { Transaction } from "./types.js";
 import { normaliseAccountNumber } from "./accounts.js";
@@ -107,14 +108,14 @@ export function keywordFor(transaction: Transaction): string {
         ? transaction.particulars
         : transaction.reference;
 
-  const cleaned = source
+  const cleaned = withoutAccents(source)
     .toUpperCase()
     // Long digit runs are references, wherever they sit. `GOOGLE ADS1752102256`
     // has to become `GOOGLE ADS`, or the rule matches this charge and never
     // next month's.
     .replace(/[0-9]{3,}/g, " ")
     .replace(/\b[0-9][0-9A-Z-]{2,}\b/g, " ")
-    .replace(/[^A-Z0-9&' -]+/g, " ")
+    .replace(/[^\p{L}\p{N}&' -]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -238,7 +239,8 @@ export function inferRules(
     }
 
     const keyword = keywordFor(example.transaction);
-    if (keyword.length < 3) continue;
+    // Two letters of A to Z are an abbreviation; two Korean syllables are a name.
+    if (keyword.length < (/^[\x00-\x7f]*$/.test(keyword) ? 3 : 2)) continue;
 
     const entry = byKeyword.get(keyword) ?? {
       codes: new Map<string, number>(),

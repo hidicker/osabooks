@@ -1,3 +1,4 @@
+import { withoutAccents } from "./text.js";
 import type { Cents } from "./money.js";
 import type { Transaction } from "./types.js";
 import type { Overrides } from "./overrides.js";
@@ -292,9 +293,13 @@ export function ruleMatches(
  * interest *received* was suggested as a rental's interest *paid*.
  */
 export function keywordMatches(haystack: string, keyword: string, anyOrder = false): boolean {
+  if (keyword.trim() === "") return true;
   const wanted = matchText(keyword);
+  // Nothing but punctuation is nothing to look for. Empty text is found in
+  // everything, so such a rule matched every line on the books (F67).
+  if (wanted === "") return false;
   if (!anyOrder) return haystack.includes(wanted);
-  const words = haystack.split(" ");
+  const words = haystack.split(/[ \n]/);
   return wanted
     .split(" ")
     .filter((w) => w !== "")
@@ -366,18 +371,41 @@ function describeRule(rule: CategoryRule): string {
  * Only punctuation is folded, never digits: a keyword may legitimately hold a
  * number -- `MITRE 10`, `INV-4021` -- and stripping those would break rules
  * that work today to fix ones that never did.
+ *
+ * Every script's letters are kept, and accents dropped. Only A to Z were, so a
+ * keyword in Korean folded to nothing and matched every line, and "Pōneke" was
+ * a different name from "PONEKE" (F67).
  */
 export function matchText(text: string): string {
   const known = matchTexts.get(text);
   if (known !== undefined) return known;
-  const tidy = text
+  const tidy = withoutAccents(text)
     .toUpperCase()
-    .replace(/[^A-Z0-9&' -]+/g, " ")
+    .replace(/[^\p{L}\p{N}&' -]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
   if (matchTexts.size >= 20_000) matchTexts.clear();
   matchTexts.set(text, tidy);
   return tidy;
+}
+
+/**
+ * A line's text, ready for a keyword to be looked for in it.
+ *
+ * Folded as `matchText` folds it, and, where the text has letters outside A to
+ * Z, as it was folded before those were kept: a rule written then from
+ * "Pōneke Cafe" says `NEKE CAFE`, and goes on matching the lines it was
+ * written for. On a line of its own, so no keyword runs from one into the other.
+ */
+export function searchableText(text: string): string {
+  const folded = matchText(text);
+  if (/^[\x00-\x7f]*$/.test(text)) return folded;
+  const asBefore = text
+    .toUpperCase()
+    .replace(/[^A-Z0-9&' -]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return asBefore === "" || asBefore === folded ? folded : `${folded}\n${asBefore}`;
 }
 
 /**
@@ -397,7 +425,7 @@ function fieldsMatch(
   where: NonNullable<CategoryRule["where"]>,
 ): boolean {
   const has = (value: string | undefined, wanted: string | undefined): boolean =>
-    wanted === undefined || matchText(value ?? "").includes(matchText(wanted));
+    wanted === undefined || keywordMatches(searchableText(value ?? ""), wanted);
   // An account number is matched as a number rather than as text: the suffix
   // is padded differently by different feeds, and folding punctuation would
   // make `0011` match `00110`.
@@ -416,7 +444,7 @@ function fieldsMatch(
 
 /** Everything a keyword could reasonably be looked for in, upper-cased once. */
 function searchText(transaction: Transaction): string {
-  return matchText(
+  return searchableText(
     [
       transaction.otherParty,
       transaction.particulars,

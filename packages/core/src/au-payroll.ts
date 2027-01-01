@@ -214,7 +214,9 @@ export function auPaygEstimate(gross: Cents, employee: AuEmployee, payDate: IsoD
     const base = auResidentTax(annual, year);
     if (base === null) return null;
     const lito = auLowIncomeOffset(annual, year) ?? 0;
-    tax = Math.max(0, base - lito) + medicareLevy(annual, year);
+    const levy = medicareLevy(annual, year);
+    if (levy === null) return null;
+    tax = Math.max(0, base - lito) + levy;
   } else {
     // No tax-free threshold from this employer: taxed from the first dollar,
     // as though it is claimed against other income, with the full levy.
@@ -245,22 +247,44 @@ export function studyLoanRepayment(income: Cents, payDate: IsoDate): Cents {
   return Math.round((income - 6_700_000) * 0.15);
 }
 
-/** The super guarantee rate for a payday: 11.5% in 2024-25, 12% from 1 July 2025. */
+/**
+ * The super guarantee by financial year: the rate, and the most earnings it is
+ * owed on -- a quarter's until 2025-26, a year's from 2026-27. The rate stays
+ * at 12% from 2025-26 by law.
+ */
+const SUPER_BY_YEAR: readonly { from: IsoDate; rate: number; most: Cents }[] = [
+  { from: "2026-07-01", rate: 0.12, most: 27_083_000 },
+  { from: "2025-07-01", rate: 0.12, most: 6_250_000 },
+  { from: "2024-07-01", rate: 0.115, most: 6_507_000 },
+  { from: "2023-07-01", rate: 0.11, most: 6_227_000 },
+];
+const superYear = (payDate: IsoDate): { rate: number; most: Cents } => {
+  const held = SUPER_BY_YEAR.find((y) => payDate >= y.from);
+  if (held === undefined) throw new RangeError(superNotHeld(payDate) ?? "");
+  return held;
+};
+
+/** Why a pay on this date cannot have its super worked out, or null. Asked before `auPayLine`, which refuses such a date. */
+export function superNotHeld(payDate: IsoDate): string | null {
+  return payDate >= "2023-07-01" ? null : "Super is worked out for paydays from 1 July 2023. Give a later payday.";
+}
+
+/** The super guarantee rate for a payday. */
 export function sgRate(payDate: IsoDate): number {
-  return payDate >= "2025-07-01" ? 0.12 : 0.115;
+  return superYear(payDate).rate;
 }
 
 /**
  * The super guarantee on a pay. From 1 July 2026 the maximum contribution
  * base is annual -- $270,830 of qualifying earnings a year -- so the pay that
  * crosses it attracts SG only on the part beneath, and later pays none. Before
- * then it was $62,500 a quarter (2025-26). `earnedBefore` is the employee's
+ * then it was a quarterly figure, such as $62,500 in 2025-26. `earnedBefore` is the employee's
  * qualifying earnings already paid in the same year (or quarter, before
  * 2026-27).
  */
 export function superGuarantee(gross: Cents, earnedBefore: Cents, payDate: IsoDate): Cents {
   if (gross <= 0) return 0;
-  const base = payDate >= "2026-07-01" ? 27_083_000 : 6_250_000;
+  const base = superYear(payDate).most;
   const room = Math.max(0, base - earnedBefore);
   return Math.round(Math.min(gross, room) * sgRate(payDate));
 }

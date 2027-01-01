@@ -7,7 +7,7 @@ import { state } from "./state.js";
 import { savePart } from "./store.js";
 import { emptyEntityModel, isForeign } from "@nzosa/core";
 import type { JurisdictionId } from "@nzosa/core";
-import { booksCountry } from "./country.js";
+import { booksCountry, sayTax } from "./country.js";
 
 /**
  * Modules: what a set of books uses, so the rest can stay out of the way.
@@ -435,6 +435,8 @@ export interface ModulePreset {
   what: string;
   on: readonly ModuleId[];
   countries?: readonly JurisdictionId[];
+  /** `what` outside New Zealand, where a page it names does not exist; "GST" in it is said as the country says it. */
+  whatElsewhere?: string;
 }
 
 const MIGRATION_MODULES: ReadonlySet<ModuleId> = new Set(["xero", "sheet"]);
@@ -464,6 +466,7 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
     id: "sole-trader",
     name: "Sole trader / Contractor",
     what: "Invoices, customers and fixed assets, without GST returns or payroll.",
+    whatElsewhere: "Invoices, customers and fixed assets, without payroll.",
     on: ["business", "contacts", "assets"],
   },
   {
@@ -477,6 +480,7 @@ export const MODULE_PRESETS: readonly ModulePreset[] = [
     id: "company",
     name: "Trading company",
     what: "Invoices, bills, customers, fixed assets, GST and company tax.",
+    whatElsewhere: "Invoices, bills, customers, fixed assets and GST.",
     on: ["business", "company", "contacts", "assets", "gst", "vehicle"],
   },
   {
@@ -536,30 +540,41 @@ export function presetsHere(): readonly ModulePreset[] {
   return MODULE_PRESETS.filter((p) => p.countries === undefined || p.countries.includes(here));
 }
 
-/** Whether the books' current non-migration modules match this profile. */
-export function presetMatches(preset: ModulePreset): boolean {
-  const want = new Set(preset.on);
-  for (const m of modulesHere()) {
-    if (MIGRATION_MODULES.has(m.id)) continue;
-    if (moduleOn(m.id) !== want.has(m.id)) return false;
-  }
-  return true;
+/** What a profile says it is, in these books' country. */
+export function presetWhat(preset: ModulePreset): string {
+  return booksCountry().id === "nz" || preset.whatElsewhere === undefined ? preset.what : sayTax(preset.whatElsewhere);
 }
 
-/** Apply a starting profile in one save, preserving migration modules (`xero`, `sheet`). */
+/**
+ * The modules the profiles choose between: every one some profile turns on.
+ *
+ * A module no profile names is none of their business, and stays as the books
+ * or the person have it. Turned off for not being listed, Statement
+ * reconciliation went from American and Australian books, where it is on from
+ * the start, with any profile at all (F55).
+ */
+const PROFILE_MODULES: ReadonlySet<ModuleId> = new Set(MODULE_PRESETS.flatMap((p) => p.on));
+function profileModulesHere(): readonly ModuleInfo[] {
+  return modulesHere().filter((m) => PROFILE_MODULES.has(m.id) && !MIGRATION_MODULES.has(m.id));
+}
+
+/** The modules on now that this profile would turn off. */
+export function presetTurnsOff(preset: ModulePreset): readonly ModuleInfo[] {
+  return profileModulesHere().filter((m) => moduleOn(m.id) && !preset.on.includes(m.id));
+}
+
+/** Whether the modules the profiles choose between are as this one has them. */
+export function presetMatches(preset: ModulePreset): boolean {
+  return profileModulesHere().every((m) => moduleOn(m.id) === preset.on.includes(m.id));
+}
+
+/** Apply a starting profile in one save. A module the profiles do not choose between keeps its own setting. */
 export async function applyPreset(presetId: string): Promise<void> {
   const preset = presetsHere().find((p) => p.id === presetId);
   if (preset === undefined) return;
   const before = state.ledger.modules ?? {};
-  const after: Partial<Record<ModuleId, boolean>> = {};
-  for (const id of MIGRATION_MODULES) {
-    if (before[id] !== undefined) after[id] = before[id];
-  }
-  const want = new Set(preset.on);
-  for (const m of modulesHere()) {
-    if (MIGRATION_MODULES.has(m.id)) continue;
-    after[m.id] = want.has(m.id);
-  }
+  const after: Partial<Record<ModuleId, boolean>> = { ...before };
+  for (const m of profileModulesHere()) after[m.id] = preset.on.includes(m.id);
   state.ledger = { ...state.ledger, modules: after };
   state.persistent = await savePart(state.ledger);
   await record("modules", `Profile: ${preset.name}`, before, after);
@@ -707,14 +722,11 @@ export function modulesPanel(redraw: () => void, only?: readonly ModuleId[], ope
         }
         const what = document.createElement("span");
         what.className = "module-what";
-        what.textContent = preset.what;
+        what.textContent = presetWhat(preset);
         btn.append(top, what);
         btn.addEventListener("click", () => {
           void (async () => {
-            const want = new Set(preset.on);
-            const turningOff = modulesHere()
-              .filter((m) => !MIGRATION_MODULES.has(m.id) && moduleOn(m.id) && !want.has(m.id))
-              .map((m) => m.name);
+            const turningOff = presetTurnsOff(preset).map((m) => m.name);
             if (turningOff.length > 0) {
               const ok = await askOnPage(
                 `Switch to "${preset.name}"?\n\nThis will hide: ${turningOff.join(", ")}.\n\n` +

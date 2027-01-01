@@ -1,12 +1,12 @@
-import { isCostOfSalesType, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
-import { newStockShortfalls, stockShortfalls } from "@nzosa/core";
+import { isCostOfSalesType, searchFold, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
+import { isReturnCost, newStockShortfalls, stockShortfalls } from "@nzosa/core";
 import { provisionalDueDates } from "@nzosa/core";
 import { redraw, showPage } from "./app.js";
 import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, type ReturnsOf,
   betweenEntityJournals,
   lineOwners,
   isSeparatePerson,
-  isShareholderCurrentAccount,
+  shareholderAccountsIn,
   shareholderSchedule,
   splitByShareholding,
   bankOwner as coreBankOwner,
@@ -19,16 +19,17 @@ import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, 
   localStamp,
   documentKey,
   documentNumberOf,
+  storedFor,
   namesInvoice,
   historicalAccountIn,
   owingAtStart,
   openingDocumentJournals,
 } from "@nzosa/core";
 import type { CarriesGst, OpeningFromDocuments, PostLedgerOptions } from "@nzosa/core";
-import type { DocumentKey } from "@nzosa/core";
+import type { DocumentKey, LedgerEntry } from "@nzosa/core";
 import type { FixedAsset, StockAdjustment } from "@nzosa/core";
 import { appendEvent, makeEvent } from "./events.js";
-import type { EventKind } from "./events.js";
+import type { EventKind, EventPart } from "./events.js";
 import { knownCodes, suggest, transferCandidates } from "./reconcile.js";
 import type { Suggestion } from "./reconcile.js";
 import { describeRules } from "./rules-ui.js";
@@ -43,7 +44,7 @@ import { clearStore, emptyLedger, partChanged, save, saveEvents, savePart, saveR
 import { takeLockedMove } from "./locked-changes.js";
 import { currentSession } from "./cloud.js";
 import { accountingDocument, accountingLines, accountingSplitParts, exchangeAccounts, fxRates, paymentInDocumentCurrency } from "./fx-books.js";
-import { activeEntries, documentRevaluationJournals, entriesForSource, isForeign, PostedLedgerError, postedPartToJournals, realisedFxJournals, revaluationJournals, relabelOpeningBalances } from "@nzosa/core";
+import { accountingInvoiceAsPosted, activeEntries, controlSign, creditPayments as coreCreditPayments, documentRevaluationJournals, entriesForSource, isForeign, PostedLedgerError, postedPartToJournals, realisedFxJournals, revaluationJournals, relabelOpeningBalances } from "@nzosa/core";
 import type { PostedWatermarks } from "@nzosa/core";
 import type { DocumentPayment } from "@nzosa/core";
 import type { StoredLedger } from "./store.js";
@@ -648,7 +649,7 @@ export function reconcileRows(): { all: Suggestion[]; shown: Suggestion[] } {
    // the row shows collapsed whitespace. A bank pads its fields -- the payee is
   // stored as "Bright   Valley" and drawn as "Bright Valley" -- so typing what is on
   // screen found nothing at all.
-  const collapse = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+  const collapse = (text: string): string => searchFold(text.replace(/\s+/g, " ").trim());
   const needle = collapse(state.reconcileSearch);
 
   /**
@@ -732,7 +733,7 @@ export function reconcileRows(): { all: Suggestion[]; shown: Suggestion[] } {
       if (same(t.amount) || parts.some((p) => same(p.amount))) return true;
       // Or the number as a word of its own in what the bank wrote: "0159" in
       // a reference, an invoice's digits, a cheque number.
-      const words = collapse([t.otherParty, t.particulars ?? "", t.code ?? "", t.reference ?? "", String(t.extras?.["description"] ?? "")].join(" ")).split(/[^a-z0-9.,-]+/);
+      const words = collapse([t.otherParty, t.particulars ?? "", t.code ?? "", t.reference ?? "", String(t.extras?.["description"] ?? "")].join(" ")).split(/[^\p{L}\p{N}.,-]+/u);
       return words.includes(needle);
     }
     // Everything shown on the row is searchable, including the reference and
@@ -801,9 +802,11 @@ export async function record(
   before: unknown,
   after: unknown,
   targetId?: string,
+  /** What else the same press changed: one row in History, undone together. */
+  also: readonly EventPart[] = [],
 ): Promise<void> {
   const actor = state.who.trim() || currentSession()?.email || "";
-  const event = makeEvent(actor, kind, summary, before, after, targetId);
+  const event = makeEvent(actor, kind, summary, before, after, targetId, also);
   state.events = appendEvent(state.events, event);
   if (!(await saveEvents(state.events))) state.persistent = false;
   // A change into a period that had been locked goes on the books' own record,
@@ -1866,6 +1869,15 @@ export function firmInvoiceBalanceMap(): Map<DocumentKey, InvoiceBalance> {
  * and on each balance date for a bank account held in one. None for books
  * with nothing foreign, or with no exchange account in the chart yet.
  */
+/**
+ * Foreign credits used against other documents, as payments of both: each was
+ * booked at its own day's rate, so using one against the other leaves the
+ * difference in the control account unless it is cleared like any payment's.
+ */
+function creditPayments(foreignDocs: ReadonlyMap<DocumentKey, Invoice>): DocumentPayment[] {
+  return coreCreditPayments(foreignDocs, state.ledger.creditNotes ?? {}, state.ledger.creditAllocations ?? []);
+}
+
 function exchangeJournals(): PostedJournal[] {
   const books = booksCountry().currency;
   const accounts = exchangeAccounts();
@@ -1884,7 +1896,7 @@ function exchangeJournals(): PostedJournal[] {
       if (parent === undefined) continue;
       const amount = direct !== undefined ? direct.amount : (state.ledger.splits ?? {})[parent.id]?.[Number(id.slice(colon + 1)) - 1]?.amount;
       if (amount === undefined) continue;
-      payments.push({ invoice, date: parent.date, amount: Math.abs(amount), currency: parent.currency || books, id });
+      payments.push({ invoice, date: parent.date, amount: amount * controlSign(invoice), currency: parent.currency || books, id });
     }
     for (const invoice of foreignDocs.values()) {
       (invoice.paidOutside ?? []).forEach((p, i) => {
@@ -1892,6 +1904,7 @@ function exchangeJournals(): PostedJournal[] {
         payments.push({ invoice, date: p.date, amount: Math.abs(p.amount), currency: invoice.currency, id: `paid${i + 1}` });
       });
     }
+    payments.push(...creditPayments(foreignDocs));
   }
   const today = localToday();
   const balanceDates = bookYears().map((y) => taxYearEnd(y)).filter((d) => d <= today);
@@ -2275,13 +2288,7 @@ export function companyCurrentAccounts(everyCompany = false): { introducedCodes:
   if (chosen !== undefined && !isCompany(chosen)) return null;
   const companies = new Set((chosen !== undefined ? [chosen] : model.entities.filter(isCompany)).map((e) => e.id));
   if (companies.size === 0) return null;
-  const found = state.chart.filter(
-    (a) => isShareholderCurrentAccount(a.code, a.name, a.type ?? "") && companies.has(model.accounts[accountEntityKey(a)] ?? ""),
-  );
-  return {
-    introducedCodes: found.filter((a) => !/drawing/i.test(a.name)).map((a) => a.code),
-    drawingsCodes: found.filter((a) => /drawing/i.test(a.name)).map((a) => a.code),
-  };
+  return shareholderAccountsIn(state.chart, (a) => companies.has(model.accounts[accountEntityKey(a)] ?? ""));
 }
 
 /**
@@ -2302,20 +2309,15 @@ export function shareholderPositions(
   for (const company of model.entities) {
     const shareholders = company.shareholders ?? [];
     if (!isCompanyEntity(company) || shareholders.length === 0) continue;
-    const found = state.chart.filter(
-      (a) => isShareholderCurrentAccount(a.code, a.name, a.type ?? "") && model.accounts[accountEntityKey(a)] === company.id,
-    );
-    if (found.length === 0) continue;
+    const accounts = shareholderAccountsIn(state.chart, (a) => model.accounts[accountEntityKey(a)] === company.id);
+    if (accounts.introducedCodes.length + accounts.drawingsCodes.length === 0) continue;
     const schedule = shareholderSchedule({
       from,
       to,
       journals,
       ...(state.ledger.openingBalances ? { openingBalances: state.ledger.openingBalances } : {}),
       chart: state.chart,
-      accounts: {
-        introducedCodes: found.filter((a) => !/drawing/i.test(a.name)).map((a) => a.code),
-        drawingsCodes: found.filter((a) => /drawing/i.test(a.name)).map((a) => a.code),
-      },
+      accounts,
     });
     const own = Object.fromEntries(owners.filter((a) => a.entityId === company.id).map((a) => [a.code, a.person]));
     out.push({ entityId: company.id, schedule, parts: splitByShareholding(schedule, shareholders, own) });
@@ -2811,6 +2813,19 @@ function disposalJournals(options: {
 }
 
 /**
+ * Whether an asset's sale is in the books. Where entries are kept, by the entry
+ * that stands; where the books are worked out each time, by asking the code
+ * that works them out -- they hold no entry to find (F77).
+ */
+export function disposalInBooks(number: string): boolean {
+  const ref = `disposal:${number}`;
+  const posted = state.ledger.posted;
+  if (posted !== undefined && activeEntries(posted).some((e) => e.sourceRef === ref)) return true;
+  if (posted?.migratedAt !== undefined) return false;
+  return disposalJournals({ resolveAccount: (code) => ({ code, name: code }) }).some((j) => j.transactionId === ref);
+}
+
+/**
  * The years a disposal can post in beyond those the bank lines reach: every
  * year the books reach (invoices, journals, pay runs), and the year of a sale
  * already made. A sale dated after the last bank line was saved and never
@@ -3025,6 +3040,53 @@ export function chosenEntityName(): string {
   return (state.ledger.entities?.entities ?? []).find((e) => e.id === state.entityFilter)?.name ?? "";
 }
 
+let postedTotals: { of: unknown; byRef: Map<string, LedgerEntry[]> } | null = null;
+
+/** A document in the books' currency, at the rate it was posted at where it has been (P4, P9). */
+export function documentAsPosted(invoice: Invoice): Invoice {
+  const books = booksCountry().currency;
+  if (!isForeign(invoice.currency, books)) return invoice;
+  const posted = isPersistedGl(state.ledger) ? state.ledger.posted : undefined;
+  let total: Cents | undefined;
+  if (posted !== undefined) {
+    if (postedTotals === null || postedTotals.of !== posted) {
+      const byRef = new Map<string, LedgerEntry[]>();
+      for (const entry of Object.values(posted.entries)) {
+        if (entry.reversesId !== undefined || entry.id in posted.reversals || !entry.sourceRef.startsWith("doc:")) continue;
+        byRef.set(entry.sourceRef, [...(byRef.get(entry.sourceRef) ?? []), entry]);
+      }
+      postedTotals = { of: posted, byRef };
+    }
+    const control = documentControl(invoice)?.code;
+    // The document's own entry, not a payment, a cost of sale or an exchange difference.
+    const own = (postedTotals.byRef.get(`doc:${documentKey(invoice)}`) ?? []).find(
+      (e) => e.date === invoice.issued && (e.source === "invoice" || e.source === "bill") && e.lines.some((l) => l.accountCode === control),
+    );
+    if (own !== undefined) total = own.lines.filter((l) => l.accountCode === control).reduce((s, l) => s + l.amount, 0);
+  }
+  return accountingInvoiceAsPosted(invoice, books, fxRates(), total);
+}
+
+/**
+ * The documents a save is posting again now. Anything else already posted
+ * keeps the cost it was posted at (Principle P4).
+ */
+let postingAgain: ReadonlySet<string> = new Set();
+
+/**
+ * Whether a credit note's stock stays valued as it was before returns went out
+ * at cost on hand and came back at the cost on their invoice: one posted that
+ * way and not being posted again. Valued the new way
+ * here, the stock would no longer agree with the inventory account it is in.
+ */
+function returnAsPosted(credit: Invoice): boolean {
+  const key = documentKey(credit);
+  const posted = isPersistedGl(state.ledger) ? state.ledger.posted : undefined;
+  if (posted === undefined || postingAgain.has(key)) return false;
+  const entries = entriesForSource(posted, `doc:${key}`);
+  return entries.length > 0 && !entries.some((e) => isReturnCost(e.narration));
+}
+
 /** Each stocked product's invoices and bills, as the stock tracking reads them. */
 export function stockTracked(
   adjustments: readonly StockAdjustment[] = state.ledger.stockAdjustments ?? [],
@@ -3037,13 +3099,21 @@ export function stockTracked(
     invoices === undefined
       ? invoicesInPlay()
       : documentsInPlay([...invoices], booksStartKnown() as IsoDate | undefined, state.ledger.openingDocuments ?? []);
+  const links = state.ledger.creditNotes ?? {};
   const documents = inPlay
     .filter(isPosted)
+    // In the books' own money, as the ledger has them: a US$1,000 bill put
+    // 1,700 in Inventory and 1,000 in stock, and the 700 never came out.
+    .map(documentAsPosted)
     .map((i) => ({
       number: i.number,
       kind: i.kind,
       issued: i.issued,
       credit: isCreditDocument(i),
+      ...(isCreditDocument(i) && i.kind === "sales" && (storedFor(links, i) ?? "") !== ""
+        ? { creditsInvoice: documentNumberOf(storedFor(links, i) ?? "") }
+        : {}),
+      ...(isCreditDocument(i) && returnAsPosted(i) ? { asPosted: true } : {}),
       lines: i.lines.map((l) => ({
         ...(l.itemCode !== undefined ? { itemCode: l.itemCode } : {}),
         ...(l.quantity !== undefined ? { quantity: l.quantity } : {}),
@@ -3152,7 +3222,7 @@ function stockCostJournals(): PostedJournal[] {
     const desc = c.narration ?? `Stock sold, ${c.number}`;
     out.push({
       transactionId: c.transactionId,
-      ...(c.number !== "" ? { document: documentKey("sales", c.number) } : {}),
+      ...(c.number !== "" ? { document: documentKey(c.kind ?? "sales", c.number) } : {}),
       date: c.date as IsoDate,
       narration: c.narration ?? `Cost of stock sold on ${c.number}`,
       lines: [
@@ -3640,6 +3710,11 @@ export function bookYears(): number[] {
       return start !== undefined && i.issued < start ? [i.issued, start] : [i.issued];
     }),
   ];
+  // A document taken back out still has its entry and the reversal in the
+  // ledger: their year stays on offer, or nobody could open it to see them.
+  for (const entry of Object.values(state.ledger.posted?.entries ?? {})) {
+    if (entry.sourceRef?.startsWith("doc:") === true) dates.push(entry.date);
+  }
   const years = new Set(dates.filter((d) => d !== "").map((d) => taxYearOf(d)));
   for (const use of state.ledger.vehicleUse ?? []) years.add(use.year);
   // Books brought across with only their opening balances so far -- from a
@@ -4454,6 +4529,16 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
     for (const inv of [prevDocs.get(key), nextDocs.get(key)]) if (inv !== undefined) numbers.add(inv.number);
   }
 
+  // What a customer's credit note credits says what the stock on it comes back
+  // at, so a link made or changed posts that cost again. Not in a locked year:
+  // there the link is only which invoice it settles.
+  const lockedTo = ledger.lockDates?.year ?? "";
+  for (const key of changedKeys(prev.creditNotes, ledger.creditNotes)) {
+    const credit = nextDocs.get(key as DocumentKey) ?? [...nextDocs.values()].find((inv) => inv.number === key && isCreditDocument(inv));
+    if (credit === undefined || credit.kind !== "sales" || credit.issued <= lockedTo) continue;
+    if (credit.lines.some((l) => (l.itemCode ?? "") !== "")) want(`doc:${documentKey(credit)}`);
+  }
+
   for (const id of changedKeys(keyedById(prev.manualJournals), keyedById(ledger.manualJournals))) want(`manual:${id}`, `mj:${id}`);
   for (const id of changedKeys(keyedById(prev.payroll?.payRuns), keyedById(ledger.payroll?.payRuns))) want(`payroll:${id}`, `pay:nz:${id}`);
   for (const id of changedKeys(keyedById(prev.auPayroll?.payRuns), keyedById(ledger.auPayroll?.payRuns))) want(`au-payroll:${id}`, `pay:au:${id}`);
@@ -4473,6 +4558,7 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
 
   const held = state.ledger;
   state.ledger = ledger;
+  postingAgain = new Set([...refs.keys()].filter((r) => r.startsWith("doc:")).map((r) => r.slice(4)));
   let current = ledger;
   try {
     // Principle P9: refuse silent 1:1 posting when a changed foreign bank line
@@ -4574,6 +4660,8 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
     }
     state.ledger = held;
     throw err;
+  } finally {
+    postingAgain = new Set();
   }
   state.ledger = held;
 

@@ -18,7 +18,7 @@ import {
   parseProductList,
   splitAccountLabel,
   stockAdjustment,
-  stockAsAt,
+  stockAsAt, stockWithoutQuantity,
   stockValue,
 } from "@nzosa/core";
 import type { Item, StockAdjustment, StockAdjustmentReason, StockCount, StockMove } from "@nzosa/core";
@@ -852,6 +852,18 @@ function stockSection(body: HTMLElement): void {
     tbody.append(foot);
     table.append(tbody);
     body.append(table);
+
+    // None on hand is worth nothing: where it is not, the quantity looks right
+    // and the inventory account is not.
+    const adrift = stockWithoutQuantity(stocked, shown);
+    if (adrift.length > 0) {
+      const warn = document.createElement("p");
+      warn.className = "variance-note warn";
+      warn.textContent =
+        `Value with no stock behind it: ${adrift.map((a) => `${a.name} ${booksMoney(a.value)}`).join("; ")}. ` +
+        "See Movements for what left it there, then Count stock to put it to what is on hand.";
+      body.append(warn);
+    }
 
     // GL vs. Stock-on-hand reconciliation check (when all items use the default inventory account).
     const { inventory, cost } = stockAccounts();

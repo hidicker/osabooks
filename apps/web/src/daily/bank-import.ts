@@ -2042,13 +2042,19 @@ async function keepDailyBalances(sections: readonly BalanceSection[]): Promise<v
   state.persistent = await save(state.ledger);
 }
 
+/** The opening balances entered, for the first day the bank's balances cover. */
+export function openingForChecks(): { asAt: IsoDate; accounts: Readonly<Record<string, number>> } | undefined {
+  const held = state.ledger.openingBalances;
+  return held === undefined ? undefined : { asAt: held.asAt as IsoDate, accounts: held.accounts ?? {} };
+}
+
 let checksHeld: { ledger: unknown; checks: BalanceCheck[] } | null = null;
 
 /** The daily balances checked against the books as they are now. */
 export function balanceChecksNow(): BalanceCheck[] {
   if (checksHeld !== null && checksHeld.ledger === state.ledger) return checksHeld.checks;
   const kept = state.ledger.dailyBalances ?? [];
-  const checks = kept.length === 0 ? [] : checkDailyBalances(kept, state.ledger.transactions);
+  const checks = kept.length === 0 ? [] : checkDailyBalances(kept, state.ledger.transactions, openingForChecks());
   checksHeld = { ledger: state.ledger, checks };
   return checks;
 }

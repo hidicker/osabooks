@@ -8,7 +8,7 @@ import {
   type RouteParams,
 } from "./router.js";
 import { $, state } from "./state.js";
-import { openCloudBookId } from "./store.js";
+import { backendKind, ledgerId, openCloudBookId } from "./store.js";
 import { keepingFocus } from "./ui.js";
 
 /**
@@ -165,6 +165,10 @@ const BOOK_WIDE_PAGES = new Set([
   "rules", "currencies", "items", "time", "opening", "import",
 ]);
 
+export function isBookWide(page: string): boolean {
+  return BOOK_WIDE_PAGES.has(page);
+}
+
 export interface ShowPageOptions {
   /** Optional record identifier (e.g. invoice number, report kind, transaction id). */
   record?: string | undefined;
@@ -212,7 +216,8 @@ export function routeFor(page: string, record?: string): ParsedRoute {
     }
   }
   return {
-    ...(bookId !== "" ? { bookId } : {}),
+    // The books it is in, so the link opens there and not in whichever are open.
+    ...(bookId !== "" ? { bookId } : backendKind() === "folder" && ledgerId() !== "" ? { folderId: ledgerId() } : {}),
     page,
     ...(resolvedRecord !== undefined && resolvedRecord !== "" ? { record: resolvedRecord } : {}),
     params,

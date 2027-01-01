@@ -224,3 +224,72 @@ test("detailType decides Cash Flow and round-trips through default COAs", () => 
     );
   }
 });
+
+const book = {
+  types: { "200": "Revenue", "400": "Expense", "416": "Expense", "260": "Revenue", "610": "Current Asset", "720": "Fixed Asset", "721": "Fixed Asset", "800": "Current Liability", "820": "Current Liability", "900": "Non-current Liability", "980": "Equity" },
+  details: { "416": "depreciation_expense", "721": "accumulated_depreciation" },
+};
+const entry = (id, date, lines, source = "manual") => ({
+  transactionId: id, date, narration: id, source, taxBasis: "both",
+  lines: lines.map(([accountCode, amount]) => ({ accountCode, accountName: accountCode, amount, taxType: "NONE" })),
+});
+const both = (journals, over = {}) => {
+  const opts = {
+    journals, period: { from: "2025-04-01", to: "2026-03-31" }, banks: new Set(["bank1"]),
+    typeOf: (c) => book.types[c] ?? null, detailTypeOf: (c) => book.details[c], ...over,
+  };
+  for (const j of journals) assert.equal(j.lines.reduce((s, l) => s + l.amount, 0), 0, `${j.transactionId} balances`);
+  const direct = cashFlowFromJournals(opts);
+  const indirect = indirectCashFlowFromJournals(opts);
+  direct.sections.forEach((s, i) => assert.equal(indirect.sections[i].total, s.total, `${s.activity} is the same by both methods`));
+  for (const s of [...direct.sections, ...indirect.sections]) {
+    assert.equal(s.lines.reduce((t, l) => t + l.amount, 0) + (s.activity === "operating" ? direct.uncoded : 0), s.total);
+  }
+  return { direct, indirect, rows: new Map(indirect.sections[0].lines.map((l) => [l.label, l.amount])) };
+};
+
+test("F72: an asset sold does not turn depreciation negative, and its clearing is not cash", () => {
+  const { indirect, rows } = both([
+    entry("dep", "2026-03-31", [["416", 262568], ["721", -262568]], "depreciation"),
+    entry("sold", "2025-09-01", [["bank1", 2200000], ["720", -2200000]]),
+    entry("disposal", "2025-09-01", [["721", 320000], ["720", -200000], ["260", -120000]], "disposal"),
+  ]);
+  assert.equal(rows.get("Depreciation & amortisation (non-cash)"), 262568);
+  assert.equal(rows.get("Gains and losses on assets sold"), -120000);
+  assert.equal(indirect.sections[0].total, 0);
+  assert.equal(indirect.sections[1].total, 2200000);
+  assert.deepEqual(indirect.nonCash, [], "a sale's own clearing is not a non-cash purchase");
+});
+
+test("F72: an asset bought through a director's loan is in the note, not in investing or financing", () => {
+  const { indirect } = both([entry("van", "2025-06-01", [["720", 2400000], ["900", -2400000]])]);
+  assert.deepEqual(indirect.sections.map((s) => s.total), [0, 0, 0]);
+  assert.deepEqual(indirect.nonCash, [{ date: "2025-06-01", narration: "van", amount: 2400000 }]);
+});
+
+test("F72: operating is the same by both methods, whatever has no cash in it", () => {
+  const { rows } = both([
+    entry("sale", "2025-05-01", [["610", 115000], ["200", -100000], ["820", -15000]]),
+    entry("paid", "2025-06-01", [["bank1", 90000], ["610", -90000]]),
+    entry("asset on credit", "2025-06-02", [["720", 500000], ["400", 10000], ["820", 76500], ["800", -586500]]),
+    entry("part paid", "2025-07-02", [["800", 200000], ["bank1", -200000]]),
+    entry("sold on credit", "2025-07-03", [["610", 50000], ["721", 20000], ["720", -60000], ["260", -10000]], "disposal"),
+    entry("interest added to the loan", "2025-08-01", [["400", 7000], ["900", -7000]]),
+    entry("paid by the owner", "2025-08-02", [["800", 30000], ["980", -30000]]),
+    entry("loan to owner", "2025-08-03", [["900", 4000], ["980", -4000]]),
+    entry("mixed", "2025-08-04", [["bank1", -60000], ["720", 40000], ["400", 20000]]),
+    entry("not coded", "2025-08-05", [["bank1", -1234], ["", 1234]]),
+  ]);
+  assert.equal(rows.get("Other income and costs with no cash in them"), 7000);
+  assert.equal(rows.get("Gains and losses on assets sold"), -10000);
+});
+
+test("F73: an expense and an asset of one name are two rows under two headings", () => {
+  const names = { "400": "Vehicle", "720": "Vehicle" };
+  const { direct } = both(
+    [entry("van", "2025-06-01", [["720", 3000000], ["bank1", -3000000]]), entry("wof", "2025-07-01", [["400", 20000], ["bank1", -20000]])],
+    { nameOf: (c) => names[c] ?? c },
+  );
+  assert.deepEqual(direct.sections[0].lines, [{ label: "Vehicle (400)", amount: -20000 }]);
+  assert.deepEqual(direct.sections[1].lines, [{ label: "Vehicle (720)", amount: -3000000 }]);
+});

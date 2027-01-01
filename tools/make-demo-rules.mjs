@@ -46,8 +46,8 @@ const rules = {
     { priority: 70, keyword: "KOWHAI PROPERTY", code: coding("Shop: Property management"), note: "Letting fees" },
     // Insurance goes to two different places depending on which book it is in,
     // so the account is part of the condition rather than the keyword.
-    { priority: 80, keyword: "TASMAN INSURANCE", account: "02-1234-0056789-001", code: coding("Rental: Property insurance"), note: "Rental policy" },
-    { priority: 80, keyword: "TASMAN INSURANCE", account: "02-1234-0056789-002", code: coding("Shop: Insurance"), note: "Commercial property policy" },
+    { priority: 80, keyword: "TASMAN INSURANCE", account: "02-1234-0056781-001", code: coding("Rental: Property insurance"), note: "Rental policy" },
+    { priority: 80, keyword: "TASMAN INSURANCE", account: "02-1234-0056781-002", code: coding("Shop: Insurance"), note: "Commercial property policy" },
     { priority: 60, keyword: "TASMAN INSURANCE", code: coding("Insurance"), note: "Business policy" },
   ],
   defaults: [],

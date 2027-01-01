@@ -1,3 +1,4 @@
+import { unconfirmedFor } from "./grants-page.js";
 import { isCostType, isIncomeType, isProfitAndLossType, canonicalType } from "@nzosa/core";
 import { renderAuRentalSchedule, renderAuTax, renderBas, renderContractors, renderKrBusiness, renderKrRental, renderKrTax, renderKrVat, renderScheduleC, renderBudgetVsActual, renderProfitByClass, renderProfitByJob, renderPayrollTax, renderSalesTax, renderScheduleE, renderUsTax } from "./country-reports.js";
 import { attachmentsControl } from "./attachments-ui.js";
@@ -19,6 +20,8 @@ import { anyModuleOn, moduleOn, previousSystem } from "../modules.js";
 import { agedCsv, agedFor, agedTotal, renderAged } from "./aged-report.js";
 import { openLenderPack } from "./lender-pack.js";
 import { renderBankReconcile, bankReconcileCsv } from "./bank-reconcile-report.js";
+import type { Account, RentalHeading } from "@nzosa/core";
+import { confirmRentalHeading } from "./subtype-review.js";
 import { redraw, routeFor, showPage, syncCurrentRoute } from "../app.js";
 import { copyRouteLink } from "../router.js";
 import { needsAttentionSection } from "./needs-attention.js";
@@ -70,7 +73,7 @@ import { accountingLines, currencyWarnings } from "../fx-books.js";
 import { monthlyColumns, rankedBars, statTiles } from "../charts.js";
 import { combobox } from "../combobox.js";
 import { $, state } from "../state.js";
-import { savePart } from "../store.js";
+import { booksReadOnly, savePart } from "../store.js";
 import { amountCell, askOnPage, download, escapeHtml, nameCell, note, tellOnPage, wideTable } from "../ui.js";
 import { createZip, downloadBytes, downloadExcelReport } from "./excel-export.js";
 import { bankReconcileCsv as packageBankCsv } from "./bank-reconcile-report.js";
@@ -1845,6 +1848,7 @@ function renderIr10(body: HTMLElement, year: number): void {
       whereInMyir: "In myIR: Income Tax -> File IR4 / IR3 -> Financial statements summary (IR10)",
       wholeDollars: true,
       hideZeroByDefault: true,
+      unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
       rows,
     });
   });
@@ -1988,6 +1992,7 @@ function companyTaxSection(year: number, taxableProfit: Cents, entityJournals?: 
     ["Income tax at 28%", result.tax],
     ...(rwtNames.length > 0 ? ([["Tax credits (RWT)", -taxCredits as Cents]] as [string, Cents][]) : []),
     ["Residual income tax", result.residualIncomeTax],
+    ...(result.excessCredits > 0 ? ([["RWT beyond the tax, to come back", result.excessCredits]] as [string, Cents][]) : []),
     ["Loss to carry forward", result.lossCarriedForward],
   ];
   for (const [label, amount] of rows) {
@@ -4395,6 +4400,7 @@ function renderGstBoxes(body: HTMLElement, result: GstReturnResult, money: (cent
       whereInMyir: "In myIR: GST -> File return",
       wholeDollars: false,
       hideZeroByDefault: false,
+      unconfirmed: confirmedVarianceInput({ from: result.period.from, to: result.period.to }).unconfirmedCount,
       rows,
     });
   });
@@ -4635,6 +4641,41 @@ export function booksRentals(
   }));
 }
 
+/** The account a report's line is for. */
+const accountOfLabel = (label: string): Account | undefined => {
+  const { code, name } = splitAccountLabel(label);
+  return state.chart.find((a) => (code !== "" ? a.code === code : a.code === "" && a.name === name));
+};
+const rentalHeadingOf = (label: string): RentalHeading | undefined => accountOfLabel(label)?.rentalHeading;
+
+/** Asked once of each expense that sounds like a loan's: is it the interest? */
+function interestQuestions(schedule: RentalSchedule): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  for (const line of schedule.expenses) {
+    const account = line.askIfInterest === true ? accountOfLabel(line.code) : undefined;
+    if (account === undefined) continue;
+    const p = document.createElement("p");
+    p.className = "unresolved-note";
+    p.textContent =
+      `Is “${account.name}” the interest on the loan? It is under Other until you say. Interest has its own line on the ` +
+      "return, and for the year to March 2025 only 80% of it counts on a home. Loan repayments are not an expense: code those to the loan. ";
+    for (const [label, heading] of [["It is interest", "interest"], ["It is something else", "other"]] as const) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "small";
+      b.textContent = label;
+      b.disabled = booksReadOnly();
+      b.addEventListener("click", () => {
+        b.disabled = true;
+        void confirmRentalHeading(account, heading).then(() => redraw("reports"));
+      });
+      p.append(" ", b);
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 /** Every rental's schedule for a year, and for the year before where asked. */
 export function rentalSchedulesFor(
   year: number,
@@ -4649,8 +4690,8 @@ export function rentalSchedulesFor(
     const before = withPrior ? reportOf(entity, yearPeriod(year - 1)) : null;
     out.push({
       entity,
-      now: rentalSchedule(entity, now, scheduleName),
-      before: before === null ? null : rentalSchedule(entity, before, scheduleName),
+      now: rentalSchedule(entity, now, scheduleName, rentalHeadingOf),
+      before: before === null ? null : rentalSchedule(entity, before, scheduleName, rentalHeadingOf),
     });
   }
   return out;
@@ -4776,10 +4817,11 @@ function renderRentalSchedules(body: HTMLElement, year: number): void {
         whereInMyir: "In myIR: Income Tax -> Rental property details (IR3R)",
         wholeDollars: false,
         hideZeroByDefault: true,
+        unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
         rows,
       });
     });
-    body.append(copyRental);
+    body.append(...interestQuestions(now), copyRental);
     body.append(
       scheduleTable(
         year,
@@ -5933,8 +5975,8 @@ function reportsHint(basis: string, kind: string): string {
   }
   if (kind === "gstreturn") {
     return (
-      "Built from your coding on the payments basis, the same way the GST reconciliation " +
-      "compares with a filed return. Choose a period; click a box for the lines behind it."
+      `Built from your coding on the ${gstBasis() === "accruals" ? "invoice basis: GST counts on the invoice or bill date" : "payments basis: GST counts when the money moves"}, ` +
+      "the same way the GST reconciliation compares with a filed return. Choose a period; click a box for the lines behind it."
     );
   }
   if (kind === "rentals") {
@@ -6014,7 +6056,7 @@ function reportsHint(basis: string, kind: string): string {
     );
   }
   return (
-    sayTax("Derived from your posted ledger on a cash basis, excluding GST. ") +
+    "Derived from your posted ledger on a cash basis. " +
     "Invoices and bills are recognised on their payment date rather than when raised."
   );
 }

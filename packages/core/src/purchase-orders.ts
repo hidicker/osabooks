@@ -54,7 +54,13 @@ export function nextPoNumber(existing: readonly Pick<PurchaseOrder, "number">[],
   return `${prefix}${String(max + 1).padStart(4, "0")}`;
 }
 
-/** Convert an Approved or Sent Purchase Order into a Draft supplier Bill. */
+/**
+ * Convert an Approved or Sent Purchase Order into a Draft supplier Bill.
+ *
+ * `due` is the supplier's terms counted from the bill's date. The order's
+ * delivery date says when goods were to arrive, not when to pay, and was
+ * often already past: the bill was overdue the day it was made (F71).
+ */
 export function convertPoToBill(
   po: PurchaseOrder,
   options: { billNumber: string; issued: IsoDate; due?: IsoDate | null },
@@ -80,7 +86,7 @@ export function convertPoToBill(
     contact: po.supplier,
     reference: po.reference || po.number,
     issued: options.issued,
-    due: options.due ?? po.deliveryDate,
+    due: options.due ?? null,
     total: po.total,
     tax: po.tax,
     paid: 0 as Cents,

@@ -51,6 +51,52 @@ export interface Grant {
   reported?: IsoDate | undefined;
   /** The grant is finished with: fully spent, reported, put away. */
   closed?: IsoDate | undefined;
+  /**
+   * What each linked line is, by bank line id. A line with none, linked before
+   * these were kept, goes by its direction: money in is the grant, money out is
+   * spending.
+   */
+  lineKinds?: Readonly<Record<string, GrantLineKind>> | undefined;
+}
+
+/**
+ * What a linked line is. Money in is the grant itself or a supplier's refund;
+ * money out is spending or what was given back to the funder.
+ */
+export type GrantLineKind = "grant" | "refund" | "spending" | "returned";
+
+export const GRANT_LINE_KINDS: readonly { kind: GrantLineKind; label: string; moneyIn: boolean }[] = [
+  { kind: "grant", label: "Grant money", moneyIn: true },
+  { kind: "refund", label: "Refund of spending", moneyIn: true },
+  { kind: "spending", label: "Spending", moneyIn: false },
+  { kind: "returned", label: "Given back to the funder", moneyIn: false },
+];
+
+/** What a linked line counts as. A kind that cannot go its way is not believed. */
+export function grantLineKind(grant: Grant, line: Pick<Transaction, "id" | "amount">): GrantLineKind {
+  const said = grant.lineKinds?.[line.id];
+  const moneyIn = line.amount > 0;
+  if (GRANT_LINE_KINDS.some((k) => k.kind === said && k.moneyIn === moneyIn)) return said as GrantLineKind;
+  return moneyIn ? "grant" : "spending";
+}
+
+/**
+ * The kind to suggest when a line is linked: money out to the funder is being
+ * given back, and money in from somebody already paid from the grant, and not
+ * the funder, is a refund. Saved with the link, where a person can change it;
+ * never worked out again on reading.
+ */
+export function suggestGrantLineKind(
+  grant: Grant,
+  line: Pick<Transaction, "amount" | "otherParty">,
+  spending: readonly Pick<GrantLine, "who">[],
+): GrantLineKind {
+  const plain = (text: string): string => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const who = plain(line.otherParty);
+  const funder = plain(grant.funder);
+  const isFunder = who !== "" && funder !== "" && (` ${who} `.includes(` ${funder} `) || ` ${funder} `.includes(` ${who} `));
+  if (line.amount <= 0) return isFunder ? "returned" : "spending";
+  return !isFunder && who !== "" && spending.some((s) => plain(s.who) === who) ? "refund" : "grant";
 }
 
 /** Bank line id to the grant it belongs to. A line is for at most one grant. */
@@ -67,16 +113,20 @@ export interface GrantLine {
 
 export interface GrantPosition {
   grant: Grant;
-  /** Linked money in, to the date. */
+  /** Grant money in, to the date. */
   received: Cents;
-  /** Linked money out, to the date. */
+  /** Spent on the grant's purpose, less what was refunded, to the date. */
   spent: Cents;
-  /** Received less spent: what is held for the grant. Negative if more has been spent than has arrived. */
+  /** Given back to the funder, to the date. */
+  returned: Cents;
+  /** Received less spent and given back: what is held for the grant. Negative if more has gone out than has arrived. */
   held: Cents;
   /** Awarded and not yet received. */
   awaiting: Cents;
   receipts: GrantLine[];
   spending: GrantLine[];
+  refunds: GrantLine[];
+  givenBack: GrantLine[];
 }
 
 function lineOf(t: Transaction): GrantLine {
@@ -96,25 +146,28 @@ export function grantPosition(
   transactions: readonly Transaction[],
   asAt: IsoDate,
 ): GrantPosition {
-  const receipts: GrantLine[] = [];
-  const spending: GrantLine[] = [];
+  const of: Record<GrantLineKind, GrantLine[]> = { grant: [], refund: [], spending: [], returned: [] };
   for (const t of transactions) {
     if (links[t.id] !== grant.id || t.date > asAt) continue;
-    (t.amount > 0 ? receipts : spending).push(lineOf(t));
+    of[grantLineKind(grant, t)].push(lineOf(t));
   }
   const byDate = (a: GrantLine, b: GrantLine): number => a.date.localeCompare(b.date) || a.id.localeCompare(b.id);
-  receipts.sort(byDate);
-  spending.sort(byDate);
-  const received = receipts.reduce((sum, l) => sum + l.amount, 0) as Cents;
-  const spent = spending.reduce((sum, l) => sum + l.amount, 0) as Cents;
+  for (const lines of Object.values(of)) lines.sort(byDate);
+  const total = (lines: readonly GrantLine[]): Cents => lines.reduce((sum, l) => sum + l.amount, 0) as Cents;
+  const received = total(of.grant);
+  const spent = (total(of.spending) - total(of.refund)) as Cents;
+  const returned = total(of.returned);
   return {
     grant,
     received,
     spent,
-    held: (received - spent) as Cents,
+    returned,
+    held: (received - spent - returned) as Cents,
     awaiting: Math.max(0, grant.amount - received) as Cents,
-    receipts,
-    spending,
+    receipts: of.grant,
+    spending: of.spending,
+    refunds: of.refund,
+    givenBack: of.returned,
   };
 }
 
@@ -216,6 +269,7 @@ export function grantReportRows(
     ["Awarded", money(grant.amount)],
     ["Received", money(position.received)],
     ["Spent", money(position.spent)],
+    ...(position.givenBack.length > 0 ? [["Given back to the funder", money(position.returned)]] : []),
     ["Held for this grant", money(position.held)],
     [],
     ["Received", "Date", "From", "Amount"],
@@ -223,7 +277,11 @@ export function grantReportRows(
     [],
     ["Spent", "Date", "Paid to", "What for", "Amount"],
     ...position.spending.map((l) => ["", l.date, l.who, l.what, money(l.amount)]),
+    ...position.refunds.map((l) => ["", l.date, l.who, ["Refund", l.what].filter((x) => x !== "").join(": "), money(-l.amount)]),
     ["", "", "", "Total spent", money(position.spent)],
+    ...(position.givenBack.length > 0
+      ? [[], ["Given back", "Date", "To", "Amount"], ...position.givenBack.map((l) => ["", l.date, l.who, money(l.amount)])]
+      : []),
   ];
   return rows;
 }

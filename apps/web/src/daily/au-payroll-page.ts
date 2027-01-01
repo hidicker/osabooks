@@ -8,12 +8,15 @@ import { auEmployer, auPayslipsFor, openPayslips } from "./payslips-ui.js";
 import { openPaymentFile } from "./payment-file-ui.js";
 import {
   auPayLine,
+  auPaygEstimate,
+  superNotHeld,
   auWithholding,
   earnedBeforePay,
   parseAmount,
   stpYearToDate,
   superDueDate,
   localToday,
+  monthlyScheduleFrom,
   nextPayPeriod,
 } from "@nzosa/core";
 import type { Account, AuEmployee, AuPayFrequency, AuPayRun, AuPayroll, IsoDate } from "@nzosa/core";
@@ -300,7 +303,7 @@ function newPayRun(body: HTMLElement): void {
       .map((f) => [f, active.filter((e) => e.payFrequency === f).length] as const)
       .sort((a, b) => b[1] - a[1])[0]?.[0] ?? "fortnightly";
   const last = [...now.payRuns].sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0];
-  const dates = last !== undefined ? nextPayPeriod(last, usual) : firstPayPeriod(today() as IsoDate, usual);
+  const dates = last !== undefined ? nextPayPeriod(last, usual, monthlyScheduleFrom(now.payRuns)) : firstPayPeriod(today() as IsoDate, usual);
   const payDate = input("date", dates.payDate);
   const from = input("date", dates.periodStart);
   const to = input("date", dates.periodEnd);
@@ -321,8 +324,15 @@ function newPayRun(body: HTMLElement): void {
       const g = parseAmount(gross.value || "0", "AUD") ?? 0;
       const date = (payDate.value || today()) as IsoDate;
       const given = edited ? (parseAmount(payg.value, "AUD") ?? undefined) : undefined;
+      if (superNotHeld(date) !== null) {
+        superCell.textContent = "—";
+        netCell.textContent = "—";
+        if (!edited) payg.value = "";
+        return;
+      }
       const line = auPayLine(e, g, date, earnedBeforePay(held().payRuns, e.id, date), given);
-      if (!edited) payg.value = (line.payg / 100).toFixed(2);
+      // No table for the year: left for the person to give, never shown as nil.
+      if (!edited) payg.value = auPaygEstimate(g, e, date) === null ? "" : (line.payg / 100).toFixed(2);
       superCell.textContent = money(line.superGuarantee);
       netCell.textContent = money(line.net);
     };
@@ -357,6 +367,19 @@ function newPayRun(body: HTMLElement): void {
       }
       if (from.value === "" || to.value === "" || from.value > to.value) {
         said.textContent = "Give the pay period: the day it starts and the day it ends.";
+        return;
+      }
+      const notHeld = superNotHeld(date);
+      if (notHeld !== null) {
+        said.textContent = notHeld;
+        return;
+      }
+      const noTable = rows.find((r) => {
+        const g = parseAmount(r.gross.value || "0", "AUD") ?? 0;
+        return g > 0 && !r.isEdited() && auPaygEstimate(g, r.e, date) === null;
+      });
+      if (noTable !== undefined) {
+        said.textContent = `The tax tables for that year are not held here. Give the PAYG withheld for ${noTable.e.name}.`;
         return;
       }
       const runs = held().payRuns;

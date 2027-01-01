@@ -82,3 +82,24 @@ test("with no balances for the account, it says so rather than guessing", () => 
   assert.equal(judgements[0].verdict, "cannot tell");
   assert.match(judgements[0].reason, /No daily balances/);
 });
+
+test("the first day compared proves nothing by itself, and an opening balance settles it", () => {
+  // Held twice on the first day: the second copy goes into the opening position.
+  const ours = [txn("a", "2026-04-01", -5600), txn("b", "2026-04-01", -5600), txn("c", "2026-04-02", -1000)];
+  const bank = section([["2026-04-01", 94400], ["2026-04-02", 93400]]);
+  const asked = [txn("b", "2026-04-01", -5600)];
+  const [without] = checkDailyBalances([bank], ours);
+  assert.equal(without.comparedFrom, "2026-04-01");
+  assert.equal(judgeDuplicates(asked, [without])[0].verdict, "cannot tell");
+
+  const account = "Sample Account - 02-1100-0022002-02";
+  const opening = { asAt: "2026-04-01", accounts: { [account]: 100000 } };
+  const [with_] = checkDailyBalances([bank], ours, opening);
+  assert.equal(with_.openingChecked, true);
+  assert.deepEqual(with_.breaks, [{ date: "2026-04-01", difference: 5600 }]);
+  assert.equal(judgeDuplicates(asked, [with_])[0].verdict, "double counted");
+  // Both real: the bank took both.
+  const [real] = checkDailyBalances([section([["2026-04-01", 88800], ["2026-04-02", 87800]])], ours, opening);
+  assert.equal(judgeDuplicates(asked, [real])[0].verdict, "both real");
+  assert.deepEqual(real.breaks, []);
+});

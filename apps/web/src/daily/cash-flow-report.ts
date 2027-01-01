@@ -203,6 +203,7 @@ export function renderCashFlow(body: HTMLElement, year: number, excludeAdjusting
     row(`Cash at ${daySaid(period.to)}`, statement.closingCash, "report-total");
     table.append(tbody);
     body.append(table);
+    if ((statement.nonCash ?? []).length > 0) body.append(nonCashNote(statement.nonCash ?? []));
   }
 
   if (!statement.openingKnown) {
@@ -233,6 +234,21 @@ export function renderCashFlow(body: HTMLElement, year: number, excludeAdjusting
           : ""),
     ),
   );
+}
+
+/** Investing and financing with no cash in it, which the statement leaves out and says here. */
+function nonCashNote(items: NonNullable<CashFlowStatement["nonCash"]>): HTMLElement {
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = `Investing and financing with no cash in it (${items.length}), not in the figures above`;
+  const list = document.createElement("ul");
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.textContent = `${daySaid(item.date)}: ${item.narration}, ${money(item.amount)}`;
+    list.append(li);
+  }
+  details.append(summary, list);
+  return details;
 }
 
 /** The three headings, the change and the closing cash, a column for each month. */

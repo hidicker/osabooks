@@ -1683,8 +1683,9 @@ footer {
 .rules-table th, .rules-table td { padding: 0.3rem 0.5rem;
   border-bottom: 1px solid rgba(128,128,128,0.18); text-align: right;
   vertical-align: top; }
-.rules-table td.rules-left, .rules-table th { text-align: left;
+.rules-table td.rules-left { text-align: left;
   white-space: normal; overflow-wrap: anywhere; }
+.rules-table th { text-align: left; white-space: nowrap; }
 .rules-table .rules-actions { text-align: right; white-space: nowrap; }
 .rules-table .rules-actions button { font-size: 0.75rem; padding: 0.15rem 0.45rem;
   margin-left: 0.2rem; }
@@ -1758,7 +1759,7 @@ main:has(#page-check:not([hidden])) { max-width: none; }
 .entity-chip > span { flex: 0 1 20rem; }
 .owner-table th { text-align: right; font-size: 0.7rem; text-transform: uppercase;
   letter-spacing: 0.03em; padding: 0.3rem 0.5rem; color: var(--muted, #667); }
-.owner-table th:first-child, .owner-table th:nth-child(2) { text-align: left; }
+.owner-table th:first-child, .owner-table th:nth-child(2), .owner-table th.report-name { text-align: left; }
 
 .extra-add { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.4rem 0 1.5rem; }
 .extra-add input, .extra-add select { font-size: 0.85rem; }
@@ -2055,6 +2056,7 @@ main:has(#page-check:not([hidden])) { max-width: none; }
   color: var(--muted, #667); }
 .who-label input { font-size: 0.85rem; max-width: 10rem; }
 #history-body .owner-table td.report-name { white-space: normal; overflow-wrap: anywhere; }
+.grant-linked { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .event-reverted { opacity: 0.5; }
 .event-reverted td.report-name { text-decoration: line-through; }
 .event-undone { font-size: 0.7rem; color: var(--muted, #667); text-transform: uppercase;
@@ -4122,6 +4124,9 @@ tr.report-behind th { font-weight: 500; opacity: 0.75; }
 .rules-table .rule-dead { display: inline-block; margin-left: 0.4rem; padding: 0 0.35rem;
   border-radius: 3px; background: var(--review-bg); color: var(--review);
   font-size: 0.72rem; }
+/* The account picker keeps to its own column of the form: wider, it lay over
+   the tick box beside it. */
+.rule-editor .combo { min-width: 0; max-width: none; width: 100%; flex: none; }
 .rule-editor .rule-check { flex-direction: row; align-items: center; gap: 0.4rem; }
 .rule-editor .rule-check input { width: auto; }
 
@@ -5919,6 +5924,8 @@ summary:focus-visible,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+#history-body .owner-table td.report-name:nth-child(1),
+#history-body .owner-table td.report-name:nth-child(2),
 #history-body .owner-table td.report-name:nth-child(3),
 #history-body .owner-table th:nth-child(3) {
   white-space: nowrap;

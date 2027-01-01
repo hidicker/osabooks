@@ -46,13 +46,17 @@ import {
   heldBy,
   listArchives,
   listLedgers,
+  commitRestore,
+  dropStaged,
   readLedger,
+  stagePart,
   readMeta,
   readPart,
   restoreArchive,
   tidy,
   writeMeta,
   writePart,
+  writeParts,
 } from "./ledger-folder.js";
 import {
   askModel as askAiModel,
@@ -1355,6 +1359,27 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
         return;
       }
 
+      // Several parts of one change, all written or none.
+      if (path === "/api/ledger/parts" && request.method === "PUT") {
+        const body = await readJson(request);
+        const writes = Array.isArray(body.parts) ? body.parts : [];
+        const strange = writes.find((w) => !PARTS.includes(w?.part));
+        if (writes.length === 0 || strange !== undefined) {
+          send(response, 400, { error: writes.length === 0 ? "no parts to write" : `no such part: ${strange?.part}` });
+          return;
+        }
+        const result = writeParts(folderOf(current), writes);
+        if (!result.ok) {
+          const error = result.locked ?? (result.refusedEmpty ? `refused to empty ${result.part}: it holds something and the write did not` : "version conflict");
+          const held = result.conflict ?? result.current;
+          send(response, result.locked ? 423 : 409, { error, part: result.part, current: { version: held?.version } });
+          return;
+        }
+        process.stdout.write(`wrote ${writes.map((w, i) => `${w.part} v${result.versions[i]}`).join(", ")}\n`);
+        send(response, 200, { versions: result.versions });
+        return;
+      }
+
       const partMatch = /^\/api\/ledger\/parts\/([a-z]+)$/.exec(path);
       if (partMatch && request.method === "PUT") {
         const part = partMatch[1];
@@ -1400,6 +1425,28 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
         process.stdout.write(`wrote ${part} v${result.version} (${size})
 `);
         send(response, 200, { version: result.version });
+        return;
+      }
+
+      // A backup file put back: each part sent on its own and kept beside the
+      // books, then all of them put in place at once.
+      const restoring = /^\/api\/ledger\/restoring\/([a-z0-9-]{8,64})(?:\/([a-z]+))?$/.exec(path);
+      if (restoring && request.method === "PUT" && PARTS.includes(restoring[2])) {
+        const body = await readJson(request);
+        stagePart(folderOf(current), restoring[1], restoring[2], body.data);
+        send(response, 200, { staged: restoring[2] });
+        return;
+      }
+      if (restoring && restoring[2] === undefined && request.method === "DELETE") {
+        dropStaged(folderOf(current), restoring[1]);
+        send(response, 200, {});
+        return;
+      }
+      if (restoring && restoring[2] === undefined && request.method === "POST") {
+        const body = await readJson(request);
+        const result = commitRestore(folderOf(current), restoring[1], Array.isArray(body.parts) ? body.parts : []);
+        if (result.ok) process.stdout.write(`restored ${body.parts.length} parts; the books before are in ${result.saved}\n`);
+        send(response, result.ok ? 200 : 400, result);
         return;
       }
 

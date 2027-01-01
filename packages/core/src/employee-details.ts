@@ -97,6 +97,25 @@ export function namePartsOf(employee: Employee): { first: string; middle: string
   };
 }
 
+/**
+ * The name parts to keep with an employee: only those that say something the
+ * name itself does not. Kept regardless, they stayed behind when the name was
+ * changed, and the file went to Inland Revenue under the old one.
+ */
+export function namePartsToKeep(
+  name: string,
+  parts: { first: string; middle: string; last: string },
+): Pick<EmployeeDetails, "firstName" | "middleName" | "lastName"> {
+  const split = splitName(name);
+  if (parts.first === split.first && parts.middle === split.middle && parts.last === split.last) return {};
+  return {
+    ...(parts.first !== "" ? { firstName: parts.first } : {}),
+    // Kept even when empty, or a middle name taken out would come back.
+    middleName: parts.middle,
+    ...(parts.last !== "" ? { lastName: parts.last } : {}),
+  };
+}
+
 /** A New Zealand bank account in IR's four parts: bank, branch, account, suffix. */
 export function bankParts(account: string): { bank: string; branch: string; number: string; suffix: string } | null {
   const pieces = account.trim().split(/[\s-]+/).filter(Boolean);

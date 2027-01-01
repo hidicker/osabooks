@@ -163,3 +163,43 @@ test("no tenancy is suggested from irregular or too few receipts", () => {
   const old = ["2025-01-06", "2025-01-13", "2025-01-20", "2025-01-27"].map((date) => ({ date, amount: 65000, payer: "C" }));
   assert.equal(suggestTenancy(old, "2026-12-04")?.frequency, "weekly");
 });
+
+// A flat re-let: one account, no words.
+const last = { id: "old", entityId: "e", tenant: "Old", start: "2026-04-06", end: "2026-07-05", frequency: "weekly", rents: [{ from: "2026-04-06", amount: 50_000 }], accounts: ["2110"] };
+const next = { id: "new", entityId: "e", tenant: "New", start: "2026-07-06", frequency: "weekly", rents: [{ from: "2026-07-06", amount: 50_000 }], accounts: ["2110"] };
+const weeksFrom = (from, n) => Array.from({ length: n }, (_, i) => receipt(rentDueDate(from, "weekly", i), 50_000));
+
+test("a new tenancy is not credited with the last tenant's rent", () => {
+  const journals = [...weeksFrom("2026-04-06", 13), ...weeksFrom("2026-07-06", 3)];
+  const p = rentPosition(next, journals, "2026-08-15", [last, next]);
+  assert.equal(p.totalPaid, 150_000);
+  assert.equal(p.balance, 150_000);
+  assert.equal(rentPosition(last, journals, "2026-08-15", [last, next]).balance, 0);
+});
+
+test("arrears cleared long after the end count, and only up to what is owed", () => {
+  const journals = [...weeksFrom("2026-04-06", 9), receipt("2026-09-20", 200_000)];
+  assert.equal(rentPosition(last, journals, "2026-10-01").balance, 0);
+  assert.equal(rentPosition(last, [...weeksFrom("2026-04-06", 13), receipt("2026-09-20", 200_000)], "2026-10-01").balance, 0);
+});
+
+test("a payment that could be either's is asked about, and counted once somebody says", async () => {
+  const { shareRent, rentWithoutWords } = await import("../dist/index.js");
+  // The last tenant left owing two weeks; the same rent arrives in the next one's first week.
+  const journals = [...weeksFrom("2026-04-06", 11), receipt("2026-07-06", 50_000)];
+  const asked = shareRent([last, next], journals);
+  assert.deepEqual(asked.unclear.map((u) => [u.receipt.id, u.tenancies]), [["r2026-07-06", ["old", "new"]]]);
+  const p = rentPosition(next, journals, "2026-07-08", [last, next]);
+  assert.equal(p.totalPaid, 0);
+  assert.equal(p.unclear.length, 1);
+  const told = { ...next, receipts: ["r2026-07-06"] };
+  assert.equal(rentPosition(told, journals, "2026-07-08", [last, told]).totalPaid, 50_000);
+  assert.equal(rentPosition(last, journals, "2026-07-08", [last, told]).balance, 100_000);
+  // A different rent tells them apart without asking.
+  const dearer = { ...next, rents: [{ from: next.start, amount: 62_000 }] };
+  assert.equal(shareRent([last, dearer], [...weeksFrom("2026-04-06", 11), receipt("2026-07-06", 62_000)]).unclear.length, 0);
+  // Words on one settle it, and sharing with none is said.
+  assert.deepEqual([...rentWithoutWords([last, next]).keys()], ["old", "new"]);
+  const named = { ...next, sources: [{ accounts: ["2110"], mentioning: "smith" }] };
+  assert.equal(rentPosition(named, journals, "2026-07-08", [last, named]).totalPaid, 550_000); // 7 April on: 90 days before it starts.
+});

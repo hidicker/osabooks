@@ -4,7 +4,7 @@ import { bookYearsEnded, gstContexts, myirCard } from "./myir-cards.js";
 import { gstAccountSection } from "./gst-account-panel.js";
 import { $, state } from "../state.js";
 import { save } from "../store.js";
-import { computeOurReturns, detailFor } from "../variance.js";
+import { type DetailLine, computeOurReturns, detailFor } from "../variance.js";
 import type { VarianceRow } from "../variance.js";
 import { fillAccounts, unresolvedNote } from "../widgets.js";
 import {
@@ -20,7 +20,6 @@ import type { FiledReturn, GstReturnResult, VarianceNote } from "@nzosa/core";
 import { loadFiledReturns } from "../migrate/file-intake.js";
 import { chosenStartDate } from "../migrate/onboarding-state.js";
 import { askOnPage, note, tellOnPage, wideTable } from "../ui.js";
-import { taxWithin } from "@nzosa/core";
 import { offerGstLock } from "./lock-dates.js";
 
 /**
@@ -283,7 +282,7 @@ function renderDetail(row: VarianceRow): HTMLElement {
     `. Filed GST ${formatAmount(detail.filedGst)}, ours ${formatAmount(detail.ourGst)}.`;
   wrap.append(summary);
 
-  const section = (heading: string, lines: readonly { date: string; amount: number; who: string; what: string }[]) => {
+  const section = (heading: string, lines: readonly DetailLine[]) => {
     if (lines.length === 0) return;
     const h = document.createElement("h4");
     h.textContent = `${heading} (${lines.length})`;
@@ -296,7 +295,7 @@ function renderDetail(row: VarianceRow): HTMLElement {
       for (const [index, text] of [
         line.date,
         formatAmount(line.amount),
-        formatAmount(taxWithin(line.amount)),
+        formatAmount(line.gst),
         line.who,
         line.what,
       ].entries()) {
@@ -570,7 +569,28 @@ async function keepFiled(one: FiledReturn): Promise<void> {
   await offerGstLock(one.periodEnd);
 }
 
+/**
+ * Why a return cannot be recorded as filed now, or null. Each GST registration
+ * files its own, so in books with more than one it is one entity's: with none
+ * chosen, or one these books do not have, a return of nothing at all was
+ * once saved as filed.
+ */
+function filingRefusal(): string | null {
+  const entities = state.ledger.entities?.entities ?? [];
+  const registered = entities.filter((e) => e.gstRegistered !== false && e.kind !== "personal");
+  const chosen = entities.find((e) => e.id === state.entityFilter);
+  if (state.entityFilter !== "" && chosen === undefined) return "The entity chosen is not in these books. Choose one at the top of the page.";
+  if (registered.length < 2) return null;
+  if (chosen === undefined) return `Each of ${registered.map((e) => e.name).join(" and ")} files its own return. Choose one at the top of the page first.`;
+  return registered.includes(chosen) ? null : `${chosen.name} is not registered for GST, so it files no return.`;
+}
+
 async function markFiled(result: GstReturnResult): Promise<void> {
+  const refused = filingRefusal();
+  if (refused !== null) {
+    await tellOnPage(refused);
+    return;
+  }
   const owed =
     result.boxes.outcome === "refund"
       ? `a refund of ${formatAmount(result.boxes.box15)}`
@@ -715,6 +735,11 @@ function filedEditor(draft: FiledDraft, periods: readonly GstReturnResult[]): HT
   save.addEventListener("click", () => {
     const { boxes, problems } = boxesFromDraft(draft);
     if (problems.length > 0) return;
+    const refused = filingRefusal();
+    if (refused !== null) {
+      void tellOnPage(refused);
+      return;
+    }
     const found = periods.find((r) => r.period.to === draft.periodEnd);
     const activeEntity = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter);
     const activeGst = activeEntity?.gstNumber?.trim() || undefined;

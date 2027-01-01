@@ -332,6 +332,9 @@ export interface QuickBooksLeg {
   due?: IsoDate;
   /** Who this posting names, where that is not who the entry names. */
   name?: string;
+  /** How many, and of which product or service, where the file says. */
+  quantity?: number;
+  item?: string;
 }
 
 /** One entry as QuickBooks posted it: every account it touched, gathered from the report's sections. */
@@ -528,7 +531,7 @@ export interface QuickBooksOwing {
 }
 
 /** Forms that post nothing: an estimate is not owed, and an order is not a bill. */
-const NON_POSTING = /^(estimate|purchase order|sales order)$/i;
+export const NON_POSTING = /^(estimate|purchase order|sales order)$/i;
 
 /**
  * Everything the general ledger holds, as this app keeps it.
@@ -567,6 +570,10 @@ export function quickBooksBooksFrom(
     const code = codes.get(name) ?? "";
     return code === "" ? name : `${name} - ${code}`;
   };
+
+  // Estimates and orders are not in the books, whichever program wrote them
+  // down: left among the journals, a 700 estimate became 700 of sales.
+  parsed = { ...parsed, entries: parsed.entries.filter((e) => !NON_POSTING.test(e.type)) };
 
   const journals: QuickBooksJournal[] = [];
   const splits: QuickBooksSplit[] = [];

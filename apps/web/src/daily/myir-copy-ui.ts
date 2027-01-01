@@ -11,7 +11,6 @@
  */
 import { localToday, type Cents } from "@nzosa/core";
 import { depreciationWaiting, yearEndWaiting } from "../books.js";
-import { state } from "../state.js";
 import { booksCheckNow } from "./books-check-ui.js";
 import { problemsNow } from "./needs-attention.js";
 
@@ -39,6 +38,13 @@ export interface MyirCopyOptions {
   wholeDollars?: boolean;
   /** Hide $0 enterable boxes by default (helpful on 60-box IR10 and 30-box IR4). */
   hideZeroByDefault?: boolean;
+  /**
+   * Bank lines not confirmed yet among those the return is worked from: the
+   * same count, for the same entity and dates, as the page warns with.
+   */
+  unconfirmed: number;
+  /** Questions this return still has open, each said as a readiness line. */
+  toAnswer?: readonly string[];
   rows: readonly MyirCopyRow[];
 }
 
@@ -87,29 +93,8 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /** Build a compact pre-filing readiness banner from live book checks. */
-function buildReadinessStrip(): HTMLElement {
-  const overrides = state.ledger.overrides ?? {};
-  const matched = new Set(
-    Object.keys(state.ledger.invoiceMatches ?? {}).map((k) => {
-      const hash = k.indexOf("#");
-      return hash === -1 ? k : k.slice(0, hash);
-    }),
-  );
-  const transfers = state.ledger.transfers ?? {};
-  const entityFilter = state.entityFilter;
-  const banksMap = state.ledger.entities?.banks ?? {};
-  const hasEntityBanks = entityFilter !== "" && Object.keys(banksMap).length > 0;
-  let unconfirmed = 0;
-  for (const tx of state.ledger.transactions) {
-    if (hasEntityBanks) {
-      const owners = banksMap[tx.account];
-      if (owners !== undefined && owners.length > 0 && !owners.includes(entityFilter)) continue;
-    }
-    if (overrides[tx.id]?.confirmed !== true && !matched.has(tx.id) && !(tx.id in transfers)) {
-      unconfirmed += 1;
-    }
-  }
-
+function buildReadinessStrip(options: Pick<MyirCopyOptions, "unconfirmed" | "toAnswer">): HTMLElement {
+  const unconfirmed = options.unconfirmed;
   const glProblems = problemsNow().length;
   const sanityFindings = booksCheckNow().findings.length;
   const today = localToday();
@@ -119,7 +104,7 @@ function buildReadinessStrip(): HTMLElement {
   const checks: { ok: boolean; text: string }[] = [
     {
       ok: unconfirmed === 0,
-      text: unconfirmed === 0 ? "All bank lines confirmed" : `${unconfirmed} bank line${unconfirmed === 1 ? "" : "s"} still unconfirmed`,
+      text: unconfirmed === 0 ? "All of this return's bank lines confirmed" : `${unconfirmed} of this return's bank lines still unconfirmed`,
     },
     {
       ok: glProblems === 0,
@@ -141,6 +126,7 @@ function buildReadinessStrip(): HTMLElement {
               .filter(Boolean)
               .join(", "),
     },
+    ...(options.toAnswer ?? []).map((text) => ({ ok: false, text })),
   ];
 
   const warnings = checks.filter((c) => !c.ok);
@@ -154,8 +140,8 @@ function buildReadinessStrip(): HTMLElement {
   summary.style.cursor = "pointer";
   summary.textContent =
     warnings.length === 0
-      ? "✓ Filing readiness: all 4 checks clear"
-      : `Filing readiness: ${4 - warnings.length} of 4 clear (${warnings.length} to check before filing)`;
+      ? `✓ Filing readiness: all ${checks.length} checks clear`
+      : `Filing readiness: ${checks.length - warnings.length} of ${checks.length} clear (${warnings.length} to check before filing)`;
   wrap.append(summary);
 
   const ul = document.createElement("ul");
@@ -205,7 +191,7 @@ export function openMyirCopyView(options: MyirCopyOptions): void {
     box.append(sub);
   }
 
-  box.append(buildReadinessStrip());
+  box.append(buildReadinessStrip(options));
 
   const controls = document.createElement("div");
   controls.style.display = "flex";

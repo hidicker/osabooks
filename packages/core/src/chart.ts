@@ -1,3 +1,5 @@
+import { RENTAL_HEADINGS } from "./rental-schedules.js";
+import type { RentalHeading } from "./rental-schedules.js";
 import { ACCOUNT_CODE } from "./account-code.js";
 import { canonicalType } from "./account-types.js";
 import { findHeaderRow, parseCsvRecords, spreadsheetCell } from "./csv.js";
@@ -204,6 +206,8 @@ export interface Account {
    * and the answer is that this ledger holds no money in it.
    */
   ledgerAccount?: string;
+  /** The rental schedule heading somebody confirmed for it. Left out, its name decides. */
+  rentalHeading?: RentalHeading;
   /**
    * Kept for what is already in it, and offered for nothing new: left out of
    * the account pickers. Reports show it as before.
@@ -306,6 +310,7 @@ export function parseChartOfAccounts(text: string): ChartImportResult {
     // codes suggest are offered for a person to confirm (suggestDetailType),
     // not filled in here unseen.
     const detailType = hasDetailColumn ? parseAccountDetailType(cells.get("Detail Type")) : undefined;
+    const rentalHeading = RENTAL_HEADINGS.find((h) => h.heading === cells.get("Rental Heading").trim().toLowerCase())?.heading;
     accounts.push({
       code,
       name,
@@ -320,6 +325,7 @@ export function parseChartOfAccounts(text: string): ChartImportResult {
       ...(ledgerAccount !== "" ? { ledgerAccount } : {}),
       ...(parent !== "" && parent !== code ? { parent } : {}),
       ...(/^(yes|true|1)$/i.test(inactive) ? { inactive: true } : {}),
+      ...(rentalHeading !== undefined ? { rentalHeading } : {}),
     });
   }
 
@@ -460,6 +466,7 @@ const OUR_COLUMNS = [
   "Parent",
   "Inactive",
   "Detail Type",
+  "Rental Heading",
 ] as const;
 
 /** A cell kept as text where it starts like a formula: see `spreadsheetCell`. */
@@ -497,6 +504,7 @@ export function formatChartOfAccounts(accounts: readonly Account[]): string {
         account.parent ?? "",
         account.inactive === true ? "yes" : "",
         account.detailType ?? "",
+        account.rentalHeading ?? "",
       ]
         .map(csvCell)
         .join(","),

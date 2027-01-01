@@ -46,7 +46,58 @@ export interface LeaveTaken {
   to?: IsoDate;
   /** Working days taken: annual leave is turned into weeks by the days the employee works a week. */
   days: number;
+  /**
+   * Gross paid for this leave. Needed only where the leave was taken before it
+   * was an entitlement: what was paid comes off the 8% owed on leaving
+   * (Holidays Act ss 23 and 25). Absent, it is read from the pay run the leave
+   * fell in.
+   */
+  paid?: Cents;
   note?: string;
+}
+
+/** One pay, as leave reads it. */
+export interface LeavePay {
+  /** The payday. */
+  date: IsoDate;
+  gross: Cents;
+  /** The days the pay covers, from its pay run. */
+  periodStart?: IsoDate;
+  periodEnd?: IsoDate;
+  /** What of `gross` is a one-off lump sum: in gross earnings, but not ordinary weekly pay (s 8(2)). */
+  oneOff?: Cents;
+}
+
+/**
+ * An employee's pays from the pay runs, for `leaveBalance`. Withholding income
+ * -- directors' fees and the like -- is not earnings for holiday pay.
+ */
+export function leavePays(
+  payRuns: readonly {
+    payDate: IsoDate;
+    periodStart?: IsoDate | undefined;
+    periodEnd?: IsoDate | undefined;
+    lines: readonly { employeeId: string; gross: Cents; extraPay?: Cents | undefined; withholding?: boolean | undefined }[];
+  }[],
+  employeeId: string,
+  until?: IsoDate,
+): LeavePay[] {
+  const pays: LeavePay[] = [];
+  for (const run of payRuns) {
+    if (until !== undefined && run.payDate > until) continue;
+    for (const line of run.lines) {
+      if (line.employeeId !== employeeId || line.withholding === true) continue;
+      pays.push({
+        date: run.payDate,
+        gross: line.gross,
+        ...(run.periodStart !== undefined && run.periodEnd !== undefined && run.periodEnd >= run.periodStart
+          ? { periodStart: run.periodStart, periodEnd: run.periodEnd }
+          : {}),
+        ...(line.extraPay ? { oneOff: line.extraPay } : {}),
+      });
+    }
+  }
+  return pays;
 }
 
 export interface LeaveSettings {
@@ -95,7 +146,13 @@ export interface LeaveBalance {
   averageWeeklyEarnings: Cents;
   /** The weekly rate annual holidays are paid at: the greater of the two. */
   weeklyRate: Cents;
-  /** Holiday pay owing at the date: weeks owed at the weekly rate, plus the 8% accrued. */
+  /** Weeks taken before they were an entitlement, and not yet made up by an anniversary. */
+  advanceWeeks: number;
+  /** Gross paid for those weeks, which comes off the 8% (ss 23 and 25). */
+  advancePaid: Cents;
+  /** Some of `advancePaid` is worked out at the weekly rate: no amount or pay run to read it from. */
+  advanceEstimated: boolean;
+  /** Holiday pay owing at the date: weeks owed at the weekly rate, plus the 8% accrued less leave paid in advance. */
   owing: Cents;
   notes: string[];
 }
@@ -108,13 +165,49 @@ function addMonths(date: IsoDate, months: number): IsoDate {
   return target.toISOString().slice(0, 10) as IsoDate;
 }
 
+const dayNumber = (date: IsoDate): number => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);
+const dayOf = (n: number): IsoDate => new Date(n * 86_400_000).toISOString().slice(0, 10) as IsoDate;
+
+/**
+ * Ordinary weekly pay by the Act's formula for somebody with no regular week
+ * (s 8(2)): gross earnings over the 4 weeks to the end of the last pay period,
+ * less one-off payments, divided by 4; or, where a pay period is longer than 4
+ * weeks, that one period's over the weeks in it. By the days each pay covers,
+ * never the day it was paid: a month's pay is not four weeks', and whether one
+ * payday or none fell in the last 28 days says nothing about the pay.
+ */
+function averageWeeklyPay(pays: readonly LeavePay[], asAt: IsoDate): Cents {
+  const ordinary = (p: LeavePay): number => p.gross - (p.oneOff ?? 0);
+  const made = pays.filter((p) => p.date <= asAt);
+  const dated = made.filter((p): p is LeavePay & { periodStart: IsoDate; periodEnd: IsoDate } => p.periodStart !== undefined && p.periodEnd !== undefined);
+  if (dated.length < made.length || dated.length === 0) {
+    // Pays with no period to go by: the paydays in the last 28 days.
+    const from = dayOf(dayNumber(asAt) - 28);
+    return Math.round(made.filter((p) => p.date > from).reduce((s, p) => s + ordinary(p), 0) / 4) as Cents;
+  }
+  const ended = dated.filter((p) => p.periodEnd <= asAt);
+  const last = [...(ended.length > 0 ? ended : dated)].sort(
+    (a, b) => b.periodEnd.localeCompare(a.periodEnd) || a.periodStart.localeCompare(b.periodStart),
+  )[0]!;
+  const end = dayNumber(last.periodEnd);
+  const length = end - dayNumber(last.periodStart) + 1;
+  const start = length > 28 ? dayNumber(last.periodStart) : end - 27;
+  const earned = dated.reduce((s, p) => {
+    const a = dayNumber(p.periodStart);
+    const b = dayNumber(p.periodEnd);
+    const shared = Math.min(b, end) - Math.max(a, start) + 1;
+    return shared > 0 ? s + (ordinary(p) * shared) / (b - a + 1) : s;
+  }, 0);
+  return Math.round(earned / ((end - start + 1) / 7)) as Cents;
+}
+
 export function leaveBalance(options: {
   employeeId: string;
   startDate: IsoDate;
   asAt: IsoDate;
   settings?: LeaveSettings;
-  /** Gross pay by date paid, for this employee. */
-  pays: readonly { date: IsoDate; gross: Cents }[];
+  /** This employee's pays: see `leavePays`. */
+  pays: readonly LeavePay[];
   taken: readonly LeaveTaken[];
   /** Ordinary weekly pay, from the salary or the hourly rate and usual hours. */
   ordinaryWeeklyPay: Cents;
@@ -143,10 +236,11 @@ export function leaveBalance(options: {
     if (!payAsYouGo && (opening === undefined || anniversary > opening.asAt)) annualEntitled += 4;
   }
   const since = lastAnniversary ?? startDate;
-  const annualTakenDays = mine
-    // Leave taken and leave cashed up both come off the annual balance.
-    .filter((t) => (t.kind === "annual" || t.kind === "annual-cashup") && (opening === undefined || t.from > opening.asAt))
-    .reduce((s, t) => s + t.days, 0);
+  // Leave taken and leave cashed up both come off the annual balance.
+  const annualLeave = mine.filter(
+    (t) => (t.kind === "annual" || t.kind === "annual-cashup") && (opening === undefined || t.from > opening.asAt),
+  );
+  const annualTakenDays = annualLeave.reduce((s, t) => s + t.days, 0);
   const annualTaken = annualTakenDays / daysPerWeek;
   const annualWeeks = payAsYouGo ? 0 : annualEntitled - annualTaken;
   if (annualWeeks < 0) notes.push("More annual leave has been taken than is owed: leave in advance, by agreement.");
@@ -208,11 +302,9 @@ export function leaveBalance(options: {
   const weeksForAwe = startDate > yearAgo ? Math.min(52, Math.max(1, daysEmployed / 7)) : 52;
   const averageWeeklyEarnings = Math.round(lastYear / weeksForAwe);
 
-  // Holidays Act s 8(2): 4-week average ordinary weekly pay for variable/irregular hours
-  // (or whenever no fixed salary/standard-hours OWP is set).
-  const fourWeeksAgo = new Date(Date.parse(`${asAt}T00:00:00Z`) - 28 * 86_400_000).toISOString().slice(0, 10) as IsoDate;
-  const lastFourWeeks = options.pays.filter((p) => p.date > fourWeeksAgo && p.date <= asAt).reduce((s, p) => s + p.gross, 0);
-  const fourWeekOwp = Math.round(lastFourWeeks / 4) as Cents;
+  // Holidays Act s 8(2): the average, for variable hours or whenever no fixed
+  // salary or standard hours set the week's pay.
+  const fourWeekOwp = averageWeeklyPay(options.pays, asAt);
   const ordinaryWeeklyPay =
     options.ordinaryWeeklyPay <= 0 || settings?.variableHours === true
       ? (Math.max(options.ordinaryWeeklyPay, fourWeekOwp) as Cents)
@@ -221,7 +313,45 @@ export function leaveBalance(options: {
   if (startDate > yearAgo) {
     notes.push("Employed less than 12 months: average weekly earnings pro-rated over actual weeks employed.");
   }
-  const owing = payAsYouGo ? 0 : Math.round(Math.max(annualWeeks, 0) * weeklyRate) + accruedSinceAnniversary;
+
+  // Leave in advance: the latest days taken are the ones not yet earned, so
+  // what was paid for them is read back from the last leave first.
+  const advanceWeeks = payAsYouGo ? 0 : Math.max(0, -annualWeeks);
+  let advancePaid = 0;
+  let advanceEstimated = false;
+  let left = advanceWeeks * daysPerWeek;
+  for (const t of [...annualLeave].sort((a, b) => b.from.localeCompare(a.from))) {
+    if (left <= 1e-9) break;
+    const days = Math.min(left, t.days);
+    left -= days;
+    if (t.paid !== undefined) {
+      advancePaid += (t.paid * days) / t.days;
+      continue;
+    }
+    // The pay run it fell in: a week's pay at that time.
+    const run = options.pays.find(
+      (p) => p.periodStart !== undefined && p.periodEnd !== undefined && p.periodStart <= t.from && p.periodEnd >= t.from && p.gross > (p.oneOff ?? 0),
+    );
+    if (run !== undefined) {
+      const weeks = (dayNumber(run.periodEnd as IsoDate) - dayNumber(run.periodStart as IsoDate) + 1) / 7;
+      advancePaid += ((run.gross - (run.oneOff ?? 0)) / weeks) * (days / daysPerWeek);
+    } else {
+      advancePaid += weeklyRate * (days / daysPerWeek);
+      advanceEstimated = true;
+    }
+  }
+  if (left > 1e-9) {
+    // In advance at the opening balance: nothing here says what was paid.
+    advancePaid += weeklyRate * (left / daysPerWeek);
+    advanceEstimated = true;
+  }
+  advancePaid = Math.round(advancePaid);
+  if (advanceEstimated && advancePaid > 0) {
+    notes.push("What was paid for leave in advance is worked out at today's weekly rate: enter the amount paid against the leave.");
+  }
+  const owing = payAsYouGo
+    ? 0
+    : Math.round(Math.max(annualWeeks, 0) * weeklyRate) + Math.max(0, accruedSinceAnniversary - advancePaid);
 
   return {
     employeeId,
@@ -243,6 +373,9 @@ export function leaveBalance(options: {
     ordinaryWeeklyPay,
     averageWeeklyEarnings: averageWeeklyEarnings as Cents,
     weeklyRate: weeklyRate as Cents,
+    advanceWeeks,
+    advancePaid: advancePaid as Cents,
+    advanceEstimated,
     owing: owing as Cents,
     notes,
   };
@@ -264,17 +397,42 @@ export function ordinaryWeeklyPayOf(employee: {
   return 0 as Cents;
 }
 
+/**
+ * What an hour of ordinary work is paid: the hourly rate, or the salary over
+ * the hours usually worked. Null where a salary has no usual hours recorded:
+ * 40 is a guess that halves the rate of somebody who works 20.
+ */
+export function ordinaryHourlyRate(employee: {
+  hourlyRate?: Cents | undefined;
+  annualSalary?: Cents | undefined;
+  weeklyHours?: number | undefined;
+}): number | null {
+  if (employee.annualSalary !== undefined && employee.annualSalary > 0) {
+    return employee.weeklyHours !== undefined && employee.weeklyHours > 0 ? employee.annualSalary / 52 / employee.weeklyHours : null;
+  }
+  return employee.hourlyRate !== undefined && employee.hourlyRate > 0 ? employee.hourlyRate : null;
+}
+
 export interface TerminationLeavePayout {
   gross: Cents;
   extraPayKind: "termination";
   description: string;
   entitledWeeksPay: Cents;
+  /** The 8%, before leave paid in advance comes off it. */
   accrued8PercentPay: Cents;
+  /** Leave already paid in advance, taken off the 8%. */
+  advanceDeducted: Cents;
+  /**
+   * Paid in advance over what is owed. Shown, never taken from wages here:
+   * that needs the employee's written agreement (Wages Protection Act s 5).
+   */
+  overpaidInAdvance: Cents;
 }
 
 /**
  * Build a Holidays Act final-pay termination leave payout from `leaveBalance()`.
- * Returns null when nothing is owed (e.g. pay-as-you-go or zero balance).
+ * Returns null when nothing is owed (e.g. pay-as-you-go or zero balance); where
+ * leave paid in advance uses up what was owed, `gross` is 0 and it says so.
  *
  * The 8% is of gross earnings since the last anniversary (ss 23 and 25), and
  * gross earnings take in what the final pay brings: the ordinary pay of the
@@ -293,16 +451,22 @@ export function terminationLeavePayout(
   const entitledWeeksPay = Math.round(Math.max(balance.annualWeeks, 0) * balance.weeklyRate) as Cents;
   const base = balance.grossSinceAnniversary + Math.max(0, options.finalPeriodGross ?? 0) + entitledWeeksPay;
   const accrued8PercentPay = Math.round(base * 0.08) as Cents;
-  const gross = (entitledWeeksPay + accrued8PercentPay) as Cents;
-  if (gross <= 0) return null;
+  // ss 23 and 25: the 8% is less what was paid for annual holidays in advance.
+  const advanceDeducted = Math.min(balance.advancePaid, accrued8PercentPay) as Cents;
+  const overpaidInAdvance = (balance.advancePaid - advanceDeducted) as Cents;
+  const gross = (entitledWeeksPay + accrued8PercentPay - advanceDeducted) as Cents;
+  if (gross <= 0 && balance.advancePaid === 0) return null;
   const parts: string[] = [];
   if (balance.annualWeeks > 0) parts.push(`${balance.annualWeeks.toFixed(2)} wks entitled`);
   if (accrued8PercentPay > 0) parts.push("8% accrued since anniversary");
+  if (advanceDeducted > 0) parts.push("less leave paid in advance");
   return {
     gross,
     extraPayKind: "termination",
-    description: `Final holiday pay (${parts.join(" + ") || "leave payout"})`,
+    description: `Final holiday pay (${parts.join(" + ").replace(" + less", " less") || "leave payout"})`,
     entitledWeeksPay,
     accrued8PercentPay,
+    advanceDeducted,
+    overpaidInAdvance,
   };
 }
