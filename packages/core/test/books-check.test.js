@@ -179,3 +179,22 @@ test("monitors NZ $60,000 GST registration threshold for unregistered trading en
   assert.ok(finding);
   assert.equal(finding.severity, "warn");
 });
+
+test("flags a bank line both split and matched whole, and neither one alone", () => {
+  const lines = ["both", "split", "matched", "parts", "cleared", "uncoded"].map((id) => makeTx({ id, amount: 11500, otherParty: "Kea Ltd" }));
+  const parts = [{ amount: 10000, code: "200", note: "" }, { amount: 1500, code: "429", note: "" }];
+  const result = booksCheck({
+    chart, transactions: lines, confirmedIds: new Set(), journals: [], asAt: "2026-07-01",
+    splits: {
+      both: parts, split: parts, parts,
+      cleared: [{ amount: 12000, code: "Accounts Receivable - 610", note: "" }, { amount: -500, code: "429", note: "" }],
+      uncoded: [{ amount: 10000, note: "" }, { amount: 1500, note: "" }],
+    },
+    settledWhole: new Map([["both", "INV-1"], ["matched", "INV-2"], ["cleared", "INV-4"], ["uncoded", "INV-5"], ["parts:1", "INV-3"]]),
+  });
+  const found = result.findings.filter((f) => f.kind === "split-and-matched");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].count, 1);
+  assert.equal(found[0].items[0].transactionId, "both");
+  assert.match(found[0].items[0].description, /INV-1/);
+});

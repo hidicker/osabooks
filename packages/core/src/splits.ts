@@ -126,6 +126,16 @@ export function validateSplits(
   return problems;
 }
 
+/**
+ * Whether a bank line posts as its parts: split, and the parts valid, so
+ * `expandSplits` replaces it. Such a line pays a document only through a part;
+ * nothing said of the whole line reaches the ledger.
+ */
+export function postsAsParts(transaction: Transaction, splits: Splits): boolean {
+  const parts = splits[transaction.id];
+  return parts !== undefined && validateSplits([transaction], { [transaction.id]: parts }).length === 0;
+}
+
 export interface ExpandedSplits {
   /** Split transactions replaced by their parts; everything else unchanged. */
   transactions: Transaction[];

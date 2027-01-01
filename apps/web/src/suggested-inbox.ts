@@ -6,7 +6,8 @@ import { keepSuggestionsNow } from "./nightly.js";
 import { openJournalDraft } from "./daily/reports.js";
 import { $, state } from "./state.js";
 import { afterNextFrame } from "./busy.js";
-import { dollars } from "./ui.js";
+import { dollars, tellOnPage } from "./ui.js";
+import { matchedWhole } from "./books.js";
 import { backendKind, readSuggestedPart, savePart } from "./store.js";
 
 /**
@@ -155,6 +156,12 @@ function lineSaid(id: string): string {
 function use(one: Waiting): void {
   const { item, key } = one;
   if (item.kind === "split") {
+    // Matched since it was suggested.
+    const pays = matchedWhole(item.transaction);
+    if (pays !== null) {
+      void tellOnPage(`This line is matched to ${pays} now. Unmatch it first to split it, or decline the suggestion.`);
+      return;
+    }
     state.splitSuggested = {
       id: item.transaction,
       parts: item.parts.map((p) => ({ amount: p.amount, code: p.code, note: p.note ?? "" })),

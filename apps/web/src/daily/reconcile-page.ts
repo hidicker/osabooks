@@ -1,4 +1,4 @@
-import { documentSaid } from "../books.js";
+import { documentSaid, guessRefusedBy, matchedWhole } from "../books.js";
 import { businessOf, heldByLock, isCostType, canonicalType } from "@nzosa/core";
 import { keepAsCustomerCredit } from "./invoices.js";
 import { accountingLines, exchangeAccounts } from "../fx-books.js";
@@ -781,6 +781,13 @@ function renderLine(one: Suggestion, codes: readonly string[]): HTMLElement {
     splitButton.disabled = true;
     splitButton.title = "This line is one side of a transfer. Unlink the transfer first to split it.";
   }
+  // The same where the whole line pays an invoice. One already holding both
+  // keeps its button, to take the split off.
+  const pays = matchedWhole(one.transaction.id);
+  if (pays !== null && (state.ledger.splits ?? {})[one.transaction.id] === undefined) {
+    splitButton.disabled = true;
+    splitButton.title = `This line is matched to ${pays}. Unmatch it first to split it.`;
+  }
   splitButton.addEventListener("click", () => {
     state.splitting =
       state.splitting === one.transaction.id ? null : one.transaction.id;
@@ -1032,8 +1039,16 @@ function renderLine(one: Suggestion, codes: readonly string[]): HTMLElement {
 }
 
 async function saveSplit(id: string, parts: SplitPart[] | null): Promise<void> {
+  const pays = parts === null ? null : matchedWhole(id);
+  if (pays !== null) {
+    await tellOnPage(`This line is matched to ${pays}. Unmatch it first, then split it.`);
+    return;
+  }
   const splits = { ...(state.ledger.splits ?? {}) };
   const was = splits[id] ?? null;
+  const wasMatch = (state.ledger.invoiceMatches ?? {})[id] ?? null;
+  const wasParts = Object.fromEntries(Object.entries(state.ledger.invoiceMatches ?? {}).filter(([key]) => key.startsWith(`${id}:`)));
+  const refused = parts === null ? null : guessRefusedBy(id, parts);
   if (parts === null) delete splits[id];
   else splits[id] = parts;
   const invoiceMatches = { ...(state.ledger.invoiceMatches ?? {}) };
@@ -1044,6 +1059,7 @@ async function saveSplit(id: string, parts: SplitPart[] | null): Promise<void> {
       if (parts === null || !Number.isInteger(idx) || idx >= parts.length) delete invoiceMatches[key];
     }
   }
+  if (refused !== null) invoiceMatches[id] = "";
   state.ledger = { ...state.ledger, splits, invoiceMatches };
   const suggested = state.splitSuggested?.id === id ? state.splitSuggested : null;
   state.splitSuggested = null;
@@ -1053,13 +1069,17 @@ async function saveSplit(id: string, parts: SplitPart[] | null): Promise<void> {
   if (parts !== null || was !== null) {
     const line = state.ledger.transactions.find((t) => t.id === id);
     const said = line === undefined ? id : `${line.date} ${formatAmount(line.amount)} ${line.otherParty}`;
-    await record(
-      "split",
-      parts === null ? `${said}: split removed` : `${said} split into ${parts.length} part${parts.length === 1 ? "" : "s"}`,
-      was,
-      parts,
-      id,
-    );
+    const words = parts === null ? `${said}: split removed` : `${said} split into ${parts.length} part${parts.length === 1 ? "" : "s"}`;
+    // One entry, so undoing the split puts the match back as well.
+    if (refused !== null) {
+      await record(
+        "invoiceMatch",
+        `${words}, so not the payment of ${refused}`,
+        { split: was, match: wasMatch, parts: wasParts },
+        { split: parts, matches: [] },
+        id,
+      );
+    } else await record("split", words, was, parts, id);
   }
   if (parts !== null) suggested?.saved();
   state.splitting = null;
@@ -2351,11 +2371,23 @@ async function matchToInvoice(
   const wasMatched =
     (state.ledger.invoiceMatches ?? {})[transaction.id] ?? null;
   const wasCodedBefore = (state.ledger.overrides ?? {})[transaction.id];
+  // The whole line pays it now, so a split it had goes, as it does when a
+  // payment is divided again between invoices. Kept in History, to undo.
+  const wasSplit = (state.ledger.splits ?? {})[transaction.id];
+  const splits = { ...(state.ledger.splits ?? {}) };
+  delete splits[transaction.id];
   const invoiceMatches = {
     ...(state.ledger.invoiceMatches ?? {}),
     // Stored by key: a sale and a bill can share a number.
     [transaction.id]: key,
   };
+  // What that split's parts settled goes with it.
+  const wasParts: Record<string, string> = {};
+  for (const [part, settled] of Object.entries(invoiceMatches)) {
+    if (!part.startsWith(`${transaction.id}:`)) continue;
+    wasParts[part] = settled;
+    delete invoiceMatches[part];
+  }
   const overrides = { ...(state.ledger.overrides ?? {}) };
 
   const codes = new Set(
@@ -2388,7 +2420,7 @@ async function matchToInvoice(
     }
   }
 
-  state.ledger = { ...state.ledger, invoiceMatches, overrides };
+  state.ledger = { ...state.ledger, invoiceMatches, overrides, ...(wasSplit !== undefined ? { splits } : {}) };
   // savePart still writes the core record, which is where the override lives.
   state.persistent = await savePart(state.ledger, "invoiceMatches");
   await record(
@@ -2397,9 +2429,11 @@ async function matchToInvoice(
       (invoice ? ` (${invoice.contact})` : "") +
       (coded ? ", coded from the invoice" : ", still to code"),
     // The coding rides with the match, so undoing one undoes both.
-    wasMatched === null
-      ? null
-      : { number: wasMatched, override: wasCodedBefore },
+    wasSplit !== undefined
+      ? { split: wasSplit, match: wasMatched, parts: wasParts, override: wasCodedBefore ?? null }
+      : wasMatched === null
+        ? null
+        : { number: wasMatched, override: wasCodedBefore },
     { number: key, override: overrides[transaction.id] },
     transaction.id,
   );

@@ -210,6 +210,7 @@ export const SUGGEST_TOOLS: Tool[] = [
       const books = context.shelf.get();
       const t = line(books, context, args["transaction"], "transaction");
       if (isTransfer(books, t)) throw new ToolError(`transaction: line ${t.id} is already paired as a transfer.`);
+      if (books.invoiceMatches.has(t.id)) throw new ToolError(`transaction: line ${t.id} is already matched to an invoice.`);
       const asked = args["parts"];
       if (!Array.isArray(asked) || asked.length < 2) throw new ToolError("parts: a split needs at least two.");
       const given = asked.map((one, i) => {

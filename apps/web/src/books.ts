@@ -117,6 +117,7 @@ import {
   sameEntityBanks as coreSameEntityBanks,
 } from "@nzosa/core";
 import type {
+  SplitPart,
   FiledReturn,
   ShareholderSchedule,
   ShareholderShare,
@@ -540,6 +541,43 @@ export function invoicesToMatch(): Invoice[] {
   // A sales receipt was paid at the counter: the bank line that banks its
   // takings moves them out of the cash account, and is not its payment.
   return invoicesInPlay().filter((i) => isPosted(i) && i.receipt !== true);
+}
+
+/**
+ * Whether an account is one a settled document clears: receivables, payables
+ * or expense claims. Coding a payment there agrees with its match.
+ */
+export function clearsDocuments(code: string): boolean {
+  return /\b(610|800|801)\b|accounts\s+(receivable|payable)|unpaid\s+expense\s+claims?/i.test(code);
+}
+
+/**
+ * The invoice or bill the matcher guessed a line pays, where dividing it into
+ * these parts says otherwise, or null. Divided between accounts, a line is not
+ * that document's payment; the caller records so (an empty match), or the
+ * document reads as paid by money posted elsewhere. The same answer as taking
+ * an account for the line (unmatchForCoding). Parts not coded yet say nothing,
+ * and one in receivables or payables agrees with the guess.
+ */
+export function guessRefusedBy(id: string, parts: readonly SplitPart[]): string | null {
+  if (((state.ledger.invoiceMatches ?? {})[id] ?? "") !== "") return null;
+  const codes = parts.map((p) => (p.code ?? "").trim()).filter((c) => c !== "");
+  if (codes.length === 0 || codes.some(clearsDocuments)) return null;
+  const key = invoiceAssignments().get(id);
+  return key === undefined ? null : documentSaid(key);
+}
+
+/**
+ * The invoice or bill a whole bank line was matched to by a person or an
+ * import, as it is said, or null. Such a line is not split until the match is
+ * undone: the ledger posts the parts, so the document would read as paid while
+ * receivables still held it. The matcher's guess is not one; splitting the
+ * line answers it.
+ */
+export function matchedWhole(id: string): string | null {
+  if (((state.ledger.invoiceMatches ?? {})[id] ?? "") === "") return null;
+  const key = invoiceAssignments().get(id);
+  return key === undefined ? null : documentSaid(key);
 }
 
 export function invoiceAssignments(): Map<string, DocumentKey> {

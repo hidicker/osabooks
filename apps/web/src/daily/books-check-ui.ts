@@ -8,7 +8,7 @@
  */
 import { booksCheck, localToday, type BooksCheckResult } from "@nzosa/core";
 import { showPage } from "../app.js";
-import { postedJournals } from "../books.js";
+import { documentSaid, invoiceAssignments, postedJournals } from "../books.js";
 import { booksCountry, booksMoney, sayTax } from "../country.js";
 import { state } from "../state.js";
 import { showOneLine } from "./reconcile-page.js";
@@ -65,6 +65,8 @@ export function booksCheckNow(): BooksCheckResult {
       transactions: state.ledger.transactions,
       confirmedIds,
       codedAccountByTxId,
+      splits: state.ledger.splits ?? {},
+      settledWhole: new Map([...invoiceAssignments()].map(([id, key]) => [id, documentSaid(key)])),
       ...(state.ledger.entities !== undefined ? { entities: state.ledger.entities } : {}),
       ...(state.entityFilter !== "" ? { entityId: state.entityFilter } : {}),
       asAt: localToday(),

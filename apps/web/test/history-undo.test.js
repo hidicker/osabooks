@@ -181,3 +181,24 @@ test("undoing a posting run reverses its entries and puts the watermarks back", 
   // Under a year lock, refused.
   assert.throws(() => reverse({ transactions: [], posted, lockDates: { year: "2026-03-31" } }, ran, "Ana"));
 });
+
+test("undoing a whole-line match that replaced a split puts the split, the match and the coding back", () => {
+  const split = [{ amount: 10000, code: "Sales - 200", note: "" }, { amount: 1500, code: "Fees - 404", note: "" }];
+  const event = (before) => ({ id: "e", at: "e", who: "x", kind: "invoiceMatch", targetId: "t", summary: "", before, after: { number: "sales:INV-1" } });
+  const now = { transactions: [], splits: {}, invoiceMatches: { t: "sales:INV-1" }, overrides: { t: { code: "Sales - 200", confirmed: true, note: "" } } };
+  const none = reverse(now, event({ split, match: null, parts: {}, override: null }));
+  assert.deepEqual([none.splits, none.invoiceMatches, none.overrides], [{ t: split }, {}, {}]);
+  const held = { code: "Fees - 404", note: "" };
+  const was = reverse(now, event({ split, match: "", override: held }));
+  assert.deepEqual([was.invoiceMatches, was.overrides], [{ t: "" }, { t: held }]);
+  const settled = reverse(now, event({ split, match: null, parts: { "t:1": "sales:INV-2" }, override: null }));
+  assert.deepEqual(settled.invoiceMatches, { "t:1": "sales:INV-2" }, "and what its parts settled");
+  // History written before kept no coding here: what is there now is left.
+  assert.deepEqual(reverse(now, event({ split, match: null })).overrides, now.overrides);
+});
+
+test("undoing a split that answered the matcher's guess lets the line be guessed again", () => {
+  const event = { id: "e", at: "e", who: "x", kind: "invoiceMatch", targetId: "t", summary: "", before: { split: null, match: null, parts: {} }, after: { split: [], matches: [] } };
+  const back = reverse({ transactions: [], splits: { t: [] }, invoiceMatches: { t: "" }, overrides: {} }, event);
+  assert.deepEqual([back.splits, back.invoiceMatches], [{}, {}]);
+});
