@@ -86,11 +86,24 @@ export async function loadQuickBooksBankLines(file: File): Promise<string> {
   // paid against them: a match where a payment settled one, a split where it
   // settled several.
   let invoiceCount = 0;
-  if (books.invoices.length > 0) {
+  // Estimates and purchase orders, which QuickBooks keeps but does not post.
+  const quotes = fromIif?.quotes ?? [];
+  if (books.invoices.length + quotes.length > 0) {
     const keep = (state.ledger.invoices ?? []).filter((i) => i.reference !== "QuickBooks");
-    state.ledger = { ...state.ledger, invoices: [...keep, ...books.invoices] };
+    const held = new Set(keep.filter((i) => i.kind === "sales").map((i) => i.number));
+    state.ledger = { ...state.ledger, invoices: [...keep, ...books.invoices, ...quotes.filter((q) => !held.has(q.number))] };
     invoiceCount = books.invoices.length;
     state.persistent = await savePart(state.ledger, "invoices");
+  }
+  // One already here keeps what has been done with it since: approved, or billed.
+  const ordersHeld = state.ledger.purchaseOrders ?? [];
+  const orderNumbers = new Set(ordersHeld.map((o) => o.number.trim().toLowerCase()));
+  const orders = (fromIif?.orders ?? []).filter((o) => !orderNumbers.has(o.number.toLowerCase()));
+  if (orders.length > 0) {
+    const next = [...ordersHeld, ...orders];
+    state.ledger = { ...state.ledger, purchaseOrders: next };
+    state.persistent = await savePart(state.ledger);
+    await record("purchaseOrders", `${orders.length} purchase order${orders.length === 1 ? "" : "s"} from ${file.name}`, ordersHeld, next);
   }
   let paymentCount = 0;
   if (books.payments.length > 0) {
@@ -222,6 +235,8 @@ export async function loadQuickBooksBankLines(file: File): Promise<string> {
     (splitCount > 0 ? `, ${splitCount} split${splitCount === 1 ? "" : "s"}` : "") +
     (transferCount > 0 ? `, ${transferCount} transfer${transferCount === 1 ? "" : "s"} between accounts` : "") +
     (invoiceCount > 0 ? `, ${invoiceCount} invoices and bills with ${paymentCount} payments applied` : "") +
+    (quotes.length > 0 ? `, ${quotes.length} estimate${quotes.length === 1 ? "" : "s"}, not in the books until invoiced` : "") +
+    (orders.length > 0 ? `, ${orders.length} purchase order${orders.length === 1 ? "" : "s"} as drafts` : "") +
     (journalCount > 0 ? `, ${journalCount} journals for the rest` : "") +
     (contactCount > 0 ? `, ${contactCount} customers and vendors` : "") +
     (classCount > 0 ? `, ${classCount} given a class` : "") +
