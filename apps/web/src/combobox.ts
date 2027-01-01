@@ -1,3 +1,4 @@
+import { searchFold } from "@nzosa/core";
 /**
  * A text box that filters a long list as you type, and refuses anything that is
  * not on it.
@@ -93,20 +94,20 @@ export function combobox(
    * received before Other rental income.
    */
   function ranked(query: string): string[] {
-    const q = query.trim().toLowerCase();
+    const q = searchFold(query.trim());
     if (q === "") return [...options];
     const words = q.split(/\s+/);
     const startsWord = (text: string, word: string): boolean => {
       const at = text.indexOf(word);
       // A code is "470 - Salaries", so a word start counts as a prefix.
-      return at === 0 || (at > 0 && /[^a-z0-9]/.test(text[at - 1] ?? ""));
+      return at === 0 || (at > 0 && /[^\p{L}\p{N}]/u.test(text[at - 1] ?? ""));
     };
     const first: string[] = [];
     const starts: string[] = [];
     const within: string[] = [];
     for (const option of options) {
-      const lower = option.toLowerCase();
-      const more = describe(option)?.words?.toLowerCase() ?? "";
+      const lower = searchFold(option);
+      const more = searchFold(describe(option)?.words ?? "");
       const haystack = more === "" ? lower : `${lower} ${more}`;
       if (!words.every((word) => haystack.includes(word))) continue;
       const lead = words.find((word) => lower.includes(word)) ?? words[0] ?? "";

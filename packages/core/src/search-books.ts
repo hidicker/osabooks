@@ -2,6 +2,7 @@ import type { Cents } from "./money.js";
 import type { Invoice } from "./invoices.js";
 import type { ManualJournal } from "./manual-journals.js";
 import type { Transaction } from "./types.js";
+import { searchFold } from "./text.js";
 
 /**
  * Finding anything in the books from one box: a customer, an invoice by its
@@ -47,8 +48,11 @@ function amountOf(query: string): Cents | null {
 const RANK: Record<SearchKind, number> = { contact: 0, invoice: 1, bill: 1, journal: 2, line: 3 };
 
 export function searchBooks(query: string, from: SearchSources, limit = 8): SearchHit[] {
-  const words = query.toLowerCase().split(/\s+/).filter((w) => w !== "");
+  // A dollar sign or comma typed with an amount is how it is written, not a word.
+  const words = searchFold(query).split(/\s+/).filter((w) => w !== "" && w !== "$");
   if (words.length === 0) return [];
+  // Each word as the amount it may be: "poneke 230" is Pōneke's 230.00.
+  const wordAmounts = words.map(amountOf);
   const phrase = words.join(" ");
   const amount = amountOf(query.trim());
   const hits: SearchHit[] = [];
@@ -62,12 +66,14 @@ export function searchBooks(query: string, from: SearchSources, limit = 8): Sear
     date?: string,
     alsoNamed?: string,
   ): void => {
-    const text = haystack.toLowerCase();
-    const byAmount = amount !== null && amount !== 0 && amounts.some((a) => Math.abs(a) === amount);
-    if (!byAmount && !words.every((w) => text.includes(w))) return;
+    const text = searchFold(haystack);
+    const isAmount = (cents: Cents | null | undefined): boolean =>
+      cents !== null && cents !== undefined && cents !== 0 && amounts.some((a) => Math.abs(a) === cents);
+    const byAmount = isAmount(amount);
+    if (!byAmount && !words.every((w, i) => text.includes(w) || isAmount(wordAmounts[i]))) return;
     // A document is named by its number and by whose it is.
     const scoreOf = (said: string): number => {
-      const name = said.toLowerCase();
+      const name = searchFold(said);
       return name === phrase ? 0 : name.startsWith(phrase) ? 1 : byAmount ? 2 : name.includes(phrase) ? 3 : 4;
     };
     const score = Math.min(scoreOf(title), alsoNamed === undefined ? 4 : scoreOf(alsoNamed));

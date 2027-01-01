@@ -1,3 +1,4 @@
+import type { EventPart } from "../events.js";
 import { whoseDocuments } from "./whose-documents.js";
 import { accountingDocument, documentMoney, owingInBooks } from "../fx-books.js";
 import { bookSettings, invoiceDueDays, numberingFor } from "../book-settings.js";
@@ -97,6 +98,9 @@ import {
   depositTax,
   depositUses,
   prepaymentRemaining,
+  searchFold,
+  dueOn,
+  readPaymentTerm,
 } from "@nzosa/core";
 import type {
   Cents,
@@ -140,7 +144,7 @@ let editingInvoice: DocumentKey | "" | null = null;
  * came back blank and everything typed was lost. Used once, for the same
  * document only.
  */
-let refusedDraft: { key: DocumentKey | ""; built: Invoice } | null = null;
+let refusedDraft: { key: DocumentKey | ""; built: Invoice; quote: Invoice | null } | null = null;
 
 /**
  * Which page the editor is open on.
@@ -152,6 +156,8 @@ let refusedDraft: { key: DocumentKey | ""; built: Invoice } | null = null;
 let editorOn: "invoices" | "bills" = "invoices";
 /** The document a new one is being copied from, or null for a blank one. */
 let copyingFrom: Invoice | null = null;
+/** A quote being made into an invoice: the form opens on its lines, and saving links the two. */
+let quotedFrom: Invoice | null = null;
 /** The invoice a new credit note is being raised against, from its row's "credit". */
 let creditingFrom: Invoice | null = null;
 
@@ -582,7 +588,7 @@ function copyOf(from: Invoice): Invoice {
   const blank = blankInvoice();
   const days = from.due === null ? null : daysBetween(from.issued, from.due);
   const due = days === null ? null : addDays(blank.issued, days);
-  const { paidOutside: _paid, documentLink: _link, broughtForward: _bf, ...rest } = from;
+  const { paidOutside: _paid, documentLink: _link, broughtForward: _bf, invoicedAs: _made, ...rest } = from;
   return {
     ...rest,
     number: blank.number,
@@ -595,6 +601,25 @@ function copyOf(from: Invoice): Invoice {
     outstanding: 0,
     lines: from.lines.map((l) => ({ ...l })),
   };
+}
+
+/**
+ * A new invoice on a quote's lines: today's date and number, and due on the
+ * customer's terms. It used to keep the quote's own dates, so one accepted
+ * months later was overdue at once, in a period already filed (F86).
+ */
+function invoiceFromQuote(quote: Invoice): Invoice {
+  const made = copyOf(quote);
+  const term = readPaymentTerm(findContact(state.ledger.contacts ?? [], quote.contact)?.terms) ?? { days: invoiceDueDays() };
+  return { ...made, reference: quote.reference.trim() !== "" ? quote.reference : quote.number, due: dueOn(made.issued, term) };
+}
+
+/** The invoice a quote was made into, while it still counts: one voided or deleted frees the quote. */
+function madeFromQuote(quote: Invoice): Invoice | undefined {
+  if (quote.invoicedAs === undefined) return undefined;
+  return (state.ledger.invoices ?? []).find(
+    (i) => documentKey(i) === quote.invoicedAs && !["voided", "deleted"].includes(i.status.trim().toLowerCase()),
+  );
 }
 
 /** Saved invoice messages, whole, as one change on History. */
@@ -645,6 +670,7 @@ export function renderInvoiceEditor(): void {
   // A working copy: nothing reaches the ledger until Save, so closing the form
   // leaves the invoice exactly as it was.
   const kept = refusedDraft !== null && refusedDraft.key === editingInvoice ? refusedDraft.built : null;
+  if (kept !== null) quotedFrom = refusedDraft?.quote ?? null;
   refusedDraft = null;
   const draft: Invoice = kept !== null
     ? { ...kept, lines: kept.lines.map((l) => ({ ...l })) }
@@ -655,7 +681,11 @@ export function renderInvoiceEditor(): void {
           { ...copyOf(creditingFrom), number: nextCreditNumber(), reference: creditingFrom.number, due: null }
         : copyingFrom !== null
           ? copyOf(copyingFrom)
-          : blankInvoice();
+          : quotedFrom !== null
+            ? invoiceFromQuote(quotedFrom)
+            : blankInvoice();
+  const quote = existing === undefined ? quotedFrom : null;
+  quotedFrom = null;
   const copiedFrom = existing === undefined ? copyingFrom : null;
   copyingFrom = null;
   const creditFor = existing === undefined ? creditingFrom : null;
@@ -678,7 +708,7 @@ export function renderInvoiceEditor(): void {
     ? `Edit ${existing.number}${asReceipt ? ", a sales receipt" : ""}`
     : creditFor !== null
       ? `New credit note for ${creditFor.number}`
-      : `${asBill ? "New bill" : asReceipt ? "New sales receipt" : "New invoice"}${copiedFrom !== null ? `, copied from ${copiedFrom.number}` : ""}`;
+      : `${asBill ? "New bill" : asReceipt ? "New sales receipt" : "New invoice"}${copiedFrom !== null ? `, copied from ${copiedFrom.number}` : quote !== null ? `, from ${quoteWord().toLowerCase()} ${quote.number}` : ""}`;
   headRow.append(heading);
   if (existing !== undefined && existing.number !== "") {
     const copyLinkBtn = document.createElement("button");
@@ -1713,7 +1743,7 @@ export function renderInvoiceEditor(): void {
   const saveWithJob = async (given: Invoice): Promise<void> => {
     // A credit note typed with positive amounts is turned round here, once.
     const built = !asBill && kind.value === "credit" && given.total > 0 ? negatedDocument(given) : given;
-    await saveInvoice(built, existing);
+    await saveInvoice(built, existing, quote);
     // Raised from an invoice's row: applied to that invoice straight away.
     if (creditFor !== null && (state.ledger.invoices ?? []).includes(built)) {
       await saveCreditNote(built, documentKey(creditFor));
@@ -1962,7 +1992,7 @@ async function creditLimitAllows(built: Invoice, existing: Invoice | undefined):
   );
 }
 
-async function saveInvoice(built: Invoice, existing: Invoice | undefined): Promise<void> {
+async function saveInvoice(built: Invoice, existing: Invoice | undefined, quote: Invoice | null = null): Promise<void> {
   const noun = built.kind === "purchase" ? "bill" : "invoice";
   if (built.number === "") {
     await tellOnPage(`Give the ${noun} a number.`);
@@ -2013,6 +2043,8 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined): Promi
       (i) =>
         i !== existing &&
         i.kind === built.kind &&
+        // A quote and the invoice made from it are two series, as a credit note is.
+        isEstimate(i) === isEstimate(built) &&
         creditSeries(i.number) === creditSeries(built.number) &&
         splitInvoiceNumber(i.number)?.value === mine.value,
     );
@@ -2057,7 +2089,27 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined): Promi
 
   // Held only once validation passes, so a refused save's redraw keeps the form
   // without leaking cancelled drafts into the next new document.
-  if (editingInvoice !== null) refusedDraft = { key: editingInvoice, built };
+  if (editingInvoice !== null) refusedDraft = { key: editingInvoice, built, quote };
+  // What names this document elsewhere goes with it: the quote it was made
+  // from, and, where it is renumbered, the quote or order that points at it.
+  const also: EventPart[] = [];
+  const key = documentKey(built);
+  const wasKey = existing === undefined ? null : documentKey(existing);
+  invoices.forEach((i, index) => {
+    const accepted = quote !== null && !isEstimate(built) && i.kind === quote.kind && i.number === quote.number;
+    const renamed = wasKey !== null && wasKey !== key && i.invoicedAs === wasKey;
+    if (!accepted && !renamed) return;
+    const linked = { ...i, invoicedAs: key };
+    invoices[index] = linked;
+    also.push({ kind: "invoice", before: i, after: linked, targetId: i.number });
+  });
+  const orders = state.ledger.purchaseOrders ?? [];
+  const renumbered = wasKey === null || wasKey === key ? [] : orders.filter((po) => po.billedDocument === wasKey);
+  if (renumbered.length > 0) {
+    const now = renumbered.map((po) => ({ ...po, billedDocument: key }));
+    also.push({ kind: "purchaseOrders", before: renumbered, after: now });
+    state.ledger = { ...state.ledger, purchaseOrders: orders.map((po) => now[renumbered.indexOf(po)] ?? po) };
+  }
   state.ledger = { ...state.ledger, invoices };
   // A document renumbered keeps its files.
   const was = existing === undefined ? null : documentOwner(existing.kind, existing.number);
@@ -2070,10 +2122,11 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined): Promi
   }
   await record(
     "invoice",
-    `${existing ? "Edited" : "Created"} ${built.number} — ${built.contact} ${formatAmount(built.total)}`,
+    `${existing ? "Edited" : "Created"} ${built.number} — ${built.contact} ${formatAmount(built.total)}${quote !== null && !isEstimate(built) ? `, from ${quote.number}` : ""}`,
     existing ?? null,
     built,
     built.number,
+    also,
   );
   refusedDraft = null;
   editorDirty = false;
@@ -2371,33 +2424,20 @@ function editInvoiceCell(invoice: Invoice): HTMLTableCellElement {
     }
 
     if (isEstimate(invoice)) {
+      const made = madeFromQuote(invoice);
       const make = document.createElement("button");
       make.type = "button";
       make.className = "invoice-send";
       make.textContent = "make invoice";
-      make.title = `Turn this ${quoteWord().toLowerCase()} into an invoice: it takes the next invoice number and goes into the books.`;
+      make.title = `Open a new invoice with this ${quoteWord().toLowerCase()}'s lines, dated today. The ${quoteWord().toLowerCase()} stays, marked as accepted.`;
+      make.hidden = made !== undefined;
       make.addEventListener("click", () => {
-        void askOnPage(
-          `Make ${invoice.number} for ${invoice.contact} an invoice?
-
-` +
-            "It takes the next invoice number and is posted to the books on its date.",
-          "Make the invoice",
-        ).then(async (yes) => {
-          if (!yes) return;
-          const number = suggestInvoiceNumber("sales");
-          const made: Invoice = { ...invoice, number, status: "Awaiting Payment", outstanding: invoice.total - invoice.paid };
-          const all = (state.ledger.invoices ?? []).map((i) => (i === invoice ? made : i));
-          const short = stockShortRefusal(all);
-          if (short !== null) {
-            await tellOnPage(short);
-            return;
-          }
-          state.ledger = { ...state.ledger, invoices: all };
-          state.persistent = await savePart(state.ledger, "invoices");
-          await record("invoice", `${invoice.number} made invoice ${number} — ${invoice.contact}`, invoice, made, number);
-          redraw("invoices");
-        });
+        editorOn = "invoices";
+        quotedFrom = invoice;
+        newReceipt = false;
+        editingInvoice = "";
+        redraw("invoiceEditor");
+        $("invoice-editor").scrollIntoView({ block: "nearest" });
       });
       td.append(make);
     }
@@ -2774,8 +2814,8 @@ export function renderInvoices(): void {
   }
   body.append(summary);
 
-  const needle = $<HTMLInputElement>("invoice-search").value.trim().toLowerCase();
-  const hit = (text: string) => needle === "" || text.toLowerCase().includes(needle);
+  const needle = searchFold($<HTMLInputElement>("invoice-search").value.trim());
+  const hit = (text: string) => needle === "" || searchFold(text).includes(needle);
 
   // --- proposals first: they are the only rows asking for anything ---
   // Accepted ones leave: they are answered, and sit below Matched as
@@ -2915,12 +2955,18 @@ export function renderInvoices(): void {
     const quoteTable = document.createElement("table");
     quoteTable.className = "report-table owner-table match-table";
     const quoteHead = document.createElement("thead");
-    quoteHead.innerHTML = `<tr><th>${quoteWord()}</th><th>Date</th><th>Total</th><th></th></tr>`;
+    quoteHead.innerHTML = `<tr><th>${quoteWord()}</th><th>Date</th><th>Status</th><th>Total</th><th></th></tr>`;
     const quoteBody = document.createElement("tbody");
     for (const invoice of [...quotes].sort((x, y) => y.issued.localeCompare(x.issued))) {
       if (!hit(`${invoice.number} ${invoice.contact} ${invoice.reference}`)) continue;
       const tr = document.createElement("tr");
-      tr.append(invoiceCell(invoice, invoice.number), nameCell(invoice.issued), amountCell(documentMoney(invoice, invoice.total)));
+      const made = madeFromQuote(invoice);
+      tr.append(
+        invoiceCell(invoice, invoice.number),
+        nameCell(invoice.issued),
+        nameCell(made === undefined ? "Open" : `Accepted: ${made.number}`),
+        amountCell(documentMoney(invoice, invoice.total)),
+      );
       tr.append(editInvoiceCell(invoice));
       quoteBody.append(tr);
     }

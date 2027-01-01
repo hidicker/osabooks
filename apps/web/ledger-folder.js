@@ -114,9 +114,8 @@ function isEmpty(value) {
   return false;
 }
 
-export function writePart(folder, part, data, expected, allowEmpty = false) {
-  mkdirSync(folder, { recursive: true });
-  const current = readPart(folder, part);
+/** Why a part may not be written, or null; `read` gives another part as it will be. */
+function refusal(current, part, data, expected, allowEmpty, read) {
   if (expected !== undefined && expected !== null && current.version !== expected) {
     return { ok: false, conflict: current };
   }
@@ -134,17 +133,57 @@ export function writePart(folder, part, data, expected, allowEmpty = false) {
   // stale tab, an older app, a script -- not only when the page notices.
   // A part written for the first time is books being made (an import, a
   // restore into a cleared folder), not a change to what was locked.
-  const locked = current.version === 0 ? null : lockedWriteRefusal(part, current.data, data, (other) => readPart(folder, other).data);
-  if (locked !== null) {
-    return { ok: false, locked, current };
-  }
+  const locked = current.version === 0 ? null : lockedWriteRefusal(part, current.data, data, read);
+  return locked === null ? null : { ok: false, locked, current };
+}
 
-  const version = current.version + 1;
-  const file = join(folder, `${part}.json`);
-  const temporary = join(folder, `.${part}.json.writing`);
-  writeFileSync(temporary, JSON.stringify({ version, data }, null, 1));
-  renameSync(temporary, file);
-  return { ok: true, version };
+export function writePart(folder, part, data, expected, allowEmpty = false) {
+  const result = writeParts(folder, [{ part, data, version: expected, allowEmpty }]);
+  return result.ok ? { ok: true, version: result.versions[0] } : result;
+}
+
+/**
+ * Write several parts of one change: all of them, or none.
+ *
+ * An asset's sale is its date in one file and its proceeds in another. Written
+ * one after the other, the second refused left the first behind: an asset
+ * sold for nothing (F77). Every part is checked before any is written, as the
+ * hosted books do in one transaction. A refusal names its part.
+ */
+export function writeParts(folder, writes) {
+  mkdirSync(folder, { recursive: true });
+  const coming = new Map();
+  const read = (other) => (coming.has(other) ? coming.get(other) : readPart(folder, other).data);
+  const ready = [];
+  for (const { part, data, version, allowEmpty } of writes) {
+    const current = readPart(folder, part);
+    const refused = refusal(current, part, data, version, allowEmpty === true, read);
+    if (refused !== null) return { ...refused, part };
+    coming.set(part, data);
+    ready.push({ part, version: current.version + 1, data });
+  }
+  const placed = [];
+  try {
+    for (const one of ready) {
+      one.file = join(folder, `${one.part}.json`);
+      one.temporary = join(folder, `.${one.part}.json.writing`);
+      one.was = ready.length > 1 && existsSync(one.file) ? readFileSync(one.file) : null;
+      writeFileSync(one.temporary, JSON.stringify({ version: one.version, data: one.data }, null, 1));
+    }
+    for (const one of ready) {
+      renameSync(one.temporary, one.file);
+      placed.push(one);
+    }
+  } catch (error) {
+    // A file held open by something else: what was already put in place goes back.
+    for (const one of placed) {
+      if (one.was === null) rmSync(one.file, { force: true });
+      else writeFileSync(one.file, one.was);
+    }
+    for (const one of ready) if (one.temporary !== undefined) rmSync(one.temporary, { force: true });
+    throw error;
+  }
+  return { ok: true, versions: ready.map((one) => one.version) };
 }
 
 /** Every part, with its version. What the app loads on start. */

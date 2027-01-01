@@ -1,4 +1,4 @@
-import { isCostOfSalesType, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
+import { isCostOfSalesType, searchFold, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
 import { newStockShortfalls, stockShortfalls } from "@nzosa/core";
 import { provisionalDueDates } from "@nzosa/core";
 import { redraw, showPage } from "./app.js";
@@ -28,7 +28,7 @@ import type { CarriesGst, OpeningFromDocuments, PostLedgerOptions } from "@nzosa
 import type { DocumentKey, LedgerEntry } from "@nzosa/core";
 import type { FixedAsset, StockAdjustment } from "@nzosa/core";
 import { appendEvent, makeEvent } from "./events.js";
-import type { EventKind } from "./events.js";
+import type { EventKind, EventPart } from "./events.js";
 import { knownCodes, suggest, transferCandidates } from "./reconcile.js";
 import type { Suggestion } from "./reconcile.js";
 import { describeRules } from "./rules-ui.js";
@@ -648,7 +648,7 @@ export function reconcileRows(): { all: Suggestion[]; shown: Suggestion[] } {
    // the row shows collapsed whitespace. A bank pads its fields -- the payee is
   // stored as "Bright   Valley" and drawn as "Bright Valley" -- so typing what is on
   // screen found nothing at all.
-  const collapse = (text: string): string => text.replace(/\s+/g, " ").trim().toLowerCase();
+  const collapse = (text: string): string => searchFold(text.replace(/\s+/g, " ").trim());
   const needle = collapse(state.reconcileSearch);
 
   /**
@@ -732,7 +732,7 @@ export function reconcileRows(): { all: Suggestion[]; shown: Suggestion[] } {
       if (same(t.amount) || parts.some((p) => same(p.amount))) return true;
       // Or the number as a word of its own in what the bank wrote: "0159" in
       // a reference, an invoice's digits, a cheque number.
-      const words = collapse([t.otherParty, t.particulars ?? "", t.code ?? "", t.reference ?? "", String(t.extras?.["description"] ?? "")].join(" ")).split(/[^a-z0-9.,-]+/);
+      const words = collapse([t.otherParty, t.particulars ?? "", t.code ?? "", t.reference ?? "", String(t.extras?.["description"] ?? "")].join(" ")).split(/[^\p{L}\p{N}.,-]+/u);
       return words.includes(needle);
     }
     // Everything shown on the row is searchable, including the reference and
@@ -801,9 +801,11 @@ export async function record(
   before: unknown,
   after: unknown,
   targetId?: string,
+  /** What else the same press changed: one row in History, undone together. */
+  also: readonly EventPart[] = [],
 ): Promise<void> {
   const actor = state.who.trim() || currentSession()?.email || "";
-  const event = makeEvent(actor, kind, summary, before, after, targetId);
+  const event = makeEvent(actor, kind, summary, before, after, targetId, also);
   state.events = appendEvent(state.events, event);
   if (!(await saveEvents(state.events))) state.persistent = false;
   // A change into a period that had been locked goes on the books' own record,

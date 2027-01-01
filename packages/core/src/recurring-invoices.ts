@@ -1,5 +1,7 @@
 import type { IsoDate } from "./dates.js";
 import { daysInMonth } from "./dates.js";
+import type { PaymentTerm } from "./payment-terms.js";
+import { dueOn, termOfDates } from "./payment-terms.js";
 import type { Invoice, InvoiceLine } from "./invoices.js";
 import { nextInvoiceNumber } from "./invoice-candidates.js";
 import type { Numbering } from "./invoice-candidates.js";
@@ -53,9 +55,21 @@ export interface RecurringInvoice {
   end: IsoDate | null;
   /** How many invoices this schedule has made. */
   made: number;
-  /** Days from the invoice date to the due date; null for no due date. */
+  /**
+   * Days from the invoice date to the due date; null for no due date. Used
+   * where `dueTerm` is absent: schedules made before terms were kept.
+   */
   dueDays: number | null;
+  /** When each invoice is due, as a term. Null for no due date. */
+  dueTerm?: PaymentTerm | null;
   active: boolean;
+  /** When it was paused, and until when. The last has no end while it is paused. */
+  pauses?: { from: IsoDate; to: IsoDate | null }[];
+  /**
+   * The dates passed over and never billed, by their place in the schedule
+   * counting the first as 0. Kept apart from `made`, which is only invoices.
+   */
+  passedOver?: number[];
 }
 
 function parts(date: IsoDate): [number, number, number] {
@@ -86,9 +100,59 @@ export function occurrence(start: IsoDate, frequency: RecurringFrequency, n: num
   return iso(year, month, Math.min(d, daysInMonth(year, month)));
 }
 
+/** The place of the next invoice to make: after those made, and past any passed over. */
+function nextPlace(schedule: RecurringInvoice): number {
+  const over = new Set(schedule.passedOver ?? []);
+  let place = 0;
+  for (let made = 0; made < schedule.made || over.has(place); place += 1) {
+    if (!over.has(place)) made += 1;
+  }
+  return place;
+}
+
+/** The dates that came due while a schedule was paused, and have not been billed. */
+export function missedWhilePaused(schedule: RecurringInvoice, asOf: IsoDate): { place: number; date: IsoDate }[] {
+  // One paused before pauses were kept: every date waiting is one of them.
+  const from = schedule.pauses?.at(-1)?.from ?? "";
+  const over = new Set(schedule.passedOver ?? []);
+  const out: { place: number; date: IsoDate }[] = [];
+  for (let place = nextPlace(schedule); ; place += 1) {
+    const date = occurrence(schedule.start, schedule.frequency, place);
+    if (date > asOf || (schedule.end !== null && date > schedule.end)) return out;
+    if (date >= from && !over.has(place)) out.push({ place, date });
+  }
+}
+
+/** A schedule paused from a day: nothing is made until it is resumed. */
+export function pauseSchedule(schedule: RecurringInvoice, on: IsoDate): RecurringInvoice {
+  return { ...schedule, active: false, pauses: [...(schedule.pauses ?? []), { from: on, to: null }] };
+}
+
+/**
+ * A paused schedule going again. The dates that came due meanwhile are either
+ * billed, each on its own date, or passed over for good: which is the
+ * person's to say, since a paused service is as likely not to have been given.
+ */
+export function resumeSchedule(schedule: RecurringInvoice, on: IsoDate, missed: "bill" | "skip"): RecurringInvoice {
+  const over = missed === "skip" ? missedWhilePaused(schedule, on).map((m) => m.place) : [];
+  const pauses = (schedule.pauses ?? []).map((p) => (p.to === null ? { ...p, to: on } : p));
+  return {
+    ...schedule,
+    active: true,
+    ...(pauses.length > 0 ? { pauses } : {}),
+    ...(over.length > 0 ? { passedOver: [...(schedule.passedOver ?? []), ...over] } : {}),
+  };
+}
+
+/** When an invoice of this schedule dated `at` is due. */
+export function scheduleDue(schedule: RecurringInvoice, at: IsoDate): IsoDate | null {
+  if (schedule.dueTerm !== undefined) return schedule.dueTerm === null ? null : dueOn(at, schedule.dueTerm);
+  return schedule.dueDays === null ? null : addDays(at, schedule.dueDays);
+}
+
 /** The date this schedule's next invoice carries, or null once it has ended. */
 export function nextDate(schedule: RecurringInvoice): IsoDate | null {
-  const at = occurrence(schedule.start, schedule.frequency, schedule.made);
+  const at = occurrence(schedule.start, schedule.frequency, nextPlace(schedule));
   return schedule.end !== null && at > schedule.end ? null : at;
 }
 
@@ -159,7 +223,7 @@ export function generateDue(
         contact: schedule.contact,
         reference: schedule.reference,
         issued: at,
-        due: schedule.dueDays === null ? null : addDays(at, schedule.dueDays),
+        due: scheduleDue(schedule, at),
         total,
         tax,
         paid: 0,
@@ -188,11 +252,9 @@ export function scheduleFromInvoice(
   frequency: RecurringFrequency,
   start: IsoDate,
   id: string,
+  /** The customer's terms, where known; else what the invoice's own dates look like. */
+  term: PaymentTerm | null = termOfDates(invoice.issued, invoice.due),
 ): RecurringInvoice {
-  const dueDays =
-    invoice.due === null
-      ? null
-      : Math.max(0, Math.round((Date.parse(invoice.due) - Date.parse(invoice.issued)) / 86_400_000));
   return {
     id,
     contact: invoice.contact,
@@ -205,7 +267,8 @@ export function scheduleFromInvoice(
     start,
     end: null,
     made: 0,
-    dueDays,
+    dueDays: term !== null && "days" in term ? term.days : null,
+    dueTerm: term,
     active: true,
   };
 }

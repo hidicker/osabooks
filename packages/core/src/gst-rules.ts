@@ -1,5 +1,5 @@
 import { isCostType, isIncomeType, placeOfType } from "./account-types.js";
-import { matchText } from "./rules.js";
+import { keywordMatches, searchableText } from "./rules.js";
 import type { GstClassification, GstResolver, GstSide, GstTreatment } from "./gst.js";
 import { isAccountNumber } from "./accounts.js";
 import type { Transaction } from "./types.js";
@@ -376,7 +376,7 @@ export function gstResolver(options: GstRulesOptions = {}): GstResolver {
         if (isOwnTransfer(transaction, ownAccounts)) continue;
         if (!isOwnTransfer(transaction, relatedAccounts)) continue;
       }
-      if (rule.keyword !== undefined && !haystack.includes(matchText(rule.keyword))) continue;
+      if (rule.keyword !== undefined && !keywordMatches(haystack, rule.keyword)) continue;
 
       const byRule: GstClassification = {
         treatment: rule.treatment,
@@ -467,7 +467,7 @@ function defaultSide(sign: "CR" | "DR"): GstSide {
  * came from.
  */
 function searchText(transaction: Transaction): string {
-  return matchText(
+  return searchableText(
     [
       transaction.otherParty,
       transaction.particulars,

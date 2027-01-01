@@ -1,4 +1,4 @@
-import { keywordMatches, matchText, normaliseAccountNumber } from "@nzosa/core";
+import { keywordMatches, matchText, normaliseAccountNumber, searchableText } from "@nzosa/core";
 import type { CategoryRule } from "@nzosa/core";
 
 /**
@@ -109,6 +109,12 @@ export function validateDraft(draft: RuleDraft): DraftProblem[] {
         "none of those matches every transaction.",
     });
   }
+  // Nothing but punctuation in it leaves nothing to look for.
+  for (const field of ["keyword", "wherePayee", "whereParticulars", "whereCode", "whereReference"] as const) {
+    if (draft[field].trim() !== "" && matchText(draft[field]) === "") {
+      problems.push({ field, message: `"${draft[field].trim()}" has no letters or numbers in it, so it would match nothing.` });
+    }
+  }
   if (draft.priority.trim() !== "" && Number.isNaN(Number(draft.priority))) {
     problems.push({ field: "priority", message: "Priority has to be a number." });
   }
@@ -188,7 +194,7 @@ export function ruleImpact(
   // figure once promised 584 lines and delivered 413, because it was matching
   // by one rule and the engine by another.
   const holds = (value: string | undefined, wanted: string | undefined): boolean =>
-    wanted === undefined || matchText(value ?? "").includes(matchText(wanted));
+    wanted === undefined || keywordMatches(searchableText(value ?? ""), wanted);
   // Matched as a number, the same way the engine does: a folded comparison
   // would let 0011 match 00110.
   const sameAccount = (value: string | undefined, wanted: string | undefined): boolean =>
@@ -197,7 +203,7 @@ export function ruleImpact(
 
   transactions.forEach((transaction, index) => {
     if (account !== "" && transaction.account !== account) return;
-    if (keyword !== "" && !keywordMatches(matchText(transaction.text), keyword, draft.anyOrder)) return;
+    if (keyword !== "" && !keywordMatches(searchableText(transaction.text), keyword, draft.anyOrder)) return;
     if (
       where !== undefined &&
       !(

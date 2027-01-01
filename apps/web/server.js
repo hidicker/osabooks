@@ -53,6 +53,7 @@ import {
   tidy,
   writeMeta,
   writePart,
+  writeParts,
 } from "./ledger-folder.js";
 import {
   askModel as askAiModel,
@@ -1352,6 +1353,27 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
 
       if (path === "/api/ledger" && request.method === "GET") {
         send(response, 200, readLedger(folderOf(current)));
+        return;
+      }
+
+      // Several parts of one change, all written or none.
+      if (path === "/api/ledger/parts" && request.method === "PUT") {
+        const body = await readJson(request);
+        const writes = Array.isArray(body.parts) ? body.parts : [];
+        const strange = writes.find((w) => !PARTS.includes(w?.part));
+        if (writes.length === 0 || strange !== undefined) {
+          send(response, 400, { error: writes.length === 0 ? "no parts to write" : `no such part: ${strange?.part}` });
+          return;
+        }
+        const result = writeParts(folderOf(current), writes);
+        if (!result.ok) {
+          const error = result.locked ?? (result.refusedEmpty ? `refused to empty ${result.part}: it holds something and the write did not` : "version conflict");
+          const held = result.conflict ?? result.current;
+          send(response, result.locked ? 423 : 409, { error, part: result.part, current: { version: held?.version } });
+          return;
+        }
+        process.stdout.write(`wrote ${writes.map((w, i) => `${w.part} v${result.versions[i]}`).join(", ")}\n`);
+        send(response, 200, { versions: result.versions });
         return;
       }
 

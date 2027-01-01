@@ -3,7 +3,7 @@ import { inChosenEntity, record } from "../books.js";
 import { $, state } from "../state.js";
 import { numberingFor } from "../book-settings.js";
 import { savePart } from "../store.js";
-import { askOnPage, note } from "../ui.js";
+import { askChoiceOnPage, askOnPage, note, tellOnPage } from "../ui.js";
 import {
   MAX_SCHEDULES,
   RECURRING_FREQUENCIES,
@@ -11,11 +11,18 @@ import {
   isCreditNote,
   generateDue,
   nextDate,
+  findContact,
+  missedWhilePaused,
+  pauseSchedule,
+  paymentTermSaid,
+  readPaymentTerm,
+  resumeSchedule,
   scheduleFromInvoice,
+  termOfDates,
   scheduleProblem,
   localToday,
 } from "@nzosa/core";
-import type { RecurringFrequency, RecurringInvoice } from "@nzosa/core";
+import type { PaymentTerm, RecurringFrequency, RecurringInvoice } from "@nzosa/core";
 
 /**
  * Invoices that repeat, on the Invoices page.
@@ -36,7 +43,7 @@ async function saveSchedules(next: RecurringInvoice[], what: string): Promise<vo
   const before = schedules();
   state.ledger = { ...state.ledger, recurring: next };
   state.persistent = await savePart(state.ledger, "invoices");
-  await record("invoice", what, before, next);
+  await record("recurring", what, before, next);
   redraw("invoices");
 }
 
@@ -73,17 +80,22 @@ async function createDue(): Promise<void> {
   );
   if (!yes) return;
 
+  const before = schedules();
   state.ledger = {
     ...state.ledger,
     invoices: [...(state.ledger.invoices ?? []), ...run.invoices],
     recurring: run.schedules,
   };
   state.persistent = await savePart(state.ledger, "invoices");
+  // With the schedules' counts: undone together, or the dates taken back
+  // would never be billed.
   await record(
-    "invoice",
+    "invoiceBatch",
     `Created ${run.invoices.length} repeating invoice${run.invoices.length === 1 ? "" : "s"} as drafts`,
     null,
     run.invoices,
+    undefined,
+    [{ kind: "recurring", before, after: run.schedules }],
   );
   said =
     `Created ${run.invoices.length} draft invoice${run.invoices.length === 1 ? "" : "s"}.` +
@@ -93,11 +105,37 @@ async function createDue(): Promise<void> {
   redraw("invoices");
 }
 
+/** Start a paused schedule again, asking first about the dates that went by. */
+async function resume(schedule: RecurringInvoice): Promise<void> {
+  const missed = missedWhilePaused(schedule, today());
+  let choice: "bill" | "skip" = "bill";
+  if (missed.length > 0) {
+    const one = missed.length === 1;
+    const dates = missed.slice(0, 8).map((m) => m.date).join(", ") + (missed.length > 8 ? ` and ${missed.length - 8} more` : "");
+    const asked = await askChoiceOnPage(
+      `${missed.length} invoice${one ? "" : "s"} for ${schedule.contact} came due while this was paused: ${dates}.`,
+      [
+        ["skip", one ? "Skip it: it is never billed" : "Skip them: they are never billed"],
+        ["bill", one ? "Bill it, dated as it was due" : "Bill them, each dated as it was due"],
+      ],
+      "skip",
+      "Resume",
+    );
+    if (asked === null) return;
+    choice = asked === "bill" ? "bill" : "skip";
+  }
+  await saveSchedules(
+    schedules().map((s) => (s.id === schedule.id ? resumeSchedule(s, today(), choice) : s)),
+    `Resumed repeating invoice for ${schedule.contact}` +
+      (missed.length === 0 ? "" : `, ${missed.length} missed while paused ${choice === "skip" ? "skipped" : "to be billed"}`),
+  );
+}
+
 function scheduleTable(list: RecurringInvoice[]): HTMLTableElement {
   const table = document.createElement("table");
   table.className = "report";
   table.innerHTML =
-    "<thead><tr><th>Contact</th><th>How often</th><th>Next</th><th>Made</th>" +
+    "<thead><tr><th>Contact</th><th>How often</th><th>Next</th><th>Due</th><th>Made</th>" +
     "<th class=\"report-amount\">Amount</th><th></th></tr></thead>";
   const tbody = document.createElement("tbody");
 
@@ -114,7 +152,11 @@ function scheduleTable(list: RecurringInvoice[]): HTMLTableElement {
         !schedule.active ? "paused" : next === null ? "ended" : next,
         problem === null ? undefined : `Will be skipped: ${problem}.`,
       ],
-      [String(schedule.made), undefined],
+      [schedule.dueTerm !== undefined ? (schedule.dueTerm === null ? "no due date" : paymentTermSaid(schedule.dueTerm)) : schedule.dueDays === null ? "no due date" : paymentTermSaid({ days: schedule.dueDays }), undefined],
+      [
+        `${schedule.made}${(schedule.passedOver?.length ?? 0) > 0 ? `, ${schedule.passedOver!.length} skipped` : ""}`,
+        (schedule.passedOver?.length ?? 0) > 0 ? "Skipped: dates that came due while it was paused, and were not billed." : undefined,
+      ],
     ];
     for (const [text, title] of cells) {
       const td = document.createElement("td");
@@ -134,10 +176,12 @@ function scheduleTable(list: RecurringInvoice[]): HTMLTableElement {
     actions.className = "report-amount";
     actions.append(
       button(schedule.active ? "pause" : "resume", () => {
-        void saveSchedules(
-          schedules().map((s) => (s.id === schedule.id ? { ...s, active: !s.active } : s)),
-          `${schedule.active ? "Paused" : "Resumed"} repeating invoice for ${schedule.contact}`,
-        );
+        void (schedule.active
+          ? saveSchedules(
+              schedules().map((s) => (s.id === schedule.id ? pauseSchedule(s, today()) : s)),
+              `Paused repeating invoice for ${schedule.contact}`,
+            )
+          : resume(schedule));
       }),
       button("stop", () => {
         void (async () => {
@@ -224,6 +268,52 @@ function addForm(): HTMLElement {
   frequency.addEventListener("change", nextPeriod);
   nextPeriod();
 
+  // When each one is due: the customer's own terms where they have them, else
+  // what this invoice's dates look like, which cannot tell 20 days from the
+  // 20th. So it is shown, and can be changed.
+  const dueKind = document.createElement("select");
+  dueKind.setAttribute("aria-label", "When each is due");
+  for (const [value, label] of [["days", "days after the date"], ["month", "of the following month"], ["none", "no due date"]] as const) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    dueKind.append(option);
+  }
+  const dueNumber = document.createElement("input");
+  dueNumber.type = "number";
+  dueNumber.min = "0";
+  dueNumber.step = "1";
+  dueNumber.style.width = "5.5em";
+  dueNumber.setAttribute("aria-label", "Due: days, or the day of the month");
+  dueNumber.title = "How many days, or which day of the month: 31 is the last day of the month.";
+  const dueWords = document.createElement("span");
+  dueWords.textContent = "due";
+  const showTerm = (): void => {
+    const invoice = sales.find((i) => i.number === source.value);
+    if (invoice === undefined) return;
+    const term =
+      invoice.due === null
+        ? null
+        : (readPaymentTerm(findContact(state.ledger.contacts ?? [], invoice.contact)?.terms) ?? termOfDates(invoice.issued, invoice.due));
+    dueKind.value = term === null ? "none" : "days" in term ? "days" : "month";
+    dueNumber.value = term === null ? "" : String("days" in term ? term.days : term.dayOfNextMonth);
+    dueNumber.hidden = term === null;
+  };
+  dueKind.addEventListener("change", () => {
+    dueNumber.hidden = dueKind.value === "none";
+    if (dueKind.value === "month" && !(Number(dueNumber.value) >= 1 && Number(dueNumber.value) <= 31)) dueNumber.value = "20";
+  });
+  source.addEventListener("change", showTerm);
+  showTerm();
+  /** The term as chosen, or undefined when the number does not make one. */
+  const termChosen = (): PaymentTerm | null | undefined => {
+    if (dueKind.value === "none") return null;
+    const n = Number(dueNumber.value);
+    if (dueNumber.value.trim() === "" || !Number.isInteger(n)) return undefined;
+    if (dueKind.value === "month") return n >= 1 && n <= 31 ? { dayOfNextMonth: n } : undefined;
+    return n >= 0 && n <= 366 ? { days: n } : undefined;
+  };
+
   const add = button(
     "Repeat this invoice",
     () => {
@@ -234,11 +324,17 @@ function addForm(): HTMLElement {
         redraw("invoices");
         return;
       }
+      const term = termChosen();
+      if (term === undefined) {
+        void tellOnPage(dueKind.value === "month" ? "The day of the month is 1 to 31." : "Say how many whole days after the date each is due.");
+        return;
+      }
       const made = scheduleFromInvoice(
         invoice,
         frequency.value as RecurringFrequency,
         start.value,
         crypto.randomUUID(),
+        term,
       );
       const problem = scheduleProblem(made);
       if (problem !== null) {
@@ -255,7 +351,7 @@ function addForm(): HTMLElement {
     true,
   );
 
-  form.append(source, frequency, start, add);
+  form.append(source, frequency, start, dueWords, dueNumber, dueKind, add);
   return form;
 }
 

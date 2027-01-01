@@ -89,6 +89,8 @@ export type EventKind =
   | "classes"
   /** Time entries, whole. */
   | "time"
+  /** Repeating invoices' schedules, whole. */
+  | "recurring"
   /** Australian payroll: employees and pay runs, whole. */
   | "aupayroll"
   /** United States payroll: employer, employees and pay runs, whole. */
@@ -317,8 +319,56 @@ export interface LedgerEvent {
   before: unknown;
   /** What it became, kept so the log reads as a story rather than a diff. */
   after: unknown;
+  /**
+   * What else the same press changed, saved with it and undone with it: the
+   * purchase order a bill was made from, the hours an invoice was made of.
+   * As two events, undoing one left the other, and the order could be billed
+   * twice (F85).
+   */
+  also?: EventPart[];
   /** Set once this event has been undone, so it is not undone twice. */
   reverted?: boolean;
+}
+
+/** One further thing an event changed. */
+export type EventPart = Pick<LedgerEvent, "kind" | "before" | "after" | "targetId">;
+
+/** Everything an event changed, each as an event of its own. */
+function partsOf(event: LedgerEvent): LedgerEvent[] {
+  return [event, ...(event.also ?? []).map((part): LedgerEvent => ({ id: event.id, at: event.at, who: event.who, summary: event.summary, ...part }))];
+}
+
+/** Collections kept whole in an event, and what names each of their rows. */
+const ROW_KEYS: Partial<Record<EventKind, (row: never) => string>> = {
+  purchaseOrders: (row: { number: string }) => row.number,
+  time: (row: { id: string }) => row.id,
+  recurring: (row: { id: string }) => row.id,
+};
+
+/** The rows a change to such a collection touched, or null where it is not one. */
+function rowsChanged(event: LedgerEvent): Set<string> | null {
+  const keyOf = ROW_KEYS[event.kind] as ((row: unknown) => string) | undefined;
+  if (keyOf === undefined) return null;
+  const read = (value: unknown): Map<string, string> =>
+    new Map((Array.isArray(value) ? value : []).map((row) => [keyOf(row), JSON.stringify(row)]));
+  const before = read(event.before);
+  const after = read(event.after);
+  return new Set([...before.keys(), ...after.keys()].filter((key) => before.get(key) !== after.get(key)));
+}
+
+/** A collection with only the rows this change touched put back, so later changes to the others stay. */
+function putRowsBack<T>(now: readonly T[], event: LedgerEvent): T[] {
+  const keyOf = ROW_KEYS[event.kind] as unknown as (row: T) => string;
+  const changed = rowsChanged(event) ?? new Set<string>();
+  const was = new Map(((event.before ?? []) as T[]).map((row) => [keyOf(row), row]));
+  const held = new Set(now.map(keyOf));
+  const kept = now.flatMap((row) => {
+    const key = keyOf(row);
+    if (!changed.has(key)) return [row];
+    const before = was.get(key);
+    return before === undefined ? [] : [before];
+  });
+  return [...kept, ...[...was].filter(([key]) => changed.has(key) && !held.has(key)).map(([, row]) => row)];
 }
 
 /**
@@ -346,6 +396,7 @@ export function makeEvent(
   before: unknown,
   after: unknown,
   targetId?: string,
+  also: readonly EventPart[] = [],
 ): LedgerEvent {
   const at = new Date().toISOString();
   counter += 1;
@@ -358,6 +409,7 @@ export function makeEvent(
     summary,
     before,
     after,
+    ...(also.length > 0 ? { also: [...also] } : {}),
   };
 }
 
@@ -383,7 +435,12 @@ export function appendEvent(
  */
 function sameThing(a: LedgerEvent, b: LedgerEvent): boolean {
   if (a.targetId !== b.targetId) return false;
-  if (a.kind === b.kind) return true;
+  if (a.kind === b.kind) {
+    // Rows of one list: only where both touched the same one.
+    const mine = rowsChanged(a);
+    const theirs = rowsChanged(b);
+    return mine === null || theirs === null || [...mine].some((key) => theirs.has(key));
+  }
   // A credit note and its link: undoing the note waits for the link to go.
   const note = (kind: EventKind): boolean => kind === "invoice" || kind === "creditNoteLinks";
   if (note(a.kind) && note(b.kind)) return true;
@@ -481,7 +538,7 @@ export function canReverse(
     (e, index) =>
       isLater(e, index) &&
       e.reverted !== true &&
-      (batchIds !== null ? touchesBatch(e) : sameThing(e, event)),
+      (batchIds !== null ? partsOf(e).some(touchesBatch) : partsOf(e).some((a) => partsOf(event).some((b) => sameThing(a, b)))),
   );
   if (newer.length > 0) {
     const one = newer[newer.length - 1];
@@ -504,6 +561,15 @@ export function canReverse(
  * made afterwards.
  */
 export function reverse(ledger: StoredLedger, event: LedgerEvent, by = ""): StoredLedger {
+  return partsOf(event).reduceRight((books, part) => reversePart(books, part, by), ledger);
+}
+
+/** Put back only what came with the main change: for a document voided rather than taken out. */
+export function reverseAlso(ledger: StoredLedger, event: LedgerEvent, by = ""): StoredLedger {
+  return partsOf(event).slice(1).reduceRight((books, part) => reversePart(books, part, by), ledger);
+}
+
+function reversePart(ledger: StoredLedger, event: LedgerEvent, by: string): StoredLedger {
   switch (event.kind) {
     case "postingRun": {
       const posted = ledger.posted;
@@ -532,7 +598,9 @@ export function reverse(ledger: StoredLedger, event: LedgerEvent, by = ""): Stor
     case "stockAdjustments":
       return { ...ledger, stockAdjustments: (event.before ?? []) as NonNullable<StoredLedger["stockAdjustments"]> };
     case "time":
-      return { ...ledger, timeEntries: (event.before ?? []) as NonNullable<StoredLedger["timeEntries"]> };
+      return { ...ledger, timeEntries: putRowsBack(ledger.timeEntries ?? [], event) };
+    case "recurring":
+      return { ...ledger, recurring: putRowsBack(ledger.recurring ?? [], event) };
     case "aupayroll":
       return { ...ledger, auPayroll: (event.before ?? { employees: [], payRuns: [] }) as NonNullable<StoredLedger["auPayroll"]> };
     case "uspayroll": {
@@ -556,7 +624,7 @@ export function reverse(ledger: StoredLedger, event: LedgerEvent, by = ""): Stor
       return { ...ledger, budgets: (event.before ?? {}) as NonNullable<StoredLedger["budgets"]> };
     }
     case "purchaseOrders":
-      return { ...ledger, purchaseOrders: (event.before ?? []) as NonNullable<StoredLedger["purchaseOrders"]> };
+      return { ...ledger, purchaseOrders: putRowsBack(ledger.purchaseOrders ?? [], event) };
     case "deposit": {
       const before = (event.before ?? { prepayment: null, override: null }) as DepositHeld;
       const after = (event.after ?? { prepayment: null, override: null }) as DepositHeld;
@@ -695,6 +763,13 @@ export function reverse(ledger: StoredLedger, event: LedgerEvent, by = ""): Stor
       const invoices = [...(ledger.invoices ?? [])];
       const target = (event.after ?? event.before) as Invoice | null;
       if (target === null) return ledger;
+      // Repeating invoices were recorded as an "invoice" change once: the
+      // schedules, or the drafts made from them, as a list and not a document.
+      if (Array.isArray(target)) {
+        const list = target as unknown as (Invoice | { frequency: string })[];
+        const schedules = [...list, ...((event.before ?? []) as typeof list)].some((one) => "frequency" in one);
+        return reversePart(ledger, { ...event, kind: schedules ? "recurring" : "invoiceBatch" }, by);
+      }
       // By kind and number: a sale and a bill can share a number.
       const at = invoices.findIndex((i) => i.kind === target.kind && i.number === target.number);
       if (event.before === null || event.before === undefined) {
@@ -975,6 +1050,7 @@ export const KIND_LABELS: Record<EventKind, string> = {
   transfer: "Transfer",
   openingBalance: "Opening balances",
   disposal: "Asset disposal",
+  recurring: "Repeating invoice",
   manualJournal: "Manual journal",
   rule: "Rule",
   codeTreatment: "GST treatment",

@@ -1,3 +1,4 @@
+import type { EventPart } from "../events.js";
 import { redraw, showPage } from "../app.js";
 import { accountsForEditing, addDisposalAccounts, assetProceedsInUse, bookYears, accountsOfEntity, addPostedAccount, assetTypeAccounts, assetsOfNobody, isAccumulatedDepreciation, isAssetCostAccount, suggestAssetAccounts, assetCostGapsSaid, assetCostsNotPosted, depreciationAsAt, depreciationPostedThrough, depreciationWaiting, depreciationWaitingSaid, postDepreciationRun, disposalAccountsMissing, importedAssetProceeds, reclassify, record, yearsChangedBy, yearsSaid } from "../books.js";
 import { booksCountry, booksMoney, booksCurrency } from "../country.js";
@@ -1050,6 +1051,13 @@ function whoseAssets(waiting: readonly FixedAsset[]): HTMLElement {
   return box;
 }
 
+/** Each asset whose proceeds differ, as the part of a History event that puts them back. */
+function proceedsParts(before: Record<string, Cents>, after: Record<string, Cents>): EventPart[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((number) => before[number] !== after[number])
+    .map((number) => ({ kind: "disposal", targetId: number, before: before[number] ?? null, after: after[number] ?? null }));
+}
+
 async function saveAsset(asset: FixedAsset, replacing: string | null, proceeds: Cents | null): Promise<boolean> {
   const before = state.ledger.assets ?? [];
   const assets =
@@ -1075,10 +1083,8 @@ async function saveAsset(asset: FixedAsset, replacing: string | null, proceeds: 
       : asset.disposed !== null
         ? `${asset.number} ${asset.name} disposed of on ${asset.disposed}`
         : `${asset.number} ${asset.name} changed`;
-  await record("assets", what, before, assets);
-  if (JSON.stringify(proceedsBefore) !== JSON.stringify(assetProceeds)) {
-    await record("disposal", `${asset.number} sale proceeds`, proceedsBefore, assetProceeds, "proceeds");
-  }
+  // The sale's date and what it sold for are one change, undone together.
+  await record("assets", what, before, assets, undefined, proceedsParts(proceedsBefore, assetProceeds));
   reclassify();
   // Put away before the page is drawn: left open, the form for an asset just
   // saved said its own number was already taken.
@@ -1156,10 +1162,7 @@ async function removeAsset(asset: FixedAsset): Promise<void> {
   delete assetProceeds[asset.number];
   state.ledger = { ...state.ledger, assets, assetProceeds };
   state.persistent = await savePart(state.ledger, "assets");
-  if (proceedsBefore[asset.number] !== undefined) {
-    await record("disposal", `${asset.number} sale proceeds removed with it`, proceedsBefore, assetProceeds, "proceeds");
-  }
-  await record("assets", `${asset.number} ${asset.name} removed`, before, assets);
+  await record("assets", `${asset.number} ${asset.name} removed`, before, assets, undefined, proceedsParts(proceedsBefore, assetProceeds));
   reclassify();
   redraw("assets");
 }

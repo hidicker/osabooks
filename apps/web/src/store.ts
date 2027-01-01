@@ -950,8 +950,8 @@ async function retryNow(): Promise<void> {
   retryTimer = null;
   const held = [...retryParts];
   retryParts.clear();
-  // Each goes back through putPart, which holds it again if it still fails.
-  for (const [part, data] of held) await putPart(part, data);
+  // They go back through putParts, which holds them again if that still fails.
+  await putParts(held);
 }
 
 if (typeof window !== "undefined") {
@@ -1161,29 +1161,51 @@ async function api(path: string, init?: RequestInit): Promise<Response> {
 
 /** Write one part, unless what is in memory is the object already sent. */
 function putPart(part: string, data: unknown): Promise<boolean> {
-  return oneAtATime(() => putPartNow(part, data));
+  return putParts([[part, data]]);
 }
 
-async function putPartNow(part: string, data: unknown): Promise<boolean> {
-  if (data === undefined) return true;
-  if (lastWritten.get(part) === data) {
+/** Write several parts of one change to the folder: all of them, or none. */
+function putParts(given: readonly (readonly [string, unknown])[]): Promise<boolean> {
+  return oneAtATime(() => putPartsNow(given));
+}
+
+/** Off where the OsaBooks running on this computer is older than this page. */
+let takesSeveralParts = true;
+
+async function putPartsNow(given: readonly (readonly [string, unknown])[]): Promise<boolean> {
+  const sending = given.filter(([part, data]) => {
+    if (data === undefined) return false;
+    if (lastWritten.get(part) !== data) return true;
     markSaved(part);
-    return true;
+    return false;
+  });
+  if (sending.length === 0) return true;
+  if (sending.length > 1 && !takesSeveralParts) {
+    let ok = true;
+    for (const one of sending) if (!(await putPartsNow([one]))) ok = false;
+    return ok;
   }
-  // A newer write of this part supersedes one waiting to be tried again.
-  retryParts.delete(part);
+  const names = sending.map(([part]) => part);
+  const unsaved = (): void => names.forEach((part) => markUnsaved(part));
+  // A newer write of a part supersedes one waiting to be tried again.
+  for (const part of names) retryParts.delete(part);
+  const [only] = sending;
   let response: Response;
   try {
-    response = await api(`ledger/parts/${part}`, {
+    response = await api(sending.length === 1 ? `ledger/parts/${only![0]}` : "ledger/parts", {
       method: "PUT",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: versions.get(part) ?? 0, data }),
+      body: JSON.stringify(
+        sending.length === 1
+          ? { version: versions.get(only![0]) ?? 0, data: only![1] }
+          : { parts: sending.map(([part, data]) => ({ part, version: versions.get(part) ?? 0, data })) },
+      ),
     });
   } catch {
     // Nothing answered: OsaBooks on this computer was closed, or the connection
     // to it dropped. Said at once, and tried again until it is back.
-    markUnsaved(part);
-    retryLater(part, data);
+    unsaved();
+    for (const [part, data] of sending) retryLater(part, data);
     tellAboutTrouble({
       kind: "offline",
       why:
@@ -1192,13 +1214,21 @@ async function putPartNow(part: string, data: unknown): Promise<boolean> {
     });
     return false;
   }
+  if (sending.length > 1 && (response.status === 404 || response.status === 413)) {
+    // An older OsaBooks on this computer, or books too large to send at once.
+    const was = takesSeveralParts;
+    takesSeveralParts = false;
+    const ok = await putPartsNow(sending);
+    takesSeveralParts = was && response.status === 413;
+    return ok;
+  }
   try {
     if (response.status === 409) {
       // Someone else changed it underneath. Take their version so the next
       // write is built on it rather than fighting. Never tried again.
-      const body = (await response.json()) as { current?: { version?: number } };
-      versions.set(part, body.current?.version ?? 0);
-      markUnsaved(part);
+      const body = (await response.json()) as { part?: string; current?: { version?: number } };
+      versions.set(body.part ?? names[0]!, body.current?.version ?? 0);
+      unsaved();
       tellAboutTrouble({
         kind: "conflict",
         why:
@@ -1211,7 +1241,7 @@ async function putPartNow(part: string, data: unknown): Promise<boolean> {
       // Refused because it would change a locked period, as hosted books refuse
       // with 42501. Not tried again: the same write would be refused again.
       const body = (await response.json().catch(() => ({}))) as { error?: string };
-      markUnsaved(part);
+      unsaved();
       tellAboutTrouble({
         kind: "refused",
         why: `${body.error ?? "That period is locked; move the lock date first."} Nothing was saved.`,
@@ -1219,20 +1249,22 @@ async function putPartNow(part: string, data: unknown): Promise<boolean> {
       return false;
     }
     if (!response.ok) {
-      markUnsaved(part);
+      unsaved();
       tellAboutTrouble({
         kind: "failed",
         why: `Your last change could not be saved to the folder (the app said ${response.status}). Reload, then make it again.`,
       });
       return false;
     }
-    const body = (await response.json()) as { version: number };
-    versions.set(part, body.version);
-    lastWritten.set(part, data);
-    markSaved(part);
+    const body = (await response.json()) as { version?: number; versions?: number[] };
+    sending.forEach(([part, data], i) => {
+      versions.set(part, body.versions?.[i] ?? body.version ?? 0);
+      lastWritten.set(part, data);
+      markSaved(part);
+    });
     return true;
   } catch {
-    markUnsaved(part);
+    unsaved();
     tellAboutTrouble({
       kind: "failed",
       why: "Your last change could not be saved to the folder. Reload, then make it again.",
@@ -2330,17 +2362,18 @@ async function writeFolder(
   ledger: StoredLedger,
   parts: readonly string[],
 ): Promise<boolean> {
-  let ok = true;
-  for (const part of parts) {
+  const writing: [string, unknown][] = [];
+  for (const part of new Set(parts)) {
     const value = partValue(ledger, part);
     if (value === undefined) continue;
     // Never a part this session did not read. `filed` and `transactions` have
     // a fallback of an empty list, so without this a page that never loaded
     // them would write those empty lists straight over the files.
     if (!loadedParts.has(part) && !changedParts.has(part)) continue;
-    if (!(await putPart(part, value))) ok = false;
+    writing.push([part, value]);
   }
-  return ok;
+  // Together, so a change kept in two files is never half saved.
+  return putParts(writing);
 }
 
 /**

@@ -117,6 +117,11 @@ export interface Invoice {
    */
   enteredHere?: boolean;
   /**
+   * On a quote the customer accepted: the invoice made from it. The quote
+   * stays as it was given, and the invoice has its own date (F86).
+   */
+  invoicedAs?: DocumentKey;
+  /**
    * An expense claim: owed to a person who paid it themselves, held in
    * Unpaid Expense Claims rather than Accounts Payable.
    */
