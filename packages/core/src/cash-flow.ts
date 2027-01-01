@@ -1,4 +1,4 @@
-﻿import { isProfitAndLossType } from "./account-types.js";
+﻿import { canonicalType, isProfitAndLossType } from "./account-types.js";
 import type { AccountDetailType } from "./chart.js";
 import type { DateRange } from "./dates.js";
 import type { Cents } from "./money.js";
@@ -45,7 +45,16 @@ export interface CashFlowSection {
   total: Cents;
 }
 
+/** Something bought, borrowed or owed without cash moving: said in a note, never in a section. */
+export interface NonCashItem {
+  date: string;
+  narration: string;
+  amount: Cents;
+}
+
 export interface CashFlowStatement {
+  /** Investing and financing with no cash in it, by the indirect method. */
+  nonCash?: NonCashItem[];
   period: DateRange;
   sections: CashFlowSection[];
   /** Lines on these accounts with no account yet, in operating, said apart. */
@@ -268,8 +277,7 @@ export function cashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatem
   }
   const openAt = options.opening?.asAt;
 
-  const sums = new Map<string, { activity: CashFlowActivity; amount: number }>();
-  const spelled = new Map<string, string>();
+  const sums = new LabelledSums();
   let netChange = 0;
   // Bank lines not coded yet post to no account: counted in operating, and
   // said, as the statement from bank lines says them.
@@ -320,23 +328,12 @@ export function cashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatem
         label = options.nameOf?.(line.accountCode) ?? line.accountName ?? line.accountCode;
         activity = cashFlowActivity(options.typeOf(line.accountCode), label, detailType);
       }
-      // One row for names that differ only in capitals or spacing --
-      // "Repairs and maintenance" and "Repairs and Maintenance" across two
-      // entities -- under the first spelling met.
-      const key = `${activity}|${label.trim().replace(/\s+/g, " ").toLowerCase()}`;
-      const spelling = spelled.get(key) ?? label;
-      spelled.set(key, spelling);
-      const held = sums.get(spelling) ?? { activity, amount: 0 };
-      held.amount += cashImpact;
-      sums.set(spelling, held);
+      sums.add(activity, rowKey(line.accountCode, detailType, options), label, line.accountCode, cashImpact);
     }
   }
 
   const sections: CashFlowSection[] = (["operating", "investing", "financing"] as const).map((activity) => {
-    const lines = [...sums.entries()]
-      .filter(([, v]) => v.activity === activity && v.amount !== 0)
-      .map(([label, v]) => ({ label, amount: v.amount as Cents }))
-      .sort((a, b) => (b.amount > 0 ? 1 : 0) - (a.amount > 0 ? 1 : 0) || Math.abs(b.amount) - Math.abs(a.amount));
+    const lines = sums.lines(activity);
     const total = lines.reduce((s, l) => s + l.amount, 0) + (activity === "operating" ? uncoded : 0);
     return { activity, title: TITLES[activity], lines, total: total as Cents };
   });
@@ -353,62 +350,82 @@ export function cashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatem
   };
 }
 
+/** What a row is kept under: the account, or the one row GST and transfers in transit share. */
+function rowKey(code: string, detailType: AccountDetailType | undefined, options: GlCashFlowOptions): string {
+  if (detailType === "gst_control" || isGstControlCode(code)) return "(gst)";
+  if (detailType === "transfers_in_transit") return "(transit)";
+  return options.otherBanks?.has(code) === true ? `bank:${code}` : code.trim();
+}
+
+/** A name for comparing, whatever its capitals and spacing. */
+function sameName(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * Amounts by section and account. Never by name alone: an expense and an
+ * asset both called "Vehicle" came out as one row, under whichever heading
+ * was met first. Two accounts sharing a name are told apart by their codes.
+ *
+ * Each entity's copy of one account -- 473KC and 473RL, both "Repairs and
+ * maintenance" -- is that account, so with every entity shown it is one row.
+ */
+class LabelledSums {
+  private readonly rows = new Map<string, { activity: CashFlowActivity; label: string; code: string; amount: number }>();
+
+  add(activity: CashFlowActivity, key: string, label: string, code: string, amount: number): void {
+    const stem = key.replace(/^(\d+)[A-Z]{1,3}$/, "$1");
+    const id = `${activity}|${stem}|${sameName(label)}`;
+    const held = this.rows.get(id) ?? { activity, label, code: code.trim(), amount: 0 };
+    held.amount += amount;
+    this.rows.set(id, held);
+  }
+
+  lines(activity: CashFlowActivity): CashFlowLine[] {
+    const rows = [...this.rows.values()].filter((r) => r.amount !== 0);
+    const codes = new Map<string, Set<string>>();
+    for (const r of rows) codes.set(sameName(r.label), (codes.get(sameName(r.label)) ?? new Set()).add(r.code));
+    return rows
+      .filter((r) => r.activity === activity)
+      .map((r) => ({
+        label: (codes.get(sameName(r.label))?.size ?? 0) > 1 && r.code !== r.label.trim() ? `${r.label} (${r.code})` : r.label,
+        amount: r.amount as Cents,
+      }))
+      // Money in before money out, the largest first within each.
+      .sort((a, b) => (b.amount > 0 ? 1 : 0) - (a.amount > 0 ? 1 : 0) || Math.abs(b.amount) - Math.abs(a.amount));
+  }
+}
+
 /**
  * Indirect-method Cash Flow Statement derived from posted General Ledger journals.
  *
- * Starts Operating Activities from accrual Net Profit, adds back non-cash
- * depreciation/amortisation movements, and adjusts for working-capital changes
- * (Accounts Receivable, Accounts Payable, GST, inventory, prepayments, etc.).
- * Investing and Financing activities show the non-operating balance-sheet
- * movements. Because every posted journal balances to zero, Operating +
- * Investing + Financing ties to `closingCash - openingCash` to the exact cent.
+ * Investing and financing are the direct method's: cash that moved, and only
+ * that. Operating starts from net profit and takes back out of it what was
+ * not cash -- depreciation, gains and losses on sale, income and costs settled
+ * through a loan or the owners -- then adds the changes in working capital,
+ * leaving out the part of them that came from buying or borrowing with no
+ * cash. Each of those is listed in `nonCash`.
+ *
+ * So operating cash is the same by either method, to the cent: a journal with
+ * no cash in it changes nothing, whatever accounts it touches.
  */
 export function indirectCashFlowFromJournals(options: GlCashFlowOptions): CashFlowStatement {
+  const direct = cashFlowFromJournals(options);
   const loans = options.loanAccounts ?? new Set<string>();
   const banks = new Set([...options.banks].filter((b) => !loans.has(b)));
   const { period } = options;
-
-  let openingCash = 0;
-  let openingKnown = false;
-  if (options.opening !== undefined && options.opening.asAt <= period.to) {
-    const held = options.opening.accounts;
-    for (const [acc, bal] of Object.entries(held)) {
-      if (banks.has(acc)) openingCash += bal;
-    }
-    openingKnown = banks.size > 0 && [...banks].every((bank) => held[bank] !== undefined);
-  }
   const openAt = options.opening?.asAt;
 
-  let netChange = 0;
   let netProfit = 0;
-  let depreciationAddBack = 0;
-  let uncoded = 0;
-  let uncodedCount = 0;
-
-  const workingCapital = new Map<string, number>();
-  const investing = new Map<string, number>();
-  const financing = new Map<string, number>();
-  const spelled = new Map<string, string>();
-
-  const addBucket = (bucket: Map<string, number>, scope: string, label: string, delta: number): void => {
-    const key = `${scope}|${label.trim().replace(/\s+/g, " ").toLowerCase()}`;
-    const name = spelled.get(key) ?? label;
-    spelled.set(key, name);
-    bucket.set(name, (bucket.get(name) ?? 0) + delta);
-  };
+  let depreciation = 0;
+  let onSale = 0;
+  let otherNonCash = 0;
+  const workingCapital = new LabelledSums();
+  const nonCash: NonCashItem[] = [];
 
   for (const journal of options.journals) {
     if (openAt !== undefined && journal.date < openAt) continue;
-
-    const cashDelta = journal.lines
-      .filter((l) => banks.has(l.accountCode))
-      .reduce((s, l) => s + l.amount, 0);
-
-    if (journal.date < period.from) {
-      openingCash += cashDelta;
-      continue;
-    }
-    if (journal.date > period.to) continue;
+    if (journal.date < period.from || journal.date > period.to) continue;
 
     const touchesBank = journal.lines.some((l) => banks.has(l.accountCode));
     if (!touchesBank && options.belongsToEntity !== undefined) {
@@ -417,97 +434,112 @@ export function indirectCashFlowFromJournals(options: GlCashFlowOptions): CashFl
       const touchesMine = journal.lines.some((l) => l.accountCode.trim() !== "" && options.belongsToEntity!(l.accountCode));
       if (touchesOtherBank || !touchesMine) continue;
     }
+    const cash = journal.lines.reduce((s, l) => s + (banks.has(l.accountCode) ? l.amount : 0), 0) !== 0;
 
-    netChange += cashDelta;
-
-    const nonBankLines = journal.lines.filter((l) => !banks.has(l.accountCode));
-    if (touchesBank && nonBankLines.some((l) => l.amount !== 0 && l.accountCode.trim() === "")) uncodedCount += 1;
-
-    for (const line of nonBankLines) {
-      if (line.amount === 0) continue;
-      if (line.accountCode.trim() === "") {
-        uncoded += -line.amount;
+    /** The working capital in this journal, by row; the profit and loss in it; and what is neither. */
+    const working: { key: string; label: string; code: string; amount: number }[] = [];
+    let profit = 0;
+    let depreciated = 0;
+    let investing = 0;
+    let financing = 0;
+    let borrowed = 0;
+    let assetIn = false;
+    let assetOut = false;
+    for (const line of journal.lines) {
+      if (line.amount === 0 || banks.has(line.accountCode)) continue;
+      const code = line.accountCode;
+      const impact = -line.amount;
+      if (code.trim() === "") {
+        // With cash in it, the direct method has counted it as not coded.
+        if (!cash) working.push({ key: "(uncoded)", label: "Change in amounts not coded yet", code: "", amount: impact });
         continue;
       }
-      // Cash impact of any non-bank line is its opposite sign (Cr = +cash, Dr = -cash).
-      const cashImpact = -line.amount;
-
-      const detailType = options.detailTypeOf?.(line.accountCode);
-      if (detailType === "gst_control" || isGstControlCode(line.accountCode)) {
-        addBucket(workingCapital, "wc", "Change in GST", cashImpact);
+      const detailType = options.detailTypeOf?.(code);
+      const key = rowKey(code, detailType, options);
+      if (key === "(gst)") {
+        working.push({ key, label: "Change in GST", code: "", amount: impact });
         continue;
       }
-      if (detailType === "transfers_in_transit") {
-        addBucket(workingCapital, "wc", "Change in Transfers in transit", cashImpact);
+      if (key === "(transit)") {
+        working.push({ key, label: "Change in Transfers in transit", code: "", amount: impact });
         continue;
       }
-      if (loans.has(line.accountCode)) {
-        const label = options.otherBanks?.get(line.accountCode) ?? options.nameOf?.(line.accountCode) ?? line.accountCode;
-        addBucket(financing, "financing", label, cashImpact);
+      if (loans.has(code) || options.otherBanks?.has(code) === true) {
+        financing += impact;
+        borrowed += Math.max(0, impact);
         continue;
       }
-      if (options.otherBanks?.has(line.accountCode) === true) {
-        const label = `Transfers with ${options.otherBanks.get(line.accountCode) ?? line.accountCode}`;
-        addBucket(financing, "financing", label, cashImpact);
-        continue;
-      }
-
-      const type = options.typeOf(line.accountCode);
-      const label = options.nameOf?.(line.accountCode) ?? line.accountName ?? line.accountCode;
+      const type = options.typeOf(code);
+      const label = options.nameOf?.(code) ?? line.accountName ?? code;
       const activity = cashFlowActivity(type, label, detailType);
-
-      if (isProfitAndLossType(type ?? "") && activity === "operating") {
-        netProfit += cashImpact;
-      } else if (detailType === "accumulated_depreciation") {
-        depreciationAddBack += cashImpact;
-      } else if (activity === "operating") {
-        addBucket(workingCapital, "wc", `Change in ${label}`, cashImpact);
-      } else if (activity === "investing") {
-        addBucket(investing, "investing", label, cashImpact);
+      if (activity === "investing") {
+        investing += impact;
+        if (impact < 0) assetIn = true;
+        else assetOut = true;
+      } else if (activity === "financing") {
+        financing += impact;
+        borrowed += Math.max(0, impact);
+      } else if (isProfitAndLossType(type ?? "")) {
+        profit += impact;
+        if (detailType === "depreciation_expense" || journal.source === "depreciation" || canonicalType(type ?? "") === "depreciation") depreciated += impact;
       } else {
-        addBucket(financing, "financing", label, cashImpact);
+        working.push({ key, label: `Change in ${label}`, code, amount: impact });
       }
     }
+    netProfit += profit;
+    let left = 0;
+    if (!cash && (investing !== 0 || financing !== 0 || borrowed !== 0)) {
+      // No cash moved, so operating as a whole takes nothing from it: first
+      // what is known to be no cash, then what is left out of working capital.
+      depreciation -= depreciated;
+      let rest = profit - depreciated;
+      // An asset going out leaves a gain or a loss: its cost credited, and what
+      // was depreciated of it debited.
+      if (financing === 0 && depreciated === 0 && (journal.source === "disposal" || (assetIn && assetOut))) {
+        onSale -= rest;
+        rest = 0;
+      }
+      const moved = working.reduce((s, w) => s + w.amount, 0);
+      left = -(rest + moved);
+      if (moved === 0) {
+        otherNonCash += left;
+        left = 0;
+      }
+      if (financing !== 0 || borrowed !== 0 || investing + profit !== 0) {
+        nonCash.push({
+          date: journal.date,
+          narration: journal.narration.trim() || journal.transactionId,
+          amount: Math.max(Math.abs(investing), Math.abs(financing), borrowed) as Cents,
+        });
+      }
+    }
+    // Taken from the largest balances the same way round, so no one account is
+    // left showing a change that was only an asset bought on credit.
+    for (const w of [...working].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))) {
+      let amount = w.amount;
+      if (left !== 0 && Math.sign(amount) === -Math.sign(left)) {
+        const take = Math.sign(left) * Math.min(Math.abs(left), Math.abs(amount));
+        amount += take;
+        left -= take;
+      }
+      workingCapital.add("operating", w.key, w.label, w.code, amount);
+    }
+    otherNonCash += left;
   }
 
-  const operatingLines: CashFlowLine[] = [];
-  operatingLines.push({ label: "Net profit", amount: netProfit as Cents });
-  if (depreciationAddBack !== 0) {
-    operatingLines.push({ label: "Depreciation & amortisation (non-cash)", amount: depreciationAddBack as Cents });
-  }
-  const wcLines = [...workingCapital.entries()]
-    .filter(([, amount]) => amount !== 0)
-    .map(([label, amount]) => ({ label, amount: amount as Cents }))
-    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
-  operatingLines.push(...wcLines);
-
-  const sortSection = (bucket: Map<string, number>): CashFlowLine[] =>
-    [...bucket.entries()]
-      .filter(([, amount]) => amount !== 0)
-      .map(([label, amount]) => ({ label, amount: amount as Cents }))
-      .sort((a, b) => (b.amount > 0 ? 1 : 0) - (a.amount > 0 ? 1 : 0) || Math.abs(b.amount) - Math.abs(a.amount));
-
-  const investingLines = sortSection(investing);
-  const financingLines = sortSection(financing);
-
-  const operatingTotal = operatingLines.reduce((s, l) => s + l.amount, 0) + uncoded;
-  const investingTotal = investingLines.reduce((s, l) => s + l.amount, 0);
-  const financingTotal = financingLines.reduce((s, l) => s + l.amount, 0);
-
-  const sections: CashFlowSection[] = [
-    { activity: "operating", title: TITLES.operating, lines: operatingLines, total: operatingTotal as Cents },
-    { activity: "investing", title: TITLES.investing, lines: investingLines, total: investingTotal as Cents },
-    { activity: "financing", title: TITLES.financing, lines: financingLines, total: financingTotal as Cents },
-  ];
+  const lines: CashFlowLine[] = [{ label: "Net profit", amount: netProfit as Cents }];
+  if (depreciation !== 0) lines.push({ label: "Depreciation & amortisation (non-cash)", amount: depreciation as Cents });
+  if (onSale !== 0) lines.push({ label: "Gains and losses on assets sold", amount: onSale as Cents });
+  if (otherNonCash !== 0) lines.push({ label: "Other income and costs with no cash in them", amount: otherNonCash as Cents });
+  lines.push(...workingCapital.lines("operating").sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)));
 
   return {
-    period,
-    sections,
-    uncoded: uncoded as Cents,
-    uncodedCount,
-    netChange: netChange as Cents,
-    openingCash: openingCash as Cents,
-    closingCash: (openingCash + netChange) as Cents,
-    openingKnown,
+    ...direct,
+    sections: direct.sections.map((section) =>
+      section.activity === "operating"
+        ? { ...section, lines, total: (lines.reduce((s, l) => s + l.amount, 0) + direct.uncoded) as Cents }
+        : section,
+    ),
+    nonCash,
   };
 }
