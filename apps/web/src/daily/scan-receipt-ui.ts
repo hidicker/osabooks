@@ -460,7 +460,7 @@ export function openScanReceipt(): void {
                 size: chosenFile.size,
                 added: new Date().toISOString(),
                 sha256,
-                owner: documentOwner("purchase", doc.number),
+                owner: documentOwner(doc),
               };
               const prevAtt = state.ledger.attachments ?? [];
               const nextAtt = [...prevAtt, attachment];
@@ -479,7 +479,7 @@ export function openScanReceipt(): void {
         finish();
         redraw("bills");
         noteBriefly(`Saved draft bill ${doc.number} — review and approve when ready.`);
-        editBill(doc.number);
+        editBill(doc);
       } finally {
         saveBtn.disabled = false;
       }

@@ -6,7 +6,7 @@ import type { GstClassification } from "./gst.js";
 import { gstContent } from "./gst.js";
 import type { Invoice } from "./invoices.js";
 import { taxWithin } from "./sales-tax.js";
-import { documentKey } from "./document-key.js";
+import { documentId, documentKey } from "./document-key.js";
 import type { DocumentKey } from "./document-key.js";
 
 /**
@@ -761,7 +761,7 @@ export function postInvoice(invoice: Invoice, options: PostingOptions = {}): Pos
   }
 
   return {
-    transactionId: invoice.number,
+    transactionId: documentId(invoice),
     document: documentKey(invoice),
     date: invoice.issued,
     narration: `${invoice.number} ${invoice.contact}`.trim(),

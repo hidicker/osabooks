@@ -1,3 +1,4 @@
+import { documentSaid } from "../books.js";
 import { unconfirmedFor } from "./grants-page.js";
 import { isCostType, isIncomeType, isProfitAndLossType, canonicalType } from "@nzosa/core";
 import { renderAuRentalSchedule, renderAuTax, renderBas, renderContractors, renderKrBusiness, renderKrRental, renderKrTax, renderKrVat, renderScheduleC, renderBudgetVsActual, renderProfitByClass, renderProfitByJob, renderPayrollTax, renderSalesTax, renderScheduleE, renderUsTax } from "./country-reports.js";
@@ -6,7 +7,7 @@ import { renderDashboard } from "./dashboard-report.js";
 import { renderXeroCheck } from "./xero-check-report.js";
 import { comparing, customRangeBackwards, drawPeriodControls, earlierRange, periodFileName, periodHeading, reportRange, wholeYear } from "./report-period.js";
 import { depreciationStillToPost } from "@nzosa/core";
-import { bestAccountMatch, cashForecast, changeShare, dateLooksWrong, daysSalesOutstanding, grossMarginByItem, gstReturnFingerprint, isCreditNote, isPosted, formatChartOfAccounts, formatFixedAssets, periodSaid, salesBy, spreadsheetCell, localToday, documentKey, documentNumberOf } from "@nzosa/core";
+import { bestAccountMatch, cashForecast, changeShare, dateLooksWrong, daysSalesOutstanding, grossMarginByItem, gstReturnFingerprint, isCreditNote, isPosted, formatChartOfAccounts, formatFixedAssets, periodSaid, salesBy, spreadsheetCell, localToday, documentKey } from "@nzosa/core";
 import type { IsoDate, OpeningBalances, OwingDocument, XeroHistoryEntry } from "@nzosa/core";
 import { manualJournalHistory } from "@nzosa/core";
 import { computeOurReturns, lineInReturnScope } from "../variance.js";
@@ -6816,7 +6817,7 @@ function extractFor(year: number) {
     gstAccount: `${booksGstAccount().name} - ${booksGstAccount().code}`,
     invoiceOf: (t: Transaction) => {
       const ref = settled[t.id];
-      return ref === undefined ? "" : (invoices.get(ref)?.number ?? documentNumberOf(ref));
+      return ref === undefined ? "" : (invoices.get(ref)?.number ?? documentSaid(ref));
     },
   };
   return { engine, rows, options, scope, to };

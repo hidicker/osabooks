@@ -1,3 +1,4 @@
+import { DocumentIndex } from "@nzosa/core";
 import { isCostOfSalesType, searchFold, canonicalType, invoiceTaxShares, isProfitAndLossType, matchPayoutTransfers } from "@nzosa/core";
 import { isReturnCost, newStockShortfalls, stockShortfalls } from "@nzosa/core";
 import { provisionalDueDates } from "@nzosa/core";
@@ -18,7 +19,9 @@ import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, 
   localToday,
   localStamp,
   documentKey,
+  documentId,
   documentNumberOf,
+  withHeldIds,
   storedFor,
   namesInvoice,
   historicalAccountIn,
@@ -746,7 +749,7 @@ export function reconcileRows(): { all: Suggestion[]; shown: Suggestion[] } {
     ].filter((k): k is DocumentKey => k !== undefined);
     const documents = settles.map((key) => {
       const invoice = (state.ledger.invoices ?? []).find((i) => documentKey(i) === key);
-      return `${documentNumberOf(key)} ${invoice?.contact ?? ""}`;
+      return `${documentSaid(key)} ${invoice?.contact ?? ""}`;
     });
     const hay = [
       t.otherParty,
@@ -1422,6 +1425,11 @@ function largeSalesOnInvoice(): Set<DocumentKey> {
   return out;
 }
 
+/** The number of the document a reference names, as it is numbered now. */
+export function documentSaid(ref: string): string {
+  return documentNumberOf(ref, state.ledger.invoices ?? []);
+}
+
 function documentLine(
   doc: Invoice,
   line: Invoice["lines"][number],
@@ -1443,7 +1451,7 @@ function documentLine(
           : "purchases";
   return {
     transaction: {
-      id: part === 0 ? `doc:${doc.kind}:${doc.number}:${index}` : `doc:${doc.kind}:${doc.number}:${index}:${part}`,
+      id: part === 0 ? `doc:${documentKey(doc)}:${index}` : `doc:${documentKey(doc)}:${index}:${part}`,
       date,
       amount: (doc.kind === "sales" ? gross : -gross) as Cents,
       currency: doc.currency,
@@ -1706,11 +1714,13 @@ export async function syncExpenseClaims(): Promise<boolean> {
   const journals = state.ledger.journals ?? [];
   const held = state.ledger.invoices ?? [];
   const start = booksStartKnown();
-  const claims =
+  const read =
     journals.length === 0 ? [] : expenseClaimsFromJournals(journals, start as IsoDate | undefined, claimCarriesGst(), booksCurrency());
   const before = held.filter((i) => i.claim === true);
+  const others = held.filter((i) => i.claim !== true);
+  const claims = withHeldIds(read, before, others);
   if (JSON.stringify(before) === JSON.stringify(claims)) return false;
-  state.ledger = { ...state.ledger, invoices: [...held.filter((i) => i.claim !== true), ...claims] };
+  state.ledger = { ...state.ledger, invoices: [...others, ...claims] };
   state.persistent = await savePart(state.ledger, "invoices");
   return true;
 }
@@ -3100,18 +3110,24 @@ export function stockTracked(
       ? invoicesInPlay()
       : documentsInPlay([...invoices], booksStartKnown() as IsoDate | undefined, state.ledger.openingDocuments ?? []);
   const links = state.ledger.creditNotes ?? {};
+  const index = new DocumentIndex(state.ledger.invoices ?? []);
+  const creditedBy = (ref: string): { creditsInvoice: string; creditsId?: string } => {
+    const invoice = index.resolve(ref, (d) => d.kind === "sales");
+    return invoice === undefined ? { creditsInvoice: documentSaid(ref) } : { creditsInvoice: invoice.number, creditsId: documentId(invoice) };
+  };
   const documents = inPlay
     .filter(isPosted)
     // In the books' own money, as the ledger has them: a US$1,000 bill put
     // 1,700 in Inventory and 1,000 in stock, and the 700 never came out.
     .map(documentAsPosted)
     .map((i) => ({
+      ...(i.id !== undefined ? { id: i.id } : {}),
       number: i.number,
       kind: i.kind,
       issued: i.issued,
       credit: isCreditDocument(i),
       ...(isCreditDocument(i) && i.kind === "sales" && (storedFor(links, i) ?? "") !== ""
-        ? { creditsInvoice: documentNumberOf(storedFor(links, i) ?? "") }
+        ? creditedBy(storedFor(links, i) ?? "")
         : {}),
       ...(isCreditDocument(i) && returnAsPosted(i) ? { asPosted: true } : {}),
       lines: i.lines.map((l) => ({
@@ -3222,7 +3238,7 @@ function stockCostJournals(): PostedJournal[] {
     const desc = c.narration ?? `Stock sold, ${c.number}`;
     out.push({
       transactionId: c.transactionId,
-      ...(c.number !== "" ? { document: documentKey(c.kind ?? "sales", c.number) } : {}),
+      ...(c.number !== "" ? { document: documentKey({ ...c, kind: c.kind ?? "sales" }) } : {}),
       date: c.date as IsoDate,
       narration: c.narration ?? `Cost of stock sold on ${c.number}`,
       lines: [
@@ -4534,7 +4550,7 @@ export function syncBankAndDocumentChangesToPosted(ledger: StoredLedger): Stored
   // there the link is only which invoice it settles.
   const lockedTo = ledger.lockDates?.year ?? "";
   for (const key of changedKeys(prev.creditNotes, ledger.creditNotes)) {
-    const credit = nextDocs.get(key as DocumentKey) ?? [...nextDocs.values()].find((inv) => inv.number === key && isCreditDocument(inv));
+    const credit = nextDocs.get(key as DocumentKey) ?? [...nextDocs.values()].find((inv) => documentId(inv) === key && isCreditDocument(inv));
     if (credit === undefined || credit.kind !== "sales" || credit.issued <= lockedTo) continue;
     if (credit.lines.some((l) => (l.itemCode ?? "") !== "")) want(`doc:${documentKey(credit)}`);
   }

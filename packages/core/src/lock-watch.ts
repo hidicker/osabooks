@@ -57,6 +57,9 @@ function str(v: Json): string | undefined {
   return typeof v === "string" ? v : typeof v === "number" ? String(v) : undefined;
 }
 
+/** What a document is known by: `documentKey`, read from the stored record. */
+const docKey = (doc: Record<string, Json>): string => `${str(doc["kind"]) ?? ""}:${str(doc["id"]) ?? str(doc["number"]) ?? ""}`;
+
 /** An invoice as the lock compares it: what changes its figures, not its paperwork. */
 function docFigures(doc: Record<string, Json>): Json {
   const status = str(doc["status"])?.toLowerCase() ?? "";
@@ -142,10 +145,11 @@ export function lockWatchChanges(
   if (part === "invoices") {
     return changedRows(
       "invoice", rows(before), rows(after), upto,
-      (r) => `${str(r["kind"]) ?? ""}:${str(r["number"]) ?? ""}`,
+      docKey,
       (r) => str(r["number"]) ?? "",
       (r) => str(r["issued"]),
-      docFigures,
+      // Its number too: a document renumbered is no longer what was filed.
+      (r) => [docFigures(r), held(r["number"])],
     );
   }
 
@@ -246,7 +250,7 @@ export function lockWatchEntityMoves(
   const out: LockWatchChange[] = [];
   if (part === "invoices") {
     const upto = [yearLock ?? "", gstLock ?? ""].reduce((a, b) => (a > b ? a : b));
-    const key = (r: Record<string, Json>): string => `${str(r["kind"]) ?? ""}:${str(r["number"]) ?? ""}`;
+    const key = docKey;
     const now = new Map(rows(after.part).map((r) => [key(r), r]));
     for (const doc of rows(before.part)) {
       const d = str(doc["issued"]);

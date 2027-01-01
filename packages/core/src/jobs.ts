@@ -4,8 +4,7 @@ import type { PostedJournal } from "./posting.js";
 import type { ClassAssignments } from "./classes.js";
 import { assignedFor, classSource } from "./classes.js";
 import { documentKey } from "./document-key.js";
-import type { DocumentKey } from "./document-key.js";
-import type { Invoice } from "./invoices.js";
+import type { DocumentIdentity, DocumentKey } from "./document-key.js";
 
 /**
  * Jobs: work done for a customer -- a build, a contract, an event -- and what
@@ -103,6 +102,6 @@ export function jobAssignments(held: JobsHeld): ClassAssignments {
 }
 
 /** The source key a document is given to a job under: its posting's own, its key. */
-export function documentSource(document: Pick<Invoice, "kind" | "number">): DocumentKey {
+export function documentSource(document: DocumentIdentity): DocumentKey {
   return documentKey(document);
 }

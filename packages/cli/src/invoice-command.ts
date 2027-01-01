@@ -4,7 +4,9 @@ import {
   formatAmount,
   invoiceGross,
   parseXeroAllocations,
+  documentKey,
   parseXeroInvoices,
+  withHeldIds,
   validateInvoices,
 } from "@nzosa/core";
 import type { Invoice, PaymentAllocation, SplitPart, Transaction } from "@nzosa/core";
@@ -64,10 +66,10 @@ export async function runInvoices(options: InvoiceOptions): Promise<number> {
       return 1;
     }
 
-    // Re-importing replaces an invoice rather than duplicating it: the number
-    // is its identity, and a later export is a more current view of it.
-    const merged = new Map(invoices.map((invoice) => [`${invoice.kind}:${invoice.number}`, invoice]));
-    for (const invoice of parsed.invoices) merged.set(`${invoice.kind}:${invoice.number}`, invoice);
+    // Re-importing replaces an invoice rather than duplicating it: a later
+    // export is a more current view of it, and it keeps the id it had.
+    const merged = new Map(invoices.map((invoice) => [documentKey(invoice), invoice]));
+    for (const invoice of withHeldIds(parsed.invoices, invoices, invoices)) merged.set(documentKey(invoice), invoice);
     invoices = [...merged.values()];
 
     saveLedger(options.ledger, { ...ledger, invoices });

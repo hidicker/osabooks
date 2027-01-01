@@ -94,7 +94,7 @@ The ${event.kind === "codingBatch" || event.kind === "transferBatch" ? "lines go
   // as the Void button does, so it stays listed and the numbers keep no gap.
   if (event.kind === "invoice" && postedBy(event)) {
     const made = event.after as Invoice;
-    const now = (state.ledger.invoices ?? []).find((i) => i.kind === made.kind && i.number === made.number);
+    const now = (state.ledger.invoices ?? []).find((i) => documentKey(i) === documentKey(made));
     if (now !== undefined && isPosted(now)) {
       if (!(await voidDocument(now, { ask: true, why: "undone from History" }))) return;
     }
@@ -111,7 +111,7 @@ The ${event.kind === "codingBatch" || event.kind === "transferBatch" ? "lines go
   if (event.kind === "invoiceBatch" && Array.isArray(event.after)) {
     const made = event.after as Invoice[];
     const posted = made
-      .map((m) => (state.ledger.invoices ?? []).find((i) => i.kind === m.kind && i.number === m.number))
+      .map((m) => (state.ledger.invoices ?? []).find((i) => documentKey(i) === documentKey(m)))
       .filter((i): i is Invoice => i !== undefined && isPosted(i));
     for (const one of posted) {
       if (!(await voidDocument(one, { ask: true, why: "undone from History" }))) return;

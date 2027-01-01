@@ -1,4 +1,6 @@
 import type { Cents } from "./money.js";
+import { documentKey } from "./document-key.js";
+import type { DocumentKey } from "./document-key.js";
 import type { Invoice } from "./invoices.js";
 import type { ManualJournal } from "./manual-journals.js";
 import type { Transaction } from "./types.js";
@@ -19,6 +21,8 @@ export interface SearchHit {
   kind: SearchKind;
   /** What opens it: a contact's name, a document's number, a line's or journal's id. */
   id: string;
+  /** The document itself, as two suppliers can share a number. */
+  document?: DocumentKey;
   title: string;
   detail: string;
   date?: string;
@@ -65,6 +69,7 @@ export function searchBooks(query: string, from: SearchSources, limit = 8): Sear
     amounts: readonly Cents[],
     date?: string,
     alsoNamed?: string,
+    document?: DocumentKey,
   ): void => {
     const text = searchFold(haystack);
     const isAmount = (cents: Cents | null | undefined): boolean =>
@@ -77,7 +82,7 @@ export function searchBooks(query: string, from: SearchSources, limit = 8): Sear
       return name === phrase ? 0 : name.startsWith(phrase) ? 1 : byAmount ? 2 : name.includes(phrase) ? 3 : 4;
     };
     const score = Math.min(scoreOf(title), alsoNamed === undefined ? 4 : scoreOf(alsoNamed));
-    hits.push({ kind, id, title, detail, ...(date !== undefined ? { date } : {}), score });
+    hits.push({ kind, id, ...(document !== undefined ? { document } : {}), title, detail, ...(date !== undefined ? { date } : {}), score });
   };
 
   for (const c of from.contacts) {
@@ -94,6 +99,7 @@ export function searchBooks(query: string, from: SearchSources, limit = 8): Sear
       [i.total],
       i.issued,
       i.contact,
+      documentKey(i),
     );
   }
   for (const t of from.transactions) {

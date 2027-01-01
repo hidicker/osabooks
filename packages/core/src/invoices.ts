@@ -5,7 +5,8 @@ import { parseDate } from "./dates.js";
 import { findHeaderRow, normaliseHeader, parseCsvRecords } from "./csv.js";
 import type { ReadonlyCsvRecord } from "./csv.js";
 import { ColumnReader } from "./importers/shared.js";
-import { DocumentIndex, documentKey, settlesInDirection } from "./document-key.js";
+import { contactKey } from "./contacts.js";
+import { DocumentIndex, documentKey, settlesInDirection, sharesNumber, withHeldIds } from "./document-key.js";
 import type { DocumentKey } from "./document-key.js";
 
 /**
@@ -55,7 +56,12 @@ export interface InvoiceLine {
 export type InvoiceKind = "sales" | "purchase";
 
 export interface Invoice {
-  /** Invoice number, e.g. `INV-0121`. Unique within a kind. */
+  /**
+   * Which document this is, whatever its number becomes: what everything kept
+   * about it is kept by (see `documentKey`). Absent where it is the number.
+   */
+  id?: string;
+  /** Invoice number, e.g. `INV-0121`. Unique among sales; among bills, unique to the supplier. */
   number: string;
   kind: InvoiceKind;
   /** The name as written on the document. Kept as issued: a renamed contact does not rewrite it. */
@@ -345,23 +351,22 @@ export function parseXeroInvoices(text: string, currency = "NZD"): InvoiceImport
     });
   }
 
-  // Unique within a kind, as everything that matches a payment to its
-  // document needs: a number shared by several documents, or missing, gets
-  // the date beside it -- "RPT445-1/2026-09-17".
+  // Unique among sales, and among one supplier's bills: a number shared by
+  // several, or missing, gets the date beside it -- "RPT445-1/2026-09-17".
+  // Two suppliers' bills of one number keep it, and are told apart by id.
   const invoices = [...byNumber.values()];
   const uses = new Map<string, number>();
-  for (const invoice of invoices) {
-    const key = `${invoice.kind}:${invoice.number}`;
-    uses.set(key, (uses.get(key) ?? 0) + 1);
-  }
+  const named = (i: Invoice): string => `${i.kind}:${i.number}${i.kind === "purchase" ? `\u0000${contactKey(i.contact)}` : ""}`;
+  for (const invoice of invoices) uses.set(named(invoice), (uses.get(named(invoice)) ?? 0) + 1);
   for (const invoice of invoices) {
     if (invoice.number === "") invoice.number = `${invoice.contact}/${invoice.issued}`;
-    else if ((uses.get(`${invoice.kind}:${invoice.number}`) ?? 0) > 1) {
+    else if ((uses.get(named(invoice)) ?? 0) > 1) {
       invoice.number = `${invoice.number}/${invoice.issued}`;
     }
   }
-  problems.push(...validateInvoices(invoices));
-  return { invoices, problems };
+  const identified = withHeldIds(invoices, []);
+  problems.push(...validateInvoices(identified));
+  return { invoices: identified, problems };
 }
 
 /**
@@ -373,13 +378,15 @@ export function parseXeroInvoices(text: string, currency = "NZD"): InvoiceImport
  */
 export function validateInvoices(invoices: readonly Invoice[]): InvoiceProblem[] {
   const problems: InvoiceProblem[] = [];
-  const seen = new Set<string>();
+  const seen = new Map<string, Invoice[]>();
 
   for (const invoice of invoices) {
-    if (seen.has(`${invoice.kind}:${invoice.number}`)) {
+    const number = invoice.number.trim().toLowerCase();
+    const before = seen.get(number) ?? [];
+    if (before.some((other) => sharesNumber(other, invoice))) {
       problems.push({ number: invoice.number, message: "duplicate invoice number" });
     }
-    seen.add(`${invoice.kind}:${invoice.number}`);
+    seen.set(number, [...before, invoice]);
 
     if (invoice.lines.length === 0) {
       problems.push({ number: invoice.number, message: "no lines" });

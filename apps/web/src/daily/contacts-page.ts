@@ -1,3 +1,4 @@
+import { withDocumentId } from "@nzosa/core";
 import { isCostType, searchFold, isIncomeType, isOperatingExpenseType, isValidIrdNumber, maskSsnTaxId, prepaymentRemaining } from "@nzosa/core";
 import { redraw, syncCurrentRoute } from "../app.js";
 import { attachmentsControl } from "./attachments-ui.js";
@@ -425,7 +426,7 @@ async function draftLateFee(customer: string, pastDue: number): Promise<void> {
     income[0];
   const late = salesFor(customer).filter((b) => b.remaining > 0 && (b.invoice.due ?? b.invoice.issued) < today());
   const issued = today();
-  const draft: Invoice = {
+  const draft = withDocumentId({
     number: nextInvoiceNumber("sales", state.ledger.invoices ?? [], numberingFor("sales")),
     kind: "sales",
     contact: customer,
@@ -449,7 +450,7 @@ async function draftLateFee(customer: string, pastDue: number): Promise<void> {
         gross: amount,
       },
     ],
-  };
+  }, state.ledger.invoices ?? []);
   state.ledger = { ...state.ledger, invoices: [...(state.ledger.invoices ?? []), draft] };
   state.persistent = await savePart(state.ledger, "invoices");
   await record("invoice", `Created ${draft.number} — ${customer} late fee ${booksMoney(amount)}`, null, draft, draft.number);

@@ -1,3 +1,5 @@
+import { documentKey } from "./document-key.js";
+import type { DocumentKey } from "./document-key.js";
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
 import type { Invoice } from "./invoices.js";
@@ -25,7 +27,7 @@ export type LineRef =
   | { kind: "bank"; id: string }
   | { kind: "split"; id: string; part: number }
   | { kind: "journal"; id: string; line: number }
-  | { kind: "invoice"; invoiceKind: Invoice["kind"]; number: string; line: number };
+  | { kind: "invoice"; document: DocumentKey; line: number };
 
 /** One line an account holds, to be listed and ticked. */
 export interface AccountLine {
@@ -64,8 +66,6 @@ export interface MoveResult {
   moved: number;
 }
 
-const invoiceKey = (kind: Invoice["kind"], number: string): string => `${kind}:${number}`;
-
 /** A stable key for a line, to tick it by. */
 export function lineKey(ref: LineRef): string {
   switch (ref.kind) {
@@ -76,7 +76,7 @@ export function lineKey(ref: LineRef): string {
     case "journal":
       return `journal:${ref.id}:${ref.line}`;
     case "invoice":
-      return `invoice:${invoiceKey(ref.invoiceKind, ref.number)}:${ref.line}`;
+      return `invoice:${ref.document}:${ref.line}`;
   }
 }
 
@@ -97,7 +97,7 @@ export function moveLines(
   const overrides: Record<string, TransactionOverride> = { ...books.overrides };
   const splits: Record<string, readonly SplitPart[]> = { ...books.splits };
   const journals = new Map(books.manualJournals.map((j) => [j.id, j]));
-  const invoices = new Map(books.invoices.map((i) => [invoiceKey(i.kind, i.number), i]));
+  const invoices = new Map<string, Invoice>(books.invoices.map((i) => [documentKey(i), i]));
   const before: MoveSnapshot = { overrides: {}, splits: {}, journals: {}, invoices: {} };
   let moved = 0;
 
@@ -122,7 +122,7 @@ export function moveLines(
       journals.set(ref.id, { ...journal, lines: journal.lines.map((l, i) => (i === ref.line ? { ...l, code: target.label } : l)) });
       moved += 1;
     } else {
-      const key = invoiceKey(ref.invoiceKind, ref.number);
+      const key = ref.document;
       const invoice = invoices.get(key);
       const line = invoice?.lines[ref.line];
       if (invoice === undefined || line === undefined) continue;
@@ -143,7 +143,7 @@ export function moveLines(
       overrides,
       splits,
       manualJournals: books.manualJournals.map((j) => journals.get(j.id) ?? j),
-      invoices: books.invoices.map((i) => invoices.get(invoiceKey(i.kind, i.number)) ?? i),
+      invoices: books.invoices.map((i) => invoices.get(documentKey(i)) ?? i),
     },
     before,
     after,
@@ -194,7 +194,7 @@ export function restoreMove(books: MovableBooks, snapshot: MoveSnapshot): Movabl
       return was === undefined ? j : { ...j, lines: withCodes(j.lines, was.lines, (l) => l.code, (l, code) => ({ ...l, code })) };
     }),
     invoices: books.invoices.map((i) => {
-      const was = snapshot.invoices[invoiceKey(i.kind, i.number)];
+      const was = snapshot.invoices[documentKey(i)];
       return was === undefined
         ? i
         : { ...i, lines: withCodes(i.lines, was.lines, (l) => l.accountCode, (l, accountCode) => ({ ...l, accountCode })) };
@@ -223,7 +223,7 @@ export function moveStillHolds(books: MovableBooks, after: MoveSnapshot): boolea
     if (now === undefined || now.deleted !== undefined) return false;
     if (!same(now.lines.map((l) => [l.code, l.amount]), value.lines.map((l) => [l.code, l.amount]))) return false;
   }
-  const invoices = new Map(books.invoices.map((i) => [invoiceKey(i.kind, i.number), i]));
+  const invoices = new Map<string, Invoice>(books.invoices.map((i) => [documentKey(i), i]));
   for (const [key, value] of Object.entries(after.invoices)) {
     const now = invoices.get(key);
     if (now === undefined || !same(now.lines.map((l) => [l.accountCode, l.gross]), value.lines.map((l) => [l.accountCode, l.gross]))) return false;

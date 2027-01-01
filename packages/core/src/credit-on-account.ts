@@ -116,7 +116,8 @@ export function allocationProblem(
   allocations: readonly CreditAllocation[],
   balances: ReadonlyMap<DocumentKey, InvoiceBalance>,
 ): string | null {
-  const index = new DocumentIndex([...balances.values()].map((b) => b.invoice));
+  const documents = [...balances.values()].map((b) => b.invoice);
+  const index = new DocumentIndex(documents);
   const from = new Map<DocumentKey, Cents>();
   const to = new Map<DocumentKey, Cents>();
   for (const a of allocations) {
@@ -149,10 +150,10 @@ export function allocationProblem(
     to.set(pair.to, (to.get(pair.to) ?? 0) + a.amount);
   }
   for (const [key, amount] of from) {
-    if (amount > -(balances.get(key)?.remaining ?? 0)) return `More than the credit left on ${documentNumberOf(key)}.`;
+    if (amount > -(balances.get(key)?.remaining ?? 0)) return `More than the credit left on ${documentNumberOf(key, documents)}.`;
   }
   for (const [key, amount] of to) {
-    if (amount > (balances.get(key)?.remaining ?? 0)) return `More than ${documentNumberOf(key)} still owes.`;
+    if (amount > (balances.get(key)?.remaining ?? 0)) return `More than ${documentNumberOf(key, documents)} still owes.`;
   }
   return null;
 }

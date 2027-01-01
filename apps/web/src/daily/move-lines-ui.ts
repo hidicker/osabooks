@@ -1,3 +1,4 @@
+import { documentKey } from "@nzosa/core";
 import { redraw } from "../app.js";
 import { invoiceAssignments, invoicesInPlay, record, reclassify, reportEngine } from "../books.js";
 import { combobox } from "../combobox.js";
@@ -82,7 +83,7 @@ export function linesInAccount(account: Account): AccountLine[] {
     invoice.lines.forEach((line, index) => {
       if (!names(line.accountCode)) return;
       lines.push({
-        ref: { kind: "invoice", invoiceKind: invoice.kind, number: invoice.number, line: index },
+        ref: { kind: "invoice", document: documentKey(invoice), line: index },
         date: invoice.issued,
         who: `${invoice.number} ${invoice.contact}`.trim(),
         description: line.description,

@@ -1,3 +1,5 @@
+import type { DocumentKey } from "@nzosa/core";
+import { withDocumentId } from "@nzosa/core";
 import { bookSettings } from "../book-settings.js";
 import { documentMoney, owingInBooks } from "../fx-books.js";
 import { redraw, showPage } from "../app.js";
@@ -58,7 +60,7 @@ import { openScanReceipt } from "./scan-receipt-ui.js";
  */
 
 /** The bill whose payment is being recorded, or null. */
-let paying: string | null = null;
+let paying: DocumentKey | null = null;
 /** Whether the New Purchase Order inline form is open. */
 let addingPo = false;
 
@@ -143,7 +145,7 @@ export function renderBills(): void {
   creditOnAccountSection(body, purchases, "purchase");
 
   if (paying !== null) {
-    const row = rows.find((r) => r.bill.number === paying);
+    const row = rows.find((r) => documentKey(r.bill) === paying);
     if (row === undefined) paying = null;
     else body.append(payPanel(row.bill, row.balance));
   }
@@ -302,9 +304,9 @@ function button(label: string, action: () => void, title?: string): HTMLButtonEl
 function actionsCell(bill: Invoice, balance: InvoiceBalance, status: DocumentStatus): HTMLTableCellElement {
   const td = document.createElement("td");
   td.className = "report-amount bill-actions";
-  td.append(button("edit", () => editBill(bill.number)));
+  td.append(button("edit", () => editBill(bill)));
   if (status === "Draft") {
-    const approve = button("approve", () => void approveBill(bill.number),
+    const approve = button("approve", () => void approveBill(bill),
       sayTax("Post it: the cost and GST on the bill date, the amount owing in Accounts Payable."));
     approve.className = "primary";
     td.append(approve);
@@ -312,7 +314,7 @@ function actionsCell(bill: Invoice, balance: InvoiceBalance, status: DocumentSta
   if (isPosted(bill) && balance.remaining > 0 && status !== "Credit note") {
     td.append(
       button("mark paid", () => {
-        paying = bill.number;
+        paying = documentKey(bill);
         redraw("bills");
         document.getElementById("bill-pay")?.scrollIntoView({ block: "nearest" });
       }, "Record a payment that no bank line in these books shows"),
@@ -888,7 +890,7 @@ function purchaseOrdersSection(): HTMLElement {
         const days = bookSettings().billDueDays;
         const term = readPaymentTerm(findContact(state.ledger.contacts ?? [], po.supplier)?.terms) ?? (days === undefined ? null : { days });
         const rawBill = convertPoToBill(po, { billNumber, issued: today(), due: term === null ? null : dueOn(today(), term) });
-        const bill: Invoice = entityId !== undefined ? { ...rawBill, entityId } : rawBill;
+        const bill = withDocumentId(entityId !== undefined ? { ...rawBill, entityId } : rawBill, state.ledger.invoices ?? []);
         const billedDoc = documentKey(bill);
         const ordersAfter = (state.ledger.purchaseOrders ?? []).map((p) => (p === po ? { ...p, status: "Billed" as const, billedDocument: billedDoc } : p));
         state.ledger = {

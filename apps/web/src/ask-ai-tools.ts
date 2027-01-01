@@ -1,3 +1,4 @@
+import { documentId, documentKey } from "@nzosa/core";
 import {
   balancesAsOf,
   emptyEntityModel,
@@ -171,14 +172,14 @@ function invoicePaidCents(inv: Invoice): Cents {
   let paid = 0;
   const allocations = state.ledger.allocations ?? [];
   for (const alloc of allocations) {
-    if (alloc.invoiceNumber === inv.number) {
+    if (inv.kind === "sales" && alloc.invoiceNumber === inv.number) {
       paid += Math.abs(alloc.amount);
     }
   }
   const matches = state.ledger.invoiceMatches ?? {};
   const txsById = new Map(state.ledger.transactions.map((t) => [t.id, t]));
   for (const [txId, matchedNum] of Object.entries(matches)) {
-    if (matchedNum === inv.number) {
+    if (matchedNum === documentKey(inv) || matchedNum === documentId(inv)) {
       const tx = txsById.get(txId);
       if (tx !== undefined) paid += Math.abs(tx.amount);
     }

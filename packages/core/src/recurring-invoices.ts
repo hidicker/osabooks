@@ -1,3 +1,4 @@
+import { withDocumentId } from "./document-key.js";
 import type { IsoDate } from "./dates.js";
 import { daysInMonth } from "./dates.js";
 import type { PaymentTerm } from "./payment-terms.js";
@@ -217,7 +218,7 @@ export function generateDue(
     const tax = schedule.lines.reduce((sum, line) => sum + line.tax, 0);
 
     while (at !== null && at <= asOf && count < MAX_CATCH_UP) {
-      const invoice: Invoice = {
+      const invoice: Invoice = withDocumentId({
         number: nextInvoiceNumber("sales", known, numbering),
         kind: "sales",
         contact: schedule.contact,
@@ -233,7 +234,7 @@ export function generateDue(
         lines: schedule.lines.map((line) => ({ ...line })),
         ...(schedule.email !== undefined && schedule.email !== "" ? { email: schedule.email } : {}),
         ...(schedule.entityId !== undefined ? { entityId: schedule.entityId } : {}),
-      };
+      }, known);
       invoices.push(invoice);
       known.push(invoice);
       made += 1;

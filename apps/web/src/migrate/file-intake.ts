@@ -1,3 +1,4 @@
+import { withHeldIds } from "@nzosa/core";
 import { offerGstLock } from "../daily/lock-dates.js";
 import { looksLikeBankFile } from "../daily/bank-columns.js";
 import { chosenStartDate } from "./onboarding-state.js";
@@ -758,7 +759,9 @@ export async function loadInvoices(file: File): Promise<string> {
   const contactsBefore = (state.ledger.contacts ?? []).length;
   const contacts = mergeContacts(state.ledger.contacts ?? [], contactsFromDocuments(parsed.invoices, "Xero"));
   const newContacts = contacts.length - contactsBefore;
-  state.ledger = { ...state.ledger, invoices: [...kept, ...parsed.invoices], contacts };
+  // Each keeps the id of the one it replaces, and so what is matched to it.
+  const loaded = withHeldIds(parsed.invoices, (state.ledger.invoices ?? []).filter((i) => !kept.includes(i)), kept);
+  state.ledger = { ...state.ledger, invoices: [...kept, ...loaded], contacts };
   state.persistent = await savePart(state.ledger, "invoices");
   redraw("contacts");
   const bills = parsed.invoices.filter((i) => i.kind === "purchase").length;

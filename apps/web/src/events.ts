@@ -770,8 +770,8 @@ function reversePart(ledger: StoredLedger, event: LedgerEvent, by: string): Stor
         const schedules = [...list, ...((event.before ?? []) as typeof list)].some((one) => "frequency" in one);
         return reversePart(ledger, { ...event, kind: schedules ? "recurring" : "invoiceBatch" }, by);
       }
-      // By kind and number: a sale and a bill can share a number.
-      const at = invoices.findIndex((i) => i.kind === target.kind && i.number === target.number);
+      // By key: a sale and a bill, or two suppliers' bills, can share a number.
+      const at = invoices.findIndex((i) => documentKey(i) === documentKey(target));
       if (event.before === null || event.before === undefined) {
         if (at >= 0) invoices.splice(at, 1);
       } else if (at >= 0) {

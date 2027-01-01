@@ -1,3 +1,4 @@
+import { documentId } from "./document-key.js";
 import { spreadsheetCell } from "./csv.js";
 import { isTrackedItem } from "./items.js";
 import type { Cents } from "./money.js";
@@ -118,6 +119,8 @@ export interface StockItemLike {
 }
 
 export interface StockDocumentLike {
+  /** Its id, where that is not its number (see `documentKey`). */
+  id?: string;
   number: string;
   kind: "sales" | "purchase";
   issued: string;
@@ -125,6 +128,8 @@ export interface StockDocumentLike {
   credit: boolean;
   /** For a customer's credit note, the invoice it credits: what comes back goes in at what it went out at. */
   creditsInvoice?: string;
+  /** That invoice's id, where it is not its number. */
+  creditsId?: string;
   /**
    * A credit note posted before returns were valued this way: a supplier's
    * taken out at what the note says, a customer's put back at the average. It
@@ -165,6 +170,8 @@ export interface StockCostJournal {
   number: string;
   /** Which kind of document `number` is, where it is one. */
   kind?: "sales" | "purchase";
+  /** The document's id, where it is not its number. */
+  id?: string;
   /** Positive = Dr COGS/Adjustment, Cr Inventory. Negative = Dr Inventory, Cr COGS/Adjustment. */
   cost: Cents;
   /** Optional per-item Inventory Asset account override. */
@@ -266,18 +273,19 @@ export function trackStock(
   const history = new Map<string, StockMove[]>();
   // What each invoice took out of each product and has not had back.
   const soldOn = new Map<string, { quantity: number; cost: Cents }>();
-  const soldKey = (number: string, item: StockItemLike): string => `${number}\u0000${item.id}`;
+  const soldKey = (invoice: string, item: StockItemLike): string => `${invoice}\u0000${item.id}`;
   const costJournal = (doc: StockDocumentLike, item: StockItemLike, cost: Cents, narration?: string): void => {
     const invAcc = item.inventoryAccountCode?.trim() || undefined;
     const cogsAcc = item.cogsAccountCode?.trim() || undefined;
     const suffix = invAcc || cogsAcc ? `:${invAcc ?? ""}:${cogsAcc ?? ""}` : "";
     // A supplier's credit note can share its number with an invoice.
-    const id = `${doc.kind === "purchase" ? "bill:" : ""}${doc.number}:cost${suffix}`;
+    const id = `${doc.kind === "purchase" ? "bill:" : ""}${documentId(doc)}:cost${suffix}`;
     const journal = costs.get(id) ?? {
       transactionId: id,
       date: doc.issued,
       number: doc.number,
       kind: doc.kind,
+      ...(doc.id !== undefined ? { id: doc.id } : {}),
       cost: 0,
       ...(invAcc ? { inventoryAccountCode: invAcc } : {}),
       ...(cogsAcc ? { cogsAccountCode: cogsAcc } : {}),
@@ -350,7 +358,7 @@ export function trackStock(
         held.quantity -= quantity;
         held.value -= atAverage;
         what = "Sold";
-        const key = soldKey(doc.number, move.item);
+        const key = soldKey(documentId(doc), move.item);
         const sold = soldOn.get(key) ?? { quantity: 0, cost: 0 };
         soldOn.set(key, { quantity: sold.quantity + quantity, cost: sold.cost + atAverage });
         costJournal(doc, move.item, atAverage);
@@ -358,7 +366,7 @@ export function trackStock(
         // Returned by the customer: back in at what it went out at on the
         // invoice it credits, or at the average where no invoice is named.
         // More back than that invoice sold: the rest at the average.
-        const key = doc.creditsInvoice === undefined || doc.asPosted === true ? undefined : soldKey(doc.creditsInvoice, move.item);
+        const key = doc.creditsInvoice === undefined || doc.asPosted === true ? undefined : soldKey(doc.creditsId ?? doc.creditsInvoice, move.item);
         const sold = key === undefined ? undefined : soldOn.get(key);
         let cost = atAverage;
         if (key !== undefined && sold !== undefined && sold.quantity > 0) {

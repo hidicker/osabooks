@@ -1,3 +1,4 @@
+import { documentSaid } from "../books.js";
 import {
   assetProceedsInUse,
   bookYears,
@@ -26,7 +27,6 @@ import {
   plClassForType,
   splitAccountLabel,
   signedBox15,
-  documentNumberOf,
   documentKey,
 } from "@nzosa/core";
 import type {
@@ -2140,8 +2140,8 @@ function buildRawDecisionsSheet(ctx: SheetContext): string {
       ${textCell(`E${rIdx}`, tx?.otherParty ?? "", 4)}
       ${textCell(`F${rIdx}`, "", 5)}
       ${tx ? numCell(`G${rIdx}`, tx.amount / 100, 6) : textCell(`G${rIdx}`, "", 6)}
-      ${textCell(`H${rIdx}`, documentNumberOf(invNum), 5)}
-      ${textCell(`I${rIdx}`, `Matched to invoice ${documentNumberOf(invNum)}`, 4)}
+      ${textCell(`H${rIdx}`, documentSaid(invNum), 5)}
+      ${textCell(`I${rIdx}`, `Matched to invoice ${documentSaid(invNum)}`, 4)}
     </row>`);
     rIdx++;
   }
@@ -2168,13 +2168,13 @@ function buildRawDecisionsSheet(ctx: SheetContext): string {
     rowsXml.push(`<row r="${rIdx}">
       ${numCell(`A${rIdx}`, count++, 7)}
       ${textCell(`B${rIdx}`, "Credit Note Allocation", 5)}
-      ${textCell(`C${rIdx}`, documentNumberOf(cnNum), 5)}
+      ${textCell(`C${rIdx}`, documentSaid(cnNum), 5)}
       ${textCell(`D${rIdx}`, "", 5)}
       ${textCell(`E${rIdx}`, "", 4)}
       ${textCell(`F${rIdx}`, "", 5)}
       ${textCell(`G${rIdx}`, "", 6)}
-      ${textCell(`H${rIdx}`, documentNumberOf(invNum), 5)}
-      ${textCell(`I${rIdx}`, `Credit note applied against invoice ${documentNumberOf(invNum)}`, 4)}
+      ${textCell(`H${rIdx}`, documentSaid(invNum), 5)}
+      ${textCell(`I${rIdx}`, `Credit note applied against invoice ${documentSaid(invNum)}`, 4)}
     </row>`);
     rIdx++;
   }

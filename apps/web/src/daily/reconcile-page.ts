@@ -1,3 +1,4 @@
+import { documentSaid } from "../books.js";
 import { businessOf, heldByLock, isCostType, canonicalType } from "@nzosa/core";
 import { keepAsCustomerCredit } from "./invoices.js";
 import { accountingLines, exchangeAccounts } from "../fx-books.js";
@@ -76,8 +77,8 @@ import {
   xeroNumberOf,
   localToday,
   documentKey,
-  documentNumberOf,
-  settlesInDirection,
+  documentNamed,
+  documentPaidAs,
 } from "@nzosa/core";
 import type {
   CategoryRule,
@@ -792,7 +793,7 @@ function renderLine(one: Suggestion, codes: readonly string[]): HTMLElement {
   // GST was on the invoice. Its line said "15% GST on Income" all the same,
   // which reads as tax on the payment.
   const settled = invoiceAssignments().get(one.transaction.id);
-  const settlesInvoice = settled === undefined ? "" : documentNumberOf(settled);
+  const settlesInvoice = settled === undefined ? "" : documentSaid(settled);
   reason.textContent = one.confirmed
     ? (one.said ?? "Confirmed")
     : (state.ledger.splits ?? {})[one.transaction.id]
@@ -1243,9 +1244,14 @@ async function applyPayout(
   const splits = { ...(state.ledger.splits ?? {}), [transaction.id]: parts };
   const invoiceMatches = { ...(state.ledger.invoiceMatches ?? {}) };
   delete invoiceMatches[transaction.id];
+  // The export names an invoice by its number, which one sale has.
+  const keyOfSale = (number: string): string => {
+    const sale = documentNamed("sales", number, state.ledger.invoices ?? []);
+    return sale === undefined ? `sales:${number}` : documentKey(sale);
+  };
   for (const [index, number] of invoiceOf) {
     // The part that clears receivables: a sale's.
-    invoiceMatches[splitPartId(transaction.id, index)] = documentKey("sales", number);
+    invoiceMatches[splitPartId(transaction.id, index)] = keyOfSale(number);
   }
 
   state.ledger = { ...state.ledger, splits, invoiceMatches };
@@ -1464,7 +1470,7 @@ function splitLineFor(
       // same thing twice in a row that has to stay readable.
       const settles = matchesFor[splitPartId(transaction.id, index)];
       if (settles !== undefined && settles !== "") {
-        return `settles ${documentNumberOf(settles)} ${formatAmount(part.amount)}`;
+        return `settles ${documentSaid(settles)} ${formatAmount(part.amount)}`;
       }
       // Nothing said about it yet: no rate either. Read as "standard" it was
       // labelled GST on Expenses, money received included.
@@ -2001,7 +2007,14 @@ function invoiceLineFor(
     );
   };
 
-  const suggested = candidates.map(describe);
+  // What is picked is the document, not its number: two suppliers can share one.
+  const offered = new Map<string, DocumentKey>();
+  const offer = (invoice: Invoice): string => {
+    const said = describe(invoice);
+    offered.set(said, documentKey(invoice));
+    return said;
+  };
+  const suggested = candidates.map(offer);
   const others = invoicesToMatch()
     .filter(
       (invoice) =>
@@ -2014,15 +2027,12 @@ function invoiceLineFor(
         !candidates.some((c) => documentKey(c) === documentKey(invoice)),
     )
     .sort((a, b) => b.issued.localeCompare(a.issued))
-    .map(describe);
+    .map(offer);
 
   const options = [...suggested, ...others];
   if (options.length === 0) return null;
 
-  const numberOf = (text: string): string => text.split(" · ")[0] ?? "";
-  // Only one kind is offered -- sales for money in, bills for money out -- so
-  // a number picked here is that kind's.
-  const keyOf = (number: string): DocumentKey => documentKey(kind, number);
+  const pickedIn = (text: string): DocumentKey | undefined => offered.get(text);
 
   const docWord = kind === "purchase" ? "bill" : "invoice";
   const docArticle = kind === "purchase" ? "a bill" : "an invoice";
@@ -2048,14 +2058,13 @@ function invoiceLineFor(
   // of the payment, because that running figure is the only way to see whether
   // the set is right before committing to it -- and the arithmetic must not be
   // done for anybody: sums of open invoices collide constantly.
-  const gathered: string[] = [];
+  const gathered: DocumentKey[] = [];
   const chips = document.createElement("span");
   chips.className = "invoice-gathered";
   const tally = document.createElement("span");
   tally.className = "invoice-tally";
 
-  const owingOn = (number: string): Cents => {
-    const key = keyOf(number);
+  const owingOn = (key: DocumentKey): Cents => {
     const invoice = invoicesInPlay().find((i) => documentKey(i) === key);
     if (invoice === undefined) return 0;
     return Math.max(
@@ -2103,26 +2112,26 @@ function invoiceLineFor(
   feeBox.append(feeGo, " to ", feeAccount);
   feeBox.hidden = true;
   feeGo.addEventListener("click", () => {
-    const number = numberOf(picker.value) || gathered[0] || "";
-    if (number === "" || feeAccount.value === "") return;
+    const key = pickedIn(picker.value) ?? gathered[0];
+    if (key === undefined || feeAccount.value === "") return;
     try {
       localStorage.setItem("nzosa.feeAccount", feeAccount.value);
     } catch {
       // Only a convenience.
     }
-    void matchWithFee(transaction, keyOf(number), feeAccount.value);
+    void matchWithFee(transaction, key, feeAccount.value);
   });
 
   const redraw = (): void => {
     chips.textContent = "";
-    for (const number of gathered) {
+    for (const key of gathered) {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = "invoice-chip";
-      chip.textContent = `${number} ${formatAmount(owingOn(number))} ×`;
+      chip.textContent = `${documentSaid(key)} ${formatAmount(owingOn(key))} ×`;
       chip.title = "Take this one off again";
       chip.addEventListener("click", () => {
-        gathered.splice(gathered.indexOf(number), 1);
+        gathered.splice(gathered.indexOf(key), 1);
         redraw();
       });
       chips.append(chip);
@@ -2132,12 +2141,12 @@ function invoiceLineFor(
     // the figure has to describe what pressing the button would do. Counting
     // only the chips said "300.00 still unaccounted for" at the exact moment
     // the last invoice had been picked and the set was complete.
-    const pending = numberOf(picker.value);
+    const pending = pickedIn(picker.value);
     const all =
-      pending === "" || gathered.includes(pending)
+      pending === undefined || gathered.includes(pending)
         ? gathered
         : [...gathered, pending];
-    const taken = all.reduce((sum, number) => sum + owingOn(number), 0);
+    const taken = all.reduce((sum, key) => sum + owingOn(key), 0);
     const paying = Math.abs(transaction.amount);
     const left = paying - taken;
     tally.textContent =
@@ -2164,36 +2173,36 @@ function invoiceLineFor(
     const short = all.length === 1 && left < 0 && -left <= taken / 10 && transaction.amount > 0 && feeChoices.length > 0;
     feeBox.hidden = !short;
     if (short) feeGo.textContent = `Settle it, the ${formatAmount(-left)} short as a fee`;
-    add.hidden = gathered.length === 0 && numberOf(picker.value) === "";
+    add.hidden = gathered.length === 0 && pickedIn(picker.value) === undefined;
   };
 
   add.addEventListener("click", () => {
-    const number = numberOf(picker.value);
-    if (number === "" || gathered.includes(number)) return;
-    gathered.push(number);
+    const key = pickedIn(picker.value);
+    if (key === undefined || gathered.includes(key)) return;
+    gathered.push(key);
     picker.clear();
     redraw();
     picker.element.querySelector("input")?.focus();
   });
 
   match.addEventListener("click", () => {
-    const number = numberOf(picker.value);
-    const all = number === "" || gathered.includes(number) ? [...gathered] : [...gathered, number];
+    const key = pickedIn(picker.value);
+    const all = key === undefined || gathered.includes(key) ? [...gathered] : [...gathered, key];
     if (all.length === 0) return;
     if (all.length === 1) {
-      const only = all[0] as string;
+      const only = all[0] as DocumentKey;
       // More than the invoice still owes: the rest is split off as a part of
       // its own, as it is with several invoices, rather than left inside this
       // one as an overpayment that misstates it.
       const owed = owingOn(only);
       if (owed > 0 && Math.abs(transaction.amount) > owed) {
-        void matchToInvoices(transaction, all.map(keyOf));
+        void matchToInvoices(transaction, all);
         return;
       }
-      void matchToInvoice(transaction, keyOf(only));
+      void matchToInvoice(transaction, only);
       return;
     }
-    void matchToInvoices(transaction, all.map(keyOf));
+    void matchToInvoices(transaction, all);
   });
 
   const openPicker = (): void => {
@@ -2226,7 +2235,7 @@ function invoiceLineFor(
             : ` · part payment, now settled`
           : "");
     } else {
-      label2.textContent = `Matched to ${documentNumberOf(matched)}`;
+      label2.textContent = `Matched to ${documentSaid(matched)}`;
     }
 
     // Found by the matcher rather than chosen by a person. Both settle the
@@ -2337,7 +2346,7 @@ async function matchToInvoice(
     redraw("reconcile");
     return;
   }
-  const number = documentNumberOf(key);
+  const number = documentSaid(key);
   // Captured before the change, because that is the only moment it exists.
   const wasMatched =
     (state.ledger.invoiceMatches ?? {})[transaction.id] ?? null;
@@ -2721,7 +2730,7 @@ export async function settleAsXero(
   if (was.length > 0) {
     await record(
       "invoiceMatch",
-      `${transaction.date} ${formatAmount(transaction.amount)} taken off ${was.map(documentNumberOf).join(", ")} to settle as in Xero`,
+      `${transaction.date} ${formatAmount(transaction.amount)} taken off ${was.map(documentSaid).join(", ")} to settle as in Xero`,
       { matches: original.invoiceMatches?.[transaction.id] ?? null, split: original.splits?.[transaction.id] ?? null },
       null,
       transaction.id,
@@ -2756,7 +2765,7 @@ async function settleMixedFromXero(transaction: Transaction, paidWith: readonly 
         amount: part.amount,
         treatment: "standard",
         side: part.amount > 0 ? "sales" : "purchases",
-        note: `Settles ${documentNumberOf(key)}${invoice ? ` (${invoice.contact})` : ""}, as in Xero`,
+        note: `Settles ${documentSaid(key)}${invoice ? ` (${invoice.contact})` : ""}, as in Xero`,
         ...(invoice !== undefined && codeFromInvoice(invoice) !== null ? { code: codeFromInvoice(invoice) as string } : {}),
       });
       continue;
@@ -2784,7 +2793,7 @@ async function settleMixedFromXero(transaction: Transaction, paidWith: readonly 
   for (const [index, key] of invoiceOf) invoiceMatches[splitPartId(transaction.id, index)] = key;
   state.ledger = { ...state.ledger, splits, invoiceMatches };
   state.persistent = await save(state.ledger);
-  const settled = [...invoiceOf.values()].map(documentNumberOf);
+  const settled = [...invoiceOf.values()].map(documentSaid);
   await record(
     "invoiceMatch",
     `${transaction.date} ${formatAmount(transaction.amount)} split as in Xero, settling ${settled.join(", ")}`,
@@ -2832,7 +2841,7 @@ export function resolveSettlement(transaction: Transaction, said: readonly strin
   // payment naming INV-0012 is the supplier's INV-0012, not the sale.
   const numbers: DocumentKey[] = [];
   for (const number of said) {
-    const exact = number === "" ? undefined : invoices.find((i) => i.number === number && settlesInDirection(i, transaction.amount));
+    const exact = number === "" ? undefined : documentPaidAs(number, invoices, transaction);
     if (exact !== undefined) {
       numbers.push(documentKey(exact));
       continue;
@@ -2969,7 +2978,7 @@ async function refuseInvoice(transactionId: string): Promise<void> {
   state.persistent = await savePart(state.ledger, "invoiceMatches");
   await record(
     "invoiceMatch",
-    `Not an invoice payment${before ? ` (was ${documentNumberOf(before)})` : ""}`,
+    `Not an invoice payment${before ? ` (was ${documentSaid(before)})` : ""}`,
     before,
     "",
     transactionId,
@@ -2986,7 +2995,7 @@ async function unmatchInvoice(transactionId: string): Promise<void> {
   state.persistent = await savePart(state.ledger, "invoiceMatches");
   await record(
     "invoiceMatch",
-    `Unmatched ${before === undefined ? "" : documentNumberOf(before)}`,
+    `Unmatched ${before === undefined ? "" : documentSaid(before)}`,
     before ?? null,
     null,
     transactionId,

@@ -38,7 +38,7 @@ export function assignedFor<T>(assignments: Readonly<Record<string, T>>, source:
   const own = assignments[source];
   if (own !== undefined) return own;
   const split = splitDocumentKey(source);
-  return split === null ? undefined : assignments[split.number];
+  return split === null ? undefined : assignments[split.id];
 }
 
 /** The assignments with a source given `value`, or taken off with "". */
@@ -47,7 +47,7 @@ export function withAssignment(assignments: Readonly<Record<string, string>>, so
   const split = splitDocumentKey(source);
   if (value !== "") next[source] = value;
   // Still answered by a bare number from older books: said "" so it stays off.
-  else if (split !== null && next[split.number] !== undefined && next[split.number] !== "") next[source] = "";
+  else if (split !== null && next[split.id] !== undefined && next[split.id] !== "") next[source] = "";
   else delete next[source];
   return next;
 }

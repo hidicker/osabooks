@@ -1,3 +1,4 @@
+import { documentSaid } from "../books.js";
 import { redraw } from "../app.js";
 import { invoiceBalanceMap, record } from "../books.js";
 import { booksCurrency } from "../country.js";
@@ -10,7 +11,6 @@ import {
   creditsOnAccount,
   DocumentIndex,
   documentKey,
-  documentNumberOf,
   parseAmount,
   proposeAllocations,
   localToday,
@@ -86,8 +86,8 @@ function usedList(used: readonly CreditAllocation[], index: DocumentIndex): HTML
   const tbody = document.createElement("tbody");
   for (const a of [...used].sort((x, y) => y.date.localeCompare(x.date))) {
     const tr = document.createElement("tr");
-    const fromNumber = documentNumberOf(a.from);
-    const toNumber = documentNumberOf(a.to);
+    const fromNumber = documentSaid(a.from);
+    const toNumber = documentSaid(a.to);
     // In the credit's own currency.
     const shown = (cents: number): string => documentMoney(index.resolve(a.from) ?? { currency: "" }, cents);
     tr.append(nameCell(a.date), nameCell(fromNumber), nameCell(toNumber), amountCell(shown(a.amount)));
@@ -256,7 +256,7 @@ function openUseCredit(credit: CreditOnAccount): void {
       return;
     }
     go.disabled = true;
-    const targets = [...new Set(made.map((a) => documentNumberOf(a.to)))].join(", ");
+    const targets = [...new Set(made.map((a) => documentSaid(a.to)))].join(", ");
     void keepAllocations(
       [...(state.ledger.creditAllocations ?? []), ...made],
       `${money(sum)} of ${credit.contact}'s credit used on ${targets}`,

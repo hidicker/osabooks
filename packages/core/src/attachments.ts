@@ -1,3 +1,5 @@
+import { documentKey } from "./document-key.js";
+import type { DocumentIdentity } from "./document-key.js";
 import { sha256Bytes } from "./fingerprint.js";
 
 /**
@@ -10,7 +12,7 @@ import { sha256Bytes } from "./fingerprint.js";
  * books' folder, in the browser, or in private storage for books online.
  */
 
-/** What a file is attached to. `id` is the document's `kind:number`, a journal's, contact's or line's id. */
+/** What a file is attached to. `id` is the document's key, a journal's, contact's or line's id. */
 export interface AttachmentOwner {
   kind: "document" | "journal" | "contact" | "line";
   id: string;
@@ -38,9 +40,9 @@ export function attachmentDigest(bytes: ArrayBuffer | Uint8Array): string {
 /** The largest file that can be attached, in bytes. */
 export const ATTACHMENT_LIMIT = 10 * 1024 * 1024;
 
-/** The key a document's attachments are kept under: its kind and number, as numbers repeat across kinds. */
-export function documentOwner(kind: string, number: string): AttachmentOwner {
-  return { kind: "document", id: `${kind}:${number}` };
+/** What a document's attachments are kept under: its key, which a new number does not change. */
+export function documentOwner(document: DocumentIdentity): AttachmentOwner {
+  return { kind: "document", id: documentKey(document) };
 }
 
 const sameOwner = (a: AttachmentOwner, b: AttachmentOwner): boolean => a.kind === b.kind && a.id === b.id;
