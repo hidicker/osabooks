@@ -571,7 +571,7 @@ export function renderContractors(body: HTMLElement, year: number): void {
       payments.push({ payee: billed ?? (journal.narration || "(no payee)"), date: journal.date, amount: line.amount });
     }
   }
-  const totals = contractorTotals(payments, year);
+  const totals = contractorTotals(payments, year, state.ledger.contacts ?? []);
   if (totals.length === 0) {
     body.append(note("No payments to contract labor accounts this year."));
     return;
@@ -590,7 +590,11 @@ export function renderContractors(body: HTMLElement, year: number): void {
       [one.payee, "report-name"],
       [String(one.payments), "report-amount"],
       [money(one.total), "report-amount"],
-      [one.due ? "Due" : "Not due", "report-note"],
+      [
+        (one.due ? "Due" : one.dueWithAlike === true ? "Due if they are one person" : "Not due") +
+          (one.alike === undefined ? "" : `. Same name as ${one.alike.map((n) => `“${n}”`).join(", ")}?`),
+        "report-note",
+      ],
       ...(records.length > 0
         ? ([[findContact(records, one.payee)?.w9 === true ? "On file" : one.due ? "Missing" : "", "report-note"]] as const)
         : []),
@@ -605,6 +609,9 @@ export function renderContractors(body: HTMLElement, year: number): void {
   table.append(tbody);
   body.append(
     table,
+    ...(totals.some((one) => one.alike !== undefined)
+      ? [note("Payees with the same name are kept apart until you say they are one: give both contacts the same Tax ID on Customers & vendors, and they are totalled together.")]
+      : []),
     note(
       `A 1099-NEC is due for each payee paid ${money(nec1099Threshold(year))} or more for services in ${year}, ` +
         "by 31 January of the next year (the next business day if that is a weekend), with their W-9 details. " +
@@ -1422,10 +1429,10 @@ export function renderAuTax(body: HTMLElement, year: number): void {
             ? "Medicare levy (2%, single low-income reduction applied)"
             : medicareThresholdFor(year) !== null
               ? `Medicare levy (2%, single low-income reduction at the ${(medicareThresholdFor(year)?.year ?? year) - 1}-${String(medicareThresholdFor(year)?.year ?? year).slice(2)} threshold; this year's is set with the Budget)`
-              : "Medicare levy (2%, low-income reduction not applied)",
-          money(levy),
+              : "Medicare levy",
+          levy === null ? "threshold not held for this year" : money(levy),
         ],
-        ["Estimate", afterOffset === null ? "—" : money(afterOffset + levy), true],
+        ["Estimate", afterOffset === null || levy === null ? "—" : money(afterOffset + levy), true],
       ]),
     );
   }

@@ -96,7 +96,7 @@ export interface UsEmployee {
   w4: UsW4;
   /** The state the employee works in, two letters. The employer's when not given. */
   state?: string;
-  /** California's DE 4, where the employee works in California. */
+  /** California's DE 4, where the employee works in California and has given one. */
   de4?: CaDe4;
   /** New York's IT-2104, where the employee works in New York. */
   it2104?: NyIt2104;
@@ -149,6 +149,8 @@ export interface UsPayLine {
   stateOtherEmployer: Cents;
   /** The state the paycheck was worked for. */
   state: string;
+  /** Extra withholding the employee asked for that the pay had no room for. */
+  extraNotWithheld?: Cents;
   /** Federal or state withholding changed by hand, rather than worked out. */
   entered?: ("federal" | "stateIncome" | "localIncome")[];
 }
@@ -529,6 +531,17 @@ export function grossBefore(runs: readonly UsPayRun[], employeeId: string, payDa
   return sum;
 }
 
+/**
+ * California withholding with no DE 4 given: single, no allowances, whatever
+ * the federal W-4 says (EDD, California Employer's Guide DE 44, 2026).
+ */
+export const NO_DE4: CaDe4 = { status: "single", allowances: 0 };
+
+/** Whether California tax is being withheld for this employee with no DE 4 on file. */
+export function withoutDe4(employee: UsEmployee, employer: UsEmployer): boolean {
+  return US_STATE_PAYROLL[employeeState(employee, employer)]?.income === "ca" && employee.de4 === undefined;
+}
+
 /** What may be given by hand on a paycheck instead of worked out. */
 export interface UsPayEntered {
   federal?: Cents;
@@ -557,27 +570,52 @@ export function usPayLine(
   // Additional Medicare Tax: 0.9% of the wages in this paycheck above $200,000 for the year.
   const overThreshold = Math.max(0, before + gross - Math.max(before, 20_000_000));
   const extraMedicare = pct(Math.min(gross, overThreshold), 0.9);
-  const worked = federalWithholding(gross, employee.payFrequency, employee.w4);
-  const federal = entered.federal ?? worked;
+  // The extra somebody asked to have withheld is kept apart from the tax: the
+  // tax has to come out of the pay, and the extra only as far as there is pay.
+  const asked = { federal: 0, state: 0, local: 0 };
+  const plain = <T extends { extra?: Cents }>(form: T): T => ({ ...form, extra: 0 });
+  const federalWorked = federalWithholding(gross, employee.payFrequency, plain(employee.w4));
+  if (employee.w4.exempt !== true) asked.federal = employee.w4.extra ?? 0;
   let stateWorked = 0;
   let localWorked = 0;
   if (rules?.income === "ny") {
     const form: NyIt2104 = employee.it2104 ?? { status: employee.w4.status === "married" ? "married" : "single", allowances: 0 };
-    stateWorked = newYorkWithholding(gross, employee.payFrequency, form);
-    localWorked = newYorkCityWithholding(gross, employee.payFrequency, form);
+    stateWorked = newYorkWithholding(gross, employee.payFrequency, plain(form));
+    localWorked = newYorkCityWithholding(gross, employee.payFrequency, { ...form, nycExtra: 0 });
+    if (form.exempt !== true) {
+      asked.state = form.extra ?? 0;
+      if (form.nyc === true) asked.local = form.nycExtra ?? 0;
+    }
   }
   if (rules?.income === "flat") stateWorked = pct(gross, rules.flatRate ?? 0);
   if (rules?.income === "ca") {
-    stateWorked = californiaWithholding(gross, employee.payFrequency, employee.de4 ?? { status: employee.w4.status, allowances: 1 });
+    const form = employee.de4 ?? NO_DE4;
+    stateWorked = californiaWithholding(gross, employee.payFrequency, plain(form));
+    if (form.exempt !== true) asked.state = form.extra ?? 0;
   }
-  const stateIncome = entered.stateIncome ?? stateWorked;
   const sdiRate = rules?.sdi?.[year] ?? (rules?.sdi !== undefined ? rules.sdi[US_PAYROLL_TABLE_YEAR] ?? 0 : 0);
   const stateOther =
     pct(gross, sdiRate) +
     pct(gross, rules?.employeeSui ?? 0) +
     (rules?.income === "ny" ? nyEmployeeInsurance(gross, employee.payFrequency, before) : 0);
   if (localWorked === 0 && employee.localRate !== undefined) localWorked = pct(gross, employee.localRate);
-  const localIncome = entered.localIncome ?? localWorked;
+  // A figure given by hand is the whole of it, extra and all.
+  let room = Math.max(
+    0,
+    gross - socialSecurity - medicare - extraMedicare - stateOther -
+      (entered.federal ?? federalWorked) - (entered.stateIncome ?? stateWorked) - (entered.localIncome ?? localWorked),
+  );
+  let extraNotWithheld = 0;
+  const withExtra = (given: Cents | undefined, tax: Cents, extra: Cents): Cents => {
+    if (given !== undefined) return given;
+    const taken = Math.min(extra, room);
+    room -= taken;
+    extraNotWithheld += extra - taken;
+    return tax + taken;
+  };
+  const federal = withExtra(entered.federal, federalWorked, asked.federal);
+  const stateIncome = withExtra(entered.stateIncome, stateWorked, asked.state);
+  const localIncome = withExtra(entered.localIncome, localWorked, asked.local);
   const base = suiWageBase(state, employer);
   const suiWages = base === undefined ? 0 : underLimit(gross, before, base);
   const stateUnemployment = pct(suiWages, employer.state.toUpperCase() === state ? (employer.suiRate ?? rules?.newEmployerRate ?? 0) : (rules?.newEmployerRate ?? 0));
@@ -602,6 +640,7 @@ export function usPayLine(
     stateUnemployment,
     stateOtherEmployer,
     state,
+    ...(extraNotWithheld > 0 ? { extraNotWithheld } : {}),
     ...(enteredList.length > 0 ? { entered: [...enteredList] } : {}),
   };
 }

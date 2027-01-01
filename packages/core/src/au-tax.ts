@@ -318,17 +318,26 @@ export function auSmallBusinessOffset(
  * thresholds, seniors, the surcharge and exemptions turn on what these books
  * do not hold.
  */
-const MEDICARE_LOW_INCOME: Readonly<Record<number, Cents>> = { 2026: 2_801_100 };
+const MEDICARE_LOW_INCOME: Readonly<Record<number, Cents>> = {
+  2024: 2_600_000, // Budget 2024-25, Budget Paper No. 2
+  2025: 2_722_200, // Budget 2025-26, Budget Paper No. 2
+  2026: 2_801_100, // ATO, Medicare levy, 2025-26
+};
 
 /**
  * The Medicare levy, 2% of taxable income, with the single low-income
- * reduction where the year's threshold is held.
+ * reduction. With no year, the plain 2%. Null for a year before the first
+ * threshold held: 2% from the first dollar would be levied on people who owe
+ * none, 400 on an income of 20,000 (F87).
  */
-export function medicareLevy(taxable: Cents, year?: number): Cents {
+export function medicareLevy(taxable: Cents): Cents;
+export function medicareLevy(taxable: Cents, year: number): Cents | null;
+export function medicareLevy(taxable: Cents, year?: number): Cents | null {
   const income = Math.max(0, taxable);
   const full = Math.round(income * 0.02);
-  const threshold = year === undefined ? undefined : medicareThresholdFor(year)?.threshold;
-  if (threshold === undefined) return full;
+  if (year === undefined) return full;
+  const threshold = medicareThresholdFor(year)?.threshold;
+  if (threshold === undefined) return null;
   if (income <= threshold) return 0;
   return Math.min(full, Math.round((income - threshold) * 0.1));
 }

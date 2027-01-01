@@ -1,3 +1,5 @@
+import { findContact } from "./contacts.js";
+import type { Contact } from "./contacts.js";
 import type { FormDefinition } from "./form-schedules.js";
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
@@ -176,11 +178,29 @@ export interface ContractorPayment {
 }
 
 export interface ContractorTotal {
+  /** The contact's name as it is now, or the name as it was paid. */
   payee: string;
   total: Cents;
   payments: number;
   /** Over the threshold, so a 1099-NEC is due (unless the payee is a corporation). */
   due: boolean;
+  /** Other payees here whose name is the same but for capitals, punctuation or "Ltd" for "Limited". */
+  alike?: string[];
+  /** Not due alone, and due if those others are the same person. */
+  dueWithAlike?: true;
+}
+
+/** A name with only what tells two businesses apart: "JO LTD." and "Jo Limited" are one. */
+function plainName(name: string): string {
+  const same: Record<string, string> = { limited: "ltd", incorporated: "inc", corporation: "corp", company: "co", and: "" };
+  return name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/['’.]/g, "")
+    .split(/[^\p{L}\p{N}]+/u)
+    .map((word) => same[word] ?? word)
+    .join("");
 }
 
 /**
@@ -188,20 +208,45 @@ export interface ContractorTotal {
  * 1099-NEC is due. Payments by card or through a payment network are reported
  * by the network on a 1099-K instead, which the books cannot tell apart; they
  * are counted here, and the note says so.
+ *
+ * One person is one contact, or one tax number over several contacts. Names
+ * that only look alike are never added together here: two people can share a
+ * name. They are pointed out, and whoever knows joins the contacts.
  */
-export function contractorTotals(payments: readonly ContractorPayment[], year: number): ContractorTotal[] {
+export function contractorTotals(
+  payments: readonly ContractorPayment[],
+  year: number,
+  contacts: readonly Contact[] = [],
+): ContractorTotal[] {
   const threshold = nec1099Threshold(year);
   const totals = new Map<string, ContractorTotal>();
   for (const payment of payments) {
     if (!payment.date.startsWith(String(year))) continue;
-    const key = payment.payee.trim();
-    if (key === "") continue;
-    const held = totals.get(key) ?? { payee: key, total: 0, payments: 0, due: false };
+    const name = payment.payee.trim();
+    if (name === "") continue;
+    const contact = findContact(contacts, name);
+    // A masked number (***-**-1234) is shared by many people, so only a whole one counts.
+    const number = /^[\d\s-]+$/.test(contact?.taxId ?? "") ? (contact?.taxId ?? "").replace(/\D/g, "") : "";
+    const key = number.length === 9 ? `tax:${number}` : contact !== undefined ? `contact:${contact.id}` : `name:${name}`;
+    const held = totals.get(key) ?? { payee: contact?.name ?? name, total: 0, payments: 0, due: false };
     held.total += payment.amount;
     held.payments += 1;
     totals.set(key, held);
   }
   for (const one of totals.values()) one.due = one.total >= threshold;
+  const byName = new Map<string, ContractorTotal[]>();
+  for (const one of totals.values()) {
+    const plain = plainName(one.payee);
+    if (plain !== "") byName.set(plain, [...(byName.get(plain) ?? []), one]);
+  }
+  for (const group of byName.values()) {
+    if (group.length < 2) continue;
+    const together = group.reduce((sum, one) => sum + one.total, 0);
+    for (const one of group) {
+      one.alike = group.filter((other) => other !== one).map((other) => other.payee);
+      if (!one.due && together >= threshold) one.dueWithAlike = true;
+    }
+  }
   return [...totals.values()].sort((a, b) => b.total - a.total);
 }
 

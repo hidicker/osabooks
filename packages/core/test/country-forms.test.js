@@ -269,7 +269,7 @@ test("Australia: a year whose Medicare threshold is not set yet uses the latest 
   assert.deepEqual(medicareThresholdFor(2027), { threshold: 2_801_100, year: 2026 });
   // Its own year's where held, and none before the first held.
   assert.deepEqual(medicareThresholdFor(2026), { threshold: 2_801_100, year: 2026 });
-  assert.equal(medicareThresholdFor(2025), null);
+  assert.equal(medicareThresholdFor(2023), null);
   // Well above it, the full 2%.
   assert.equal(medicareLevy(10_000_000, 2027), 200_000);
 });
