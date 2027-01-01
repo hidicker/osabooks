@@ -5,7 +5,7 @@ import { booksReadOnly, setRulesGuard, setSaveGuard } from "./store.js";
 import type { StoredLedger, StoredRules } from "./store.js";
 import { accountEntityKey, emptyEntityModel, lockBroken, lockedDifferences, lockedFigures } from "@nzosa/core";
 import { noteLockedMove } from "./locked-changes.js";
-import type { Account, LockDates, LockedFigures, RuleSet } from "@nzosa/core";
+import type { Account, LockDates, LockedFigures, LockedReturn, RuleSet } from "@nzosa/core";
 import { tellOnPage } from "./ui.js";
 
 /**
@@ -74,22 +74,39 @@ function hasLocks(locks: LockDates | undefined): boolean {
 function figuresNow(locks: LockDates | undefined): LockedFigures {
   // Every entity, whichever is chosen on screen: the choice changes how often
   // GST is filed, and with it the periods, which is not a change to the books.
+  // Nor is the choice of bank accounts on the GST page.
   const chosen = state.entityFilter;
+  const picked = state.varianceAccounts;
   state.entityFilter = "";
+  state.varianceAccounts = [];
   try {
     return figuresForAll(locks);
   } finally {
     state.entityFilter = chosen;
+    state.varianceAccounts = picked;
   }
 }
 
 function figuresForAll(locks: LockDates | undefined): LockedFigures {
   const journals = locks?.year ? postedJournals() : [];
-  let returns: ReturnType<typeof computeOurReturns> = [];
+  let returns: LockedReturn[] = [];
   if (locks?.gst) {
     const dates = state.ledger.transactions.map((t) => t.date);
     const from = dates.length === 0 ? locks.gst : dates.reduce((a, b) => (a < b ? a : b));
-    returns = computeOurReturns({ ...varianceInput(), accounts: [] }, from, locks.gst);
+    const gst = locks.gst;
+    // Everything together, as before: a line on no entity's return is still
+    // in this one. Then each registered entity's own return, at its own
+    // filing frequency, since that is what was filed.
+    returns = computeOurReturns({ ...varianceInput(), accounts: [] }, from, gst);
+    const entities = state.ledger.entities?.entities ?? [];
+    if (entities.length > 1) {
+      for (const one of entities.filter((e) => e.gstRegistered !== false && e.kind !== "personal")) {
+        state.entityFilter = one.id;
+        const own = computeOurReturns({ ...varianceInput(), accounts: [] }, from, gst);
+        returns = [...returns, ...own.map((r) => ({ ...r, entity: { id: one.id, name: one.name } }))];
+      }
+      state.entityFilter = "";
+    }
   }
   return lockedFigures(locks, journals, returns, state.ledger.openingBalances, accountDescriber());
 }
@@ -209,7 +226,10 @@ function lockedDocumentChanged(was: StoredLedger, now: StoredLedger, locks: Lock
   for (const key of new Set([...before.keys(), ...after.keys()])) {
     const a = before.get(key);
     const b = after.get(key);
-    if (a !== undefined && b !== undefined && docAsLocked(a) === docAsLocked(b)) continue;
+    // Given an entity it did not say, a document is whose its lines always made
+    // it; taken from one that it did, it leaves that one's return.
+    const moved = a?.entityId !== undefined && b !== undefined && a.entityId !== b.entityId;
+    if (a !== undefined && b !== undefined && !moved && docAsLocked(a) === docAsLocked(b)) continue;
     const doc = (b ?? a)!;
     return said(doc.issued, doc.number);
   }

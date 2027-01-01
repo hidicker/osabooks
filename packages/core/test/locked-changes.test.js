@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { furthestLocks, lockedDifferences, lockedFigures } from "../dist/index.js";
+import { furthestLocks, lockBroken, lockedDifferences, lockedFigures } from "../dist/index.js";
 
 test("the furthest each lock has reached is kept", () => {
   assert.deepEqual(furthestLocks({ year: "2025-03-31", gst: "2025-05-31" }, { year: "2024-03-31" }), {
@@ -29,4 +29,25 @@ test("what moved in a locked year is said account by account, and a return box b
     "GST return 2025-02-01 to 2025-03-31: Box 5 230.00 to 345.00",
   ]);
   assert.deepEqual(lockedDifferences(before, before), []);
+});
+
+test("each entity's GST return is held to, and named when it would move", () => {
+  const locks = { gst: "2026-03-31" };
+  const ret = (id, name, box11, from = "2026-02-01") => ({ period: { from, to: "2026-03-31" }, boxes: { box11, box15: -box11 }, ...(id === "" ? {} : { entity: { id, name } }) });
+  const books = (kea, matai) => lockedFigures(locks, [], [ret("", "", kea + matai), ret("e 1", "Kea Coffee", kea), ret("e:2", "4 Matai Street", matai, "2025-10-01")]);
+  const before = books(30000, 10000);
+  const after = books(18750, 21250);
+  assert.equal(lockBroken(locks, before, after), "That would change GST returns of Kea Coffee and 4 Matai Street up to 2026-03-31, which are locked as filed.");
+  assert.deepEqual(lockedDifferences(before, after), [
+    "GST return of Kea Coffee 2026-02-01 to 2026-03-31: Box 11 300.00 to 187.50, Box 15 -300.00 to -187.50",
+    "GST return of 4 Matai Street 2025-10-01 to 2026-03-31: Box 11 100.00 to 212.50, Box 15 -100.00 to -212.50",
+  ]);
+  assert.equal(lockBroken(locks, before, books(30000, 10000)), null);
+});
+
+test("adding an entity with nothing filed, or renaming one, changes no return", () => {
+  const locks = { gst: "2026-03-31" };
+  const ret = (id, name, box11) => ({ period: { from: "2026-02-01", to: "2026-03-31" }, boxes: { box11 }, entity: { id, name } });
+  const before = lockedFigures(locks, [], [ret("a", "Kea", 100)]);
+  assert.equal(lockBroken(locks, before, lockedFigures(locks, [], [ret("a", "Kea Ltd", 100), ret("b", "New", 0)])), null);
 });
