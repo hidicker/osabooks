@@ -2,7 +2,7 @@ import { booksCurrency, booksMoney } from "../country.js";
 import { employeeDetailsFields, employeeDetailsFile } from "./payroll-employee-details.js";
 import { moduleOn } from "../modules.js";
 import { redraw } from "../app.js";
-import { childSupportFromNotices, employerDeductionsByMonth, nextPayPeriod, localToday, isCostType, isLiabilityType, payrollTaxYear } from "@nzosa/core";
+import { childSupportFromNotices, accRateNeeded, employerDeductionsByMonth, leavePays, monthlyScheduleFrom, nextPayPeriod, localToday, isCostType, isLiabilityType, payrollTaxYear } from "@nzosa/core";
 import { itemsEditor } from "./payroll-items.js";
 import type { DeductionNotice, LeaveTaken, PayDeduction, PayItem } from "@nzosa/core";
 import { noticesEditor } from "./payroll-notices.js";
@@ -40,6 +40,7 @@ import type {
   Employee,
   ExtraPayKind,
   IsoDate,
+  MonthlySchedule,
   PayFrequency,
   PayLine,
   PayLineInput,
@@ -316,6 +317,7 @@ function renderEmployerBar(container: HTMLElement): void {
   filing.addEventListener("change", async () => {
     payroll.filing = filing.value === "paper" ? "paper" : "electronic";
     await commitPayroll(payroll, "Payroll changed", true);
+    renderRunsBody();
   });
   filingLabel.append(filing);
 
@@ -340,6 +342,7 @@ function renderEmployerBar(container: HTMLElement): void {
   paying.addEventListener("change", async () => {
     payroll.employerSize = paying.value === "large" ? "large" : "small";
     await commitPayroll(payroll, "Payroll changed", true);
+    renderRunsBody();
   });
   payingLabel.append(paying);
 
@@ -724,6 +727,14 @@ function renderEmployeeEditor(container: HTMLElement): void {
   const rateFieldWrap = createField("Hourly Rate ($/hr)", rateInput);
   const hoursFieldWrap = createField("Standard Hours per Period", hoursInput);
   const salaryFieldWrap = createField("Annual Salary ($)", salaryInput);
+  const weeklyInput = document.createElement("input");
+  weeklyInput.type = "number";
+  weeklyInput.step = "0.5";
+  weeklyInput.min = "0";
+  weeklyInput.max = "168";
+  weeklyInput.placeholder = "e.g. 40";
+  weeklyInput.value = existing?.weeklyHours !== undefined ? String(existing.weeklyHours) : "";
+  const weeklyFieldWrap = createField("Usual hours a week", weeklyInput, "Gives the hourly rate behind ACC first-week pay");
 
   const syncPayType = () => {
     const type = payTypeSelect.value;
@@ -731,16 +742,18 @@ function renderEmployeeEditor(container: HTMLElement): void {
       rateFieldWrap.style.display = "";
       hoursFieldWrap.style.display = "";
       salaryFieldWrap.style.display = "none";
+      weeklyFieldWrap.style.display = "none";
     } else {
       rateFieldWrap.style.display = "none";
       hoursFieldWrap.style.display = "none";
       salaryFieldWrap.style.display = "";
+      weeklyFieldWrap.style.display = "";
     }
   };
   payTypeSelect.addEventListener("change", syncPayType);
   syncPayType();
 
-  grid.append(createField("Pay Structure", payTypeSelect), rateFieldWrap, hoursFieldWrap, salaryFieldWrap);
+  grid.append(createField("Pay Structure", payTypeSelect), rateFieldWrap, hoursFieldWrap, salaryFieldWrap, weeklyFieldWrap);
 
   // KiwiSaver Employee Rate
   // 3.5% is the default from 1 April 2026; 3% only with IR's approval of a
@@ -988,6 +1001,7 @@ function renderEmployeeEditor(container: HTMLElement): void {
       hourlyRate,
       annualSalary,
       standardHours,
+      ...(payType === "salary" && Number(weeklyInput.value) > 0 ? { weeklyHours: Number(weeklyInput.value) } : {}),
       kiwiSaverRate: Number(ksSelect.value),
       kiwiSaverEmployerRate: Number(ksEmployerSelect.value),
       esctRate: Number(esctSelect.value),
@@ -1260,12 +1274,6 @@ function extrasRow(employeeId: string, line: PayLine, refresh: () => void): HTML
       return;
     }
     const payroll = getPayroll();
-    const pays: { date: IsoDate; gross: Cents }[] = [];
-    for (const run of payroll.payRuns) {
-      for (const l of run.lines) {
-        if (l.employeeId === employee.id && l.withholding !== true) pays.push({ date: run.payDate, gross: l.gross });
-      }
-    }
     const settings = (payroll.leaveSettings ?? []).find((s) => s.employeeId === employee.id);
     const taken = payroll.leave ?? [];
     const bal = leaveBalance({
@@ -1273,7 +1281,7 @@ function extrasRow(employeeId: string, line: PayLine, refresh: () => void): HTML
       startDate: employee.startDate as IsoDate,
       asAt: (payRunDraft.payDate || localToday()) as IsoDate,
       ...(settings !== undefined ? { settings } : {}),
-      pays,
+      pays: leavePays(payroll.payRuns, employee.id),
       taken,
       ordinaryWeeklyPay: ordinaryWeeklyPayOf(employee),
     });
@@ -1293,6 +1301,21 @@ function extrasRow(employeeId: string, line: PayLine, refresh: () => void): HTML
     const daysPerWeek = settings?.daysPerWeek && settings.daysPerWeek > 0 ? settings.daysPerWeek : 5;
     paidOutOnLeaving.set(employee.id, Math.max(0, bal.annualWeeks) * daysPerWeek);
     set({ extraPay: payout.gross, extraPayKind: payout.extraPayKind });
+    if (payout.advanceDeducted > 0 || payout.overpaidInAdvance > 0) {
+      // How it was reached: leave already paid in advance is not paid again.
+      void tellOnPage(
+        `${payout.description}: ${booksMoney(payout.gross)}\n\n` +
+          (payout.entitledWeeksPay > 0 ? `Annual holidays owed: ${booksMoney(payout.entitledWeeksPay)}\n` : "") +
+          `8% of gross earnings since the last anniversary: ${booksMoney(payout.accrued8PercentPay)}\n` +
+          `Less annual holidays already paid in advance: ${booksMoney(-payout.advanceDeducted as Cents)}` +
+          (bal.advanceEstimated ? " (worked out at today's weekly rate: enter what was paid on the Leave tab)" : "") +
+          (payout.overpaidInAdvance > 0
+            ? `\n\n${booksMoney(payout.overpaidInAdvance)} more was paid in advance than is owed. It has not been taken from this pay: ` +
+              "that needs the employee's written agreement. With it, add a deduction."
+            : ""),
+      );
+      return;
+    }
     noteBriefly(`${payout.description}: ${booksMoney(payout.gross)}`);
   });
 
@@ -1352,7 +1375,7 @@ function renderPayRunCreator(container: HTMLElement): void {
       .map((f) => [f, frequencies.filter((x) => x === f).length] as const)
       .sort((a, b) => b[1] - a[1])[0]?.[0] ?? "weekly";
   if (last !== undefined && !payRunDraft.payDate) {
-    const next = nextPayPeriod(last, usual);
+    const next = nextPayPeriod(last, usual, payroll.monthlySchedule ?? monthlyScheduleFrom(payroll.payRuns));
     payRunDraft.periodStart = next.periodStart;
     payRunDraft.periodEnd = next.periodEnd;
     payRunDraft.payDate = next.payDate;
@@ -1415,6 +1438,63 @@ function renderPayRunCreator(container: HTMLElement): void {
 
   controls.append(startWrap, endWrap, payDateWrap);
   card.append(controls);
+
+  // Paid monthly: the days meant, kept with the payroll, so a short month or a
+  // payday moved for a weekend does not move the ones after it.
+  let schedule = payroll.monthlySchedule ?? monthlyScheduleFrom(last === undefined ? [payRunDraft as { periodEnd: IsoDate; payDate: IsoDate }] : payroll.payRuns);
+  if (usual === "monthly" && schedule !== null) {
+    const row = document.createElement("div");
+    row.className = "payroll-run-controls";
+    const dayPick = (label: string, value: number, onPick: (day: number) => void): HTMLLabelElement => {
+      const wrap = document.createElement("label");
+      const said = document.createElement("span");
+      said.textContent = label;
+      const pick = document.createElement("select");
+      for (let day = 1; day <= 31; day++) {
+        const option = document.createElement("option");
+        option.value = String(day);
+        option.textContent = day === 31 ? "Last day of the month" : String(day);
+        option.selected = day === value;
+        pick.append(option);
+      }
+      pick.addEventListener("change", () => onPick(Number(pick.value)));
+      wrap.append(said, pick);
+      return wrap;
+    };
+    const follow = (change: Partial<MonthlySchedule>): void => {
+      schedule = { ...(schedule as MonthlySchedule), ...change };
+      if (last !== undefined) {
+        const next = nextPayPeriod(last, "monthly", schedule);
+        payRunDraft.periodStart = startInput.value = next.periodStart;
+        payRunDraft.periodEnd = endInput.value = next.periodEnd;
+        payRunDraft.payDate = payDateInput.value = next.payDate;
+        recalculateAndRenderRows();
+      }
+    };
+    const month = document.createElement("label");
+    const monthSaid = document.createElement("span");
+    monthSaid.textContent = "of";
+    const monthPick = document.createElement("select");
+    for (const [value, text] of [
+      [0, "the same month"],
+      [1, "the month after"],
+      [-1, "the month before"],
+    ] as const) {
+      const option = document.createElement("option");
+      option.value = String(value);
+      option.textContent = text;
+      option.selected = schedule.payMonth === value;
+      monthPick.append(option);
+    }
+    monthPick.addEventListener("change", () => follow({ payMonth: Number(monthPick.value) as -1 | 0 | 1 }));
+    month.append(monthSaid, monthPick);
+    row.append(
+      dayPick("Monthly periods end on:", schedule.periodEndDay, (day) => follow({ periodEndDay: day })),
+      dayPick("Paid on:", schedule.payDay, (day) => follow({ payDay: day })),
+      month,
+    );
+    card.append(row);
+  }
 
   // Table of employees and calculated lines
   const tableWrap = document.createElement("div");
@@ -1549,7 +1629,7 @@ function renderPayRunCreator(container: HTMLElement): void {
 
       const slTd = document.createElement("td");
       slTd.style.textAlign = "right";
-      slTd.textContent = booksMoney(line.studentLoan);
+      slTd.innerHTML = `${booksMoney(studentLoanAll(line))}${studentLoanSaid(line)}`;
 
       const netTd = document.createElement("td");
       netTd.style.textAlign = "right";
@@ -1578,7 +1658,7 @@ function renderPayRunCreator(container: HTMLElement): void {
       <td style="text-align: right;"><strong>${booksMoney(previewRun.totalGross)}</strong></td>
       <td style="text-align: right;"><strong>${booksMoney(previewRun.totalPaye)}</strong></td>
       <td style="text-align: right;"><strong>${booksMoney(previewRun.totalKiwiSaverEmployee)}</strong></td>
-      <td style="text-align: right;"><strong>${booksMoney(previewRun.totalStudentLoan)}</strong></td>
+      <td style="text-align: right;"><strong>${booksMoney((previewRun.totalStudentLoan + (previewRun.totalSlcir ?? 0) + (previewRun.totalSlbor ?? 0)) as Cents)}</strong></td>
       <td style="text-align: right;"><strong>${booksMoney(previewRun.totalNetPay)}</strong></td>
     `;
     tbody.append(totalsRow);
@@ -1674,6 +1754,16 @@ function renderPayRunCreator(container: HTMLElement): void {
       history: payroll.payRuns,
     });
 
+    const noRate = accRateNeeded(activeEmployees, inputs);
+    if (noRate.length > 0) {
+      await tellOnPage(
+        `ACC first week needs an hourly rate for ${noRate.join(", ")}: there are no usual weekly hours to work it from. ` +
+          "Enter 80% of their ordinary hourly rate against the allowance, or their usual hours a week on the Employees tab.",
+      );
+      return;
+    }
+    if (usual === "monthly" && schedule !== null) payroll.monthlySchedule = schedule;
+
     // A new list, never the old one changed in place: the save posts the pay
     // runs that differ from the last save's, and the last save holds this
     // same list, so a run added to it in place was never posted (P5, P7).
@@ -1726,6 +1816,38 @@ function renderPayRunCreator(container: HTMLElement): void {
   container.append(card);
 }
 
+/** Every student loan deduction on a line: the standard one, Inland Revenue's extra, and the employee's own. */
+const studentLoanAll = (line: PayLine): Cents => (line.studentLoan + (line.slcir ?? 0) + (line.slbor ?? 0)) as Cents;
+
+/** What of the student loan deduction is over the standard one, by its code. */
+function studentLoanSaid(line: PayLine): string {
+  const parts = [
+    ...((line.slcir ?? 0) !== 0 ? [`SLCIR ${booksMoney(line.slcir ?? 0)}`] : []),
+    ...((line.slbor ?? 0) !== 0 ? [`SLBOR ${booksMoney(line.slbor ?? 0)}`] : []),
+  ];
+  return parts.length === 0 ? "" : `<div class="field-hint">with ${parts.join(", ")}</div>`;
+}
+
+/** Whatever else stands between gross and net, so the columns across come to the net pay. */
+function otherSaid(line: PayLine): string {
+  const other =
+    line.netPay -
+    (line.gross -
+      line.paye -
+      studentLoanAll(line) -
+      line.kiwiSaverEmployee -
+      (line.employerKiwiSaverAsSalary ? (line.kiwiSaverEmployerNet ?? 0) : 0) -
+      line.childSupport);
+  const named = [
+    ...(line.reimbursements ?? []).map((i) => `${i.name} ${booksMoney(i.amount)}`),
+    ...(line.deductions ?? []).map((i) => `${i.name} ${booksMoney(-i.amount as Cents)}`),
+  ];
+  return (
+    (other === 0 && named.length === 0 ? "" : booksMoney(other as Cents)) +
+    (named.length === 0 ? "" : `<div class="field-hint">${named.map(escapeHtml).join(", ")}</div>`)
+  );
+}
+
 const percentOf = (rate: number): string => `${Math.round(rate * 1000) / 10}%`;
 
 /** Employees whose KiwiSaver is under the payday's default, in words. */
@@ -1738,6 +1860,17 @@ function kiwiSaverLowSaid(low: readonly Employee[], payDate: IsoDate): string {
     `KiwiSaver under ${percentOf(rate)}: ${who}. From 1 April 2026 the employee's default and the employer's ` +
     `compulsory contribution are ${percentOf(rate)}; 3% is right only while Inland Revenue has approved a rate reduction.`
   );
+}
+
+/**
+ * The Pay runs tab below the form: the runs, and what each month owes. Drawn
+ * together, and without touching the form, by everything that changes either.
+ */
+function renderRunsBody(): void {
+  if (activeTab !== "runs") return;
+  const body = $("payroll-body");
+  renderPayRunsList(body);
+  renderEmployerDeductions(body);
 }
 
 /** Render Pay Runs History and Management. */
@@ -1825,7 +1958,7 @@ function renderPayRunsList(container: HTMLElement): void {
     viewBtn.textContent = isExpanded ? "Hide Details" : `View Details (${run.lines.length})`;
     viewBtn.addEventListener("click", () => {
       expandedPayRunId = expandedPayRunId === run.id ? null : run.id;
-      renderPayRunsList(container);
+      renderRunsBody();
     });
 
     // 4. Delete Pay Run
@@ -1911,6 +2044,7 @@ function renderPayRunsList(container: HTMLElement): void {
             <th style="text-align: right;">KiwiSaver (employer)</th>
             <th style="text-align: right;">ESCT</th>
             <th style="text-align: right;">Child Support</th>
+            <th style="text-align: right;" title="Reimbursements added, and deductions, donations and corrections taken off">Other</th>
             <th style="text-align: right;">Net Pay</th>
             <th>Payslip</th>
           </tr>
@@ -1926,11 +2060,12 @@ function renderPayRunsList(container: HTMLElement): void {
           <td><span class="payroll-tax-badge">${escapeHtml(line.taxCode)}</span></td>
           <td style="text-align: right;">${booksMoney(line.gross)}</td>
           <td style="text-align: right;">${booksMoney(line.paye)}</td>
-          <td style="text-align: right;">${booksMoney(line.studentLoan)}</td>
+          <td style="text-align: right;">${booksMoney(studentLoanAll(line))}${studentLoanSaid(line)}</td>
           <td style="text-align: right;">${booksMoney(line.kiwiSaverEmployee)}${moduleOn("xero") && line.kiwiSaverRounded !== undefined ? `<div class="field-hint" title="${KIWISAVER_ROUNDING}">Xero: ${booksMoney(line.kiwiSaverRounded)}</div>` : ""}</td>
           <td style="text-align: right;">${booksMoney(line.employerKiwiSaverAsSalary ? (line.kiwiSaverEmployerNet ?? 0) : line.kiwiSaverEmployer)}${line.employerKiwiSaverAsSalary ? " (as salary)" : ""}</td>
           <td style="text-align: right;">${booksMoney(line.esct)}</td>
           <td style="text-align: right;">${booksMoney(line.childSupport)}</td>
+          <td style="text-align: right;">${otherSaid(line)}</td>
           <td style="text-align: right;"><strong>${booksMoney(line.netPay)}</strong></td>
         `;
         // One payslip a person: a schedular line beside their wages is on it.
@@ -2007,8 +2142,7 @@ export function renderPayrollPage(): void {
     if (creatingPayRun) {
       renderPayRunCreator(editorHost);
     }
-    renderPayRunsList(bodyHost);
-    renderEmployerDeductions(bodyHost);
+    renderRunsBody();
   } else {
     renderEmployeeEditor(editorHost);
     renderEmployeesTable(bodyHost);

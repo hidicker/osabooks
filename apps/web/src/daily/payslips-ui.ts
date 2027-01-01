@@ -1,5 +1,5 @@
-import { auPayslip, leaveBalance, nzPayslip, ordinaryWeeklyPayOf, payslipText, payslipsHtml } from "@nzosa/core";
-import type { AuPayRun, AuPayroll, Cents, IsoDate, PayRun, Payslip, PayslipLeave } from "@nzosa/core";
+import { auPayslip, leaveBalance, leavePays, nzPayslip, ordinaryWeeklyPayOf, payslipText, payslipsHtml } from "@nzosa/core";
+import type { AuPayRun, AuPayroll, IsoDate, PayRun, Payslip, PayslipLeave } from "@nzosa/core";
 import { booksMoney } from "../country.js";
 import { state } from "../state.js";
 import type { PayrollData } from "../store.js";
@@ -73,21 +73,13 @@ export function auPayslipsFor(run: AuPayRun, payroll: AuPayroll): Payslip[] {
 function leaveAt(payroll: PayrollData, employeeId: string, asAt: IsoDate): PayslipLeave | undefined {
   const employee = payroll.employees.find((e) => e.id === employeeId);
   if (employee === undefined || employee.startDate === undefined || employee.startDate === "") return undefined;
-  const pays: { date: IsoDate; gross: Cents }[] = [];
-  for (const run of payroll.payRuns) {
-    for (const line of run.lines) {
-      if (line.employeeId === employeeId && line.withholding !== true && run.payDate <= asAt) {
-        pays.push({ date: run.payDate, gross: line.gross });
-      }
-    }
-  }
   const settings = (payroll.leaveSettings ?? []).find((s) => s.employeeId === employeeId);
   const b = leaveBalance({
     employeeId,
     startDate: employee.startDate,
     asAt,
     ...(settings !== undefined ? { settings } : {}),
-    pays,
+    pays: leavePays(payroll.payRuns, employeeId, asAt),
     taken: payroll.leave ?? [],
     ordinaryWeeklyPay: ordinaryWeeklyPayOf(employee),
   });

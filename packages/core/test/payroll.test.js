@@ -484,6 +484,7 @@ function templated(inputs) {
         name: "Dairy Milker",
         irdNumber: "49098576",
         annualSalary: 6_000_000,
+        weeklyHours: 40,
         kiwiSaverRate: 0.03,
         kiwiSaverEmployerRate: 0.05,
         allowances: [{ name: "Accommodation Allowance", units: 1, rate: 20_000 }],
@@ -579,6 +580,39 @@ test("the next pay period follows the last, paid the same days after it ends", a
   assert.equal(nextPayPeriod({ periodStart: "2023-01-01", periodEnd: "2023-01-14", payDate: "2023-01-17" }, "fortnightly").periodEnd, "2023-01-28");
 });
 
+test("a monthly payday and period end keep to the days meant", async () => {
+  const { nextPayPeriod, monthlyScheduleFrom } = await import("../dist/index.js");
+  const follow = (first, schedule, n) => {
+    const out = [first];
+    for (let i = 0; i < n; i++) out.push(nextPayPeriod(out.at(-1), "monthly", schedule ?? monthlyScheduleFrom(out)));
+    return out;
+  };
+  // Month end, paid on the 20th.
+  const twentieth = follow({ periodStart: "2025-12-01", periodEnd: "2025-12-31", payDate: "2025-12-20" }, null, 5);
+  assert.deepEqual(twentieth.map((r) => r.payDate), ["2025-12-20", "2026-01-20", "2026-02-20", "2026-03-20", "2026-04-20", "2026-05-20"]);
+  // A period that ends on the 30th goes back to it after February.
+  const thirtieth = follow({ periodStart: "2025-12-31", periodEnd: "2026-01-30", payDate: "2026-02-05" }, null, 3);
+  assert.deepEqual(thirtieth.map((r) => r.periodEnd), ["2026-01-30", "2026-02-28", "2026-03-30", "2026-04-30"]);
+  assert.deepEqual(thirtieth.map((r) => r.payDate), ["2026-02-05", "2026-03-05", "2026-04-05", "2026-05-05"]);
+  // Month end stays month end.
+  const end = follow({ periodStart: "2026-01-01", periodEnd: "2026-01-31", payDate: "2026-01-31" }, null, 3);
+  assert.deepEqual(end.map((r) => r.payDate), ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30"]);
+  // A saved schedule holds though the last payday was moved off a weekend.
+  const moved = { periodStart: "2026-05-01", periodEnd: "2026-05-31", payDate: "2026-06-19" };
+  assert.equal(nextPayPeriod(moved, "monthly", { periodEndDay: 31, payDay: 20, payMonth: 1 }).payDate, "2026-07-20");
+});
+
+test("a monthly bonus is annualised from one month's pay, however close the paydays", () => {
+  const run = (periodStart, periodEnd, payDate, pay) => ({ periodStart, periodEnd, payDate, lines: [{ employeeId: "x", gross: pay }] });
+  const history = [run("2026-12-01", "2026-12-31", "2026-12-24", 600_000)];
+  const ask = (over) => annualisedForExtraPay({ employeeId: "x", frequency: "monthly", kind: "bonus", payDate: "2027-01-20", thisPay: 600_000, history, periodStart: "2027-01-01", periodEnd: "2027-01-31", ...over });
+  assert.equal(ask({}), 7_200_000);
+  // A bonus in a run of its own, after the regular one and for the same month.
+  assert.equal(ask({ thisPay: 0, history: [...history, run("2027-01-01", "2027-01-31", "2027-01-20", 600_000)] }), 7_200_000);
+  // On its own between paydays: the latest month's.
+  assert.equal(ask({ thisPay: 0, payDate: "2027-01-10", periodStart: "2027-01-10", periodEnd: "2027-01-10" }), 7_200_000);
+});
+
 test("Xero's General Manager payslip: KiwiSaver, ESCT and the payroll giving credit to the cent", () => {
   // $90,000 salary weekly ($1,730.77), KiwiSaver 8% and 4%, ESCT at 33%,
   // $30 a week to World Vision through payroll giving.
@@ -619,7 +653,17 @@ test("withholding income is its own WT line, taxed at the withholding rate, with
   assert.ok(csv.split("\r\n").some((row) => row.startsWith("DEI,") && row.split(",")[3] === "WT"));
 });
 
-test("ACC first week is paid at 80% of the ordinary hourly rate when no rate is given", () => {
+test("ACC first week is paid at 80% of the ordinary hourly rate when no rate is given", async () => {
+  const { accRateNeeded } = await import("../dist/index.js");
+  const input = { employeeId: "x", allowances: [{ name: "ACC", units: 20, rate: 0, category: "acc-first-week" }], deductions: [] };
+  const partTime = { ...employee("M", "weekly"), annualSalary: 3_120_000, weeklyHours: 20, id: "x", name: "Part Timer" };
+  const run = (e) =>
+    buildPayRun({ employerIrd: "", periodStart: "2026-05-01", periodEnd: "2026-05-07", payDate: "2026-05-07", employees: [{ ...e, irdNumber: "49098576", name: "Part Timer" }], inputs: [input] });
+  // $30 an hour for 20 hours at 80%: 480.00, not half of it.
+  assert.equal(run(partTime).lines[0].allowances[0].amount, 48_000);
+  assert.deepEqual(accRateNeeded([partTime], [input]), []);
+  // No usual hours recorded: asked for, not assumed.
+  assert.deepEqual(accRateNeeded([{ ...partTime, weeklyHours: undefined }], [input]), [partTime.name]);
   const r = templated([
     {
       employeeId: "d",

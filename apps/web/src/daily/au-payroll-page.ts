@@ -14,6 +14,7 @@ import {
   stpYearToDate,
   superDueDate,
   localToday,
+  monthlyScheduleFrom,
   nextPayPeriod,
 } from "@nzosa/core";
 import type { Account, AuEmployee, AuPayFrequency, AuPayRun, AuPayroll, IsoDate } from "@nzosa/core";
@@ -300,7 +301,7 @@ function newPayRun(body: HTMLElement): void {
       .map((f) => [f, active.filter((e) => e.payFrequency === f).length] as const)
       .sort((a, b) => b[1] - a[1])[0]?.[0] ?? "fortnightly";
   const last = [...now.payRuns].sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0];
-  const dates = last !== undefined ? nextPayPeriod(last, usual) : firstPayPeriod(today() as IsoDate, usual);
+  const dates = last !== undefined ? nextPayPeriod(last, usual, monthlyScheduleFrom(now.payRuns)) : firstPayPeriod(today() as IsoDate, usual);
   const payDate = input("date", dates.payDate);
   const from = input("date", dates.periodStart);
   const to = input("date", dates.periodEnd);

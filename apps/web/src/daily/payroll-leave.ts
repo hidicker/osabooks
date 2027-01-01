@@ -1,6 +1,7 @@
-import { note } from "../ui.js";
+import { note, tellOnPage } from "../ui.js";
+import { booksCurrency } from "../country.js";
 import { renderLeaveRequestsSection } from "./payroll-portal-ui.js";
-import { NZ_REGIONS, formatAmount, leaveBalance, ordinaryWeeklyPayOf, workingDaysBetween, localToday } from "@nzosa/core";
+import { NZ_REGIONS, formatAmount, leaveBalance, leavePays, ordinaryWeeklyPayOf, workingDaysBetween, localToday, parseAmount } from "@nzosa/core";
 import type { Cents, IsoDate, LeaveKind, LeaveSettings, LeaveTaken } from "@nzosa/core";
 import type { PayrollData } from "../store.js";
 import { taxYearEnd } from "../tax-year.js";
@@ -108,20 +109,13 @@ export function renderLeave(
   let total = 0;
   const notes: string[] = [];
   for (const employee of employees) {
-    const pays: { date: IsoDate; gross: Cents }[] = [];
-    for (const run of payroll.payRuns) {
-      // Withholding income -- directors' fees and the like -- is not earnings for holiday pay.
-      for (const line of run.lines) {
-        if (line.employeeId === employee.id && line.withholding !== true) pays.push({ date: run.payDate, gross: line.gross });
-      }
-    }
     const settings = settingsOf(employee.id);
     const b = leaveBalance({
       employeeId: employee.id,
       startDate: employee.startDate as IsoDate,
       asAt: when,
       ...(settings !== undefined ? { settings } : {}),
-      pays,
+      pays: leavePays(payroll.payRuns, employee.id),
       taken,
       ordinaryWeeklyPay: ordinaryWeeklyPayOf(employee),
     });
@@ -146,6 +140,19 @@ export function renderLeave(
       tr.append(td);
     });
     tbody.append(tr);
+    if (b.advancePaid > 0) {
+      // Its own line: the 8% above is before it, holiday pay owing is after.
+      const less = document.createElement("tr");
+      const over = b.advancePaid - b.accruedSinceAnniversary;
+      less.innerHTML = `<td class="report-name"></td><td></td><td></td><td class="report-amount"></td><td colspan="5" class="report-name"></td>`;
+      less.children[0]!.textContent = `less ${b.advanceWeeks.toFixed(2)} weeks paid in advance${b.advanceEstimated ? " (estimated)" : ""}`;
+      less.children[3]!.textContent = formatAmount(-b.advancePaid as Cents);
+      if (over > 0) {
+        less.children[4]!.textContent =
+          `${formatAmount(over as Cents)} more than the 8%. It is not owed to ${employee.name}; taking it from final pay needs their written agreement.`;
+      }
+      tbody.append(less);
+    }
   }
   const foot = document.createElement("tr");
   foot.className = "report-total";
@@ -296,6 +303,12 @@ export function renderLeave(
   howMany.step = "0.5";
   howMany.min = "0.5";
   howMany.placeholder = "Days";
+  const paid = document.createElement("input");
+  paid.type = "text";
+  paid.placeholder = "Gross paid (if in advance)";
+  paid.title =
+    "Only for annual leave taken before it is owed: what was paid for it comes off the 8% on leaving. " +
+    "Left empty, it is read from the pay run the leave fell in.";
   const why = document.createElement("input");
   why.type = "text";
   why.placeholder = "Note (optional)";
@@ -319,23 +332,29 @@ export function renderLeave(
   add.addEventListener("click", () => {
     const daysTaken = Number(howMany.value);
     if (from.value === "" || !(daysTaken > 0)) return;
+    const gross = paid.value.trim() === "" ? undefined : parseAmount(paid.value.trim(), booksCurrency());
+    if (gross === null || (gross !== undefined && gross < 0)) {
+      void tellOnPage("The gross paid is not an amount. Type it as 1234.56, or leave it empty.");
+      return;
+    }
     const entry: LeaveTaken = {
       employeeId: who.value,
       kind: kind.value as LeaveKind,
       from: from.value as IsoDate,
       ...(until.value !== "" && until.value > from.value ? { to: until.value as IsoDate } : {}),
       days: daysTaken,
+      ...(gross !== undefined ? { paid: gross } : {}),
       ...(why.value.trim() !== "" ? { note: why.value.trim() } : {}),
     };
     void commit({ ...payroll, leave: [...taken, entry] }, `Leave recorded for ${who.selectedOptions[0]?.textContent ?? ""}`);
   });
-  form.append(who, kind, from, " to ", until, howMany, " days ", why, add);
+  form.append(who, kind, from, " to ", until, howMany, " days ", paid, why, add);
   container.append(form);
 
   if (taken.length > 0) {
     const list = document.createElement("table");
     list.className = "report-table owner-table";
-    list.innerHTML = "<thead><tr><th>Employee</th><th>Kind</th><th>Dates</th><th class='report-amount'>Days</th><th>Note</th><th></th></tr></thead>";
+    list.innerHTML = "<thead><tr><th>Employee</th><th>Kind</th><th>Dates</th><th class='report-amount'>Days</th><th class='report-amount'>Paid</th><th>Note</th><th></th></tr></thead>";
     const lb = document.createElement("tbody");
     for (const entry of [...taken].sort((a, b) => b.from.localeCompare(a.from))) {
       const tr = document.createElement("tr");
@@ -345,6 +364,7 @@ export function renderLeave(
         [KINDS.find(([k]) => k === entry.kind)?.[1] ?? entry.kind, "report-name"],
         [entry.to !== undefined ? `${entry.from} to ${entry.to}` : entry.from, "report-name"],
         [String(entry.days), "report-amount"],
+        [entry.paid !== undefined ? formatAmount(entry.paid) : "", "report-amount"],
         [entry.note ?? "", "report-name"],
       ] as const) {
         const td = document.createElement("td");

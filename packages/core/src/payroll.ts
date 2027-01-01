@@ -3,6 +3,7 @@ import { daysBetween, type IsoDate } from "./dates.js";
 import type { PostedJournal, PostedLine } from "./posting.js";
 import type { EmployeeDetails } from "./employee-details.js";
 import { nextWorkingDay } from "./nz-holidays.js";
+import { ordinaryHourlyRate } from "./leave.js";
 
 /**
  * Payroll: PAYE and the other deductions, the payday filing file, and the
@@ -198,7 +199,10 @@ export interface Employee {
   payFrequency: PayFrequency;
   hourlyRate?: Cents | undefined;
   annualSalary?: Cents | undefined;
+  /** Usual hours in a pay period, for somebody paid by the hour. */
   standardHours?: number | undefined;
+  /** Usual hours in a week, for somebody on a salary: what an hour of it is worth (see `ordinaryHourlyRate`). */
+  weeklyHours?: number | undefined;
   /** KiwiSaver employee deduction, e.g. 0.035; 0 if not a member. */
   kiwiSaverRate: number;
   /** Employer contribution, e.g. 0.035; 0 if not a member. */
@@ -694,7 +698,9 @@ export function extraPayTax(options: {
  * The pay an extra pay is annualised from.
  *
  * A bonus: this employee's pay in the four weeks up to and including payday,
- * times 13 (or one monthly pay times 12). An extra pay when employment ends:
+ * times 13; paid monthly, the latest monthly pay period's, times 12. The
+ * period and not the paydays: paid on 24 December and then 20 January, two
+ * months' pay falls in four weeks. An extra pay when employment ends:
  * the last two pay periods before this one, times 26, 13, 6.5 or 6 by how
  * often they are paid -- or the one period there is, annualised. Other extra
  * pays in those periods are left out.
@@ -704,6 +710,9 @@ export function annualisedForExtraPay(options: {
   frequency: PayFrequency;
   kind: ExtraPayKind;
   payDate: IsoDate;
+  /** The period this pay covers. */
+  periodStart?: IsoDate | undefined;
+  periodEnd?: IsoDate | undefined;
   /** This pay's ordinary pay, without the extra pay. */
   thisPay: Cents;
   history: readonly PayRun[];
@@ -714,14 +723,23 @@ export function annualisedForExtraPay(options: {
   const past = options.history
     .filter((run) => run.payDate <= options.payDate)
     .flatMap((run) =>
-      run.lines.filter((l) => l.employeeId === options.employeeId).map((l) => ({ date: run.payDate, pay: ordinary(l) })),
+      run.lines.filter((l) => l.employeeId === options.employeeId).map((l) => ({ date: run.payDate, period: `${run.periodStart}/${run.periodEnd}`, pay: ordinary(l) })),
     )
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  if (options.kind === "bonus" && options.frequency === "monthly") {
+    // This period's pay, with any of it already paid in another run; else, for
+    // a bonus on its own, the latest month paid within a pay period of now.
+    const inPeriod = (period: string): number => past.filter((p) => p.period === period).reduce((sum, p) => sum + p.pay, 0);
+    const now = inPeriod(`${options.periodStart}/${options.periodEnd}`) + options.thisPay;
+    if (now > 0) return now * 12;
+    const latest = past.find((p) => p.pay > 0 && p.date >= addDaysIso(options.payDate, -35));
+    return latest === undefined ? 0 : inPeriod(latest.period) * 12;
+  }
   if (options.kind === "bonus") {
     const start = addDaysIso(options.payDate, -27);
     const window = past.filter((p) => p.date >= start).reduce((sum, p) => sum + p.pay, 0) + options.thisPay;
-    return options.frequency === "monthly" ? window * 12 : window * 13;
+    return window * 13;
   }
   const lastTwo = past.slice(0, 2);
   if (lastTwo.length === 2) {
@@ -955,6 +973,19 @@ export function calculatePayLine(
 }
 
 /**
+ * People whose pay has ACC first week with no rate, and no usual hours to work
+ * one from: a pay run is not ready until one or the other is entered.
+ */
+export function accRateNeeded(employees: readonly Employee[], inputs: readonly PayLineInput[]): string[] {
+  return inputs.flatMap((input) => {
+    const emp = employees.find((e) => e.id === input.employeeId);
+    if (emp === undefined || ordinaryHourlyRate(emp) !== null) return [];
+    const bare = (input.allowances ?? emp.allowances ?? []).some((i) => i.category === "acc-first-week" && !(i.rate > 0) && i.units > 0);
+    return bare ? [emp.name] : [];
+  });
+}
+
+/**
  * Assemble a pay run: each employee's line, at the rates for the payday's
  * tax year. `history` is the pay runs already made, which an extra pay is
  * annualised from.
@@ -1007,9 +1038,9 @@ export function buildPayRun(params: {
         .filter((i) => i.amount !== 0);
     // ACC first week at 80% of the ordinary hourly rate, unless a rate is set;
     // withholding income goes on a line of its own below.
-    const hourly = emp.hourlyRate ?? (emp.annualSalary ? emp.annualSalary / 52 / 40 : 0);
+    const hourly = ordinaryHourlyRate(emp);
     const template = (input.allowances ?? emp.allowances ?? []).map((i) =>
-      i.category === "acc-first-week" && !(i.rate > 0) ? { ...i, rate: Math.round(hourly * 0.8) } : i,
+      i.category === "acc-first-week" && !(i.rate > 0) ? { ...i, rate: Math.round((hourly ?? 0) * 0.8) } : i,
     );
     const withholding = template.filter((i) => i.category === "withholding");
     const allowances = paid(template.filter((i) => i.category !== "withholding"));
@@ -1034,6 +1065,8 @@ export function buildPayRun(params: {
                 frequency: emp.payFrequency,
                 kind,
                 payDate: params.payDate,
+                periodStart: params.periodStart,
+                periodEnd: params.periodEnd,
                 thisPay: gross,
                 history: params.history ?? [],
               }),
@@ -1514,27 +1547,85 @@ function lastDayOfMonth(y: number, m: number): number {
 }
 
 /**
- * The pay period after the last one, and its payday: the day after the last
- * period ends, for one period of the frequency, paid the same number of days
- * after it ends as the last one was. A monthly period that ended on a month's
- * last day runs to the next month's last day.
+ * When a monthly payroll's periods end and when it is paid, as meant: a day of
+ * the month, 31 for its last day. In a shorter month each falls on the last
+ * day there is, and goes back to the day meant the month after.
+ */
+export interface MonthlySchedule {
+  /** The day of the month a period ends: 1 to 31, 31 for the last day. */
+  periodEndDay: number;
+  /** The day of the month wages are paid: 1 to 31, 31 for the last day. */
+  payDay: number;
+  /** Paid in the month the period ends (0), the month after (1), or the month before (-1). */
+  payMonth: -1 | 0 | 1;
+}
+
+/** A day in the month `months` on from `date`'s, or that month's last day. */
+function dayInMonth(date: IsoDate, months: number, day: number): IsoDate {
+  const [y, m] = date.split("-").map(Number) as [number, number];
+  const first = new Date(Date.UTC(y, m - 1 + months, 1));
+  const ny = first.getUTCFullYear();
+  const nm = first.getUTCMonth() + 1;
+  const d = Math.min(day, lastDayOfMonth(ny, nm));
+  return `${ny}-${String(nm).padStart(2, "0")}-${String(d).padStart(2, "0")}` as IsoDate;
+}
+
+/**
+ * The day of the month dates were meant for, latest first. The last day of a
+ * short month may be a 29th, 30th or 31st held back, so the dates before it
+ * say which.
+ */
+function dayMeant(latestFirst: readonly IsoDate[]): number {
+  let atLeast = 1;
+  for (const date of latestFirst) {
+    const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+    if (d < atLeast) break;
+    if (d < lastDayOfMonth(y, m)) return d;
+    atLeast = d;
+    if (d === 31) break;
+  }
+  return 31;
+}
+
+/** The monthly schedule the pay runs so far have followed, to offer until one is saved. Null with none. */
+export function monthlyScheduleFrom(
+  runs: readonly { periodEnd: IsoDate; payDate: IsoDate }[],
+): MonthlySchedule | null {
+  const latest = [...runs].sort((a, b) => b.periodEnd.localeCompare(a.periodEnd) || b.payDate.localeCompare(a.payDate));
+  const last = latest[0];
+  if (last === undefined) return null;
+  const month = (date: IsoDate): number => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
+  const apart = Math.max(-1, Math.min(1, month(last.payDate) - month(last.periodEnd))) as -1 | 0 | 1;
+  return {
+    periodEndDay: dayMeant(latest.map((r) => r.periodEnd)),
+    payDay: dayMeant(latest.map((r) => r.payDate)),
+    payMonth: apart,
+  };
+}
+
+/**
+ * The pay period after the last one, and its payday. Weekly, fortnightly and
+ * four-weekly: one period on, paid the same number of days after it ends as
+ * the last was. Monthly: by the schedule's days of the month, or the days the
+ * last run fell on; counted in days, a 20th became a 17th every February.
  */
 export function nextPayPeriod(
   last: { periodStart: IsoDate; periodEnd: IsoDate; payDate: IsoDate },
   frequency: PayFrequency,
+  schedule?: MonthlySchedule | null,
 ): { periodStart: IsoDate; periodEnd: IsoDate; payDate: IsoDate } {
   const periodStart = shiftDays(last.periodEnd, 1);
-  let periodEnd: IsoDate;
   if (frequency === "monthly") {
-    const [y, m, d] = last.periodEnd.split("-").map(Number) as [number, number, number];
-    const ny = m === 12 ? y + 1 : y;
-    const nm = m === 12 ? 1 : m + 1;
-    const day = d === lastDayOfMonth(y, m) ? lastDayOfMonth(ny, nm) : Math.min(d, lastDayOfMonth(ny, nm));
-    periodEnd = `${ny}-${String(nm).padStart(2, "0")}-${String(day).padStart(2, "0")}` as IsoDate;
-  } else {
-    const days = { weekly: 7, fortnightly: 14, "four-weekly": 28 }[frequency];
-    periodEnd = shiftDays(periodStart, days - 1);
+    const meant = schedule ?? (monthlyScheduleFrom([last]) as MonthlySchedule);
+    // This month still, where its day has not come yet; else the next.
+    const thisMonth = dayInMonth(last.periodEnd, 0, meant.periodEndDay);
+    const periodEnd = thisMonth > last.periodEnd && dayNumberOf(thisMonth) - dayNumberOf(last.periodEnd) > 14 ? thisMonth : dayInMonth(last.periodEnd, 1, meant.periodEndDay);
+    return { periodStart, periodEnd, payDate: dayInMonth(periodEnd, meant.payMonth, meant.payDay) };
   }
-  const gap = Math.round((Date.parse(last.payDate) - Date.parse(last.periodEnd)) / 86_400_000);
+  const days = { weekly: 7, fortnightly: 14, "four-weekly": 28 }[frequency];
+  const periodEnd = shiftDays(periodStart, days - 1);
+  const gap = dayNumberOf(last.payDate) - dayNumberOf(last.periodEnd);
   return { periodStart, periodEnd, payDate: shiftDays(periodEnd, gap) };
 }
+
+const dayNumberOf = (date: IsoDate): number => Math.round(Date.parse(`${date}T00:00:00Z`) / 86_400_000);

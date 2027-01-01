@@ -12,6 +12,7 @@ import type {
   BankReconciliation,
   Contact,
   LeaveSettings,
+  MonthlySchedule,
   LeaveTaken,
   AgentStatement,
   Prepayment,
@@ -105,6 +106,8 @@ export interface PayrollData {
   leave?: LeaveTaken[] | undefined;
   /** Each employee's days a week, pay-as-you-go 8%, and opening balances. */
   leaveSettings?: LeaveSettings[] | undefined;
+  /** When monthly pay periods end and are paid, as meant; the dates of each new pay run follow it. */
+  monthlySchedule?: MonthlySchedule | undefined;
 }
 
 /** A message kept to put at the foot of invoices. */
