@@ -364,7 +364,8 @@ function explanationsFor(row: VarianceRow): HTMLElement {
   amount.inputMode = "decimal";
   amount.size = 10;
   const left = row.left ?? 0;
-  amount.placeholder = left === 0 ? "Amount" : formatAmount(left);
+  amount.placeholder = "Amount";
+  if (left !== 0) amount.value = formatAmount(left);
   amount.title = "How much of the difference this explains, ours less filed";
   const reason = document.createElement("input");
   reason.type = "text";
@@ -598,8 +599,13 @@ async function markFiled(result: GstReturnResult): Promise<void> {
   ) {
     return;
   }
-  const activeGst = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter)?.gstNumber?.trim() || undefined;
-  const recordReturn = activeGst !== undefined ? { ...filedReturnFromOurs(result), registration: activeGst } : filedReturnFromOurs(result);
+  const activeEntity = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter);
+  const activeGst = activeEntity?.gstNumber?.trim() || undefined;
+  const recordReturn: FiledReturn = {
+    ...filedReturnFromOurs(result),
+    ...(activeGst !== undefined ? { registration: activeGst } : {}),
+    ...(activeEntity !== undefined ? { entityId: activeEntity.id } : {}),
+  };
   await keepFiled(recordReturn);
 }
 
@@ -710,7 +716,8 @@ function filedEditor(draft: FiledDraft, periods: readonly GstReturnResult[]): HT
     const { boxes, problems } = boxesFromDraft(draft);
     if (problems.length > 0) return;
     const found = periods.find((r) => r.period.to === draft.periodEnd);
-    const activeGst = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter)?.gstNumber?.trim() || undefined;
+    const activeEntity = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter);
+    const activeGst = activeEntity?.gstNumber?.trim() || undefined;
     const base = filedReturnFromBoxes({
       periodStart: found?.period.from ?? null,
       periodEnd: draft.periodEnd,
@@ -718,7 +725,11 @@ function filedEditor(draft: FiledDraft, periods: readonly GstReturnResult[]): HT
       status: "Filed",
       boxes,
     });
-    const one = activeGst !== undefined ? { ...base, registration: activeGst } : base;
+    const one: FiledReturn = {
+      ...base,
+      ...(activeGst !== undefined ? { registration: activeGst } : {}),
+      ...(activeEntity !== undefined ? { entityId: activeEntity.id } : {}),
+    };
     filedDraft = null;
     void keepFiled(one);
   });

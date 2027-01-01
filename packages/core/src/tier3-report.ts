@@ -3,6 +3,8 @@ import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
 import type { Account } from "./chart.js";
 import type { PostedJournal } from "./posting.js";
+import type { OpeningBalances } from "./balance-sheet.js";
+import { balancesAt, type BankHeld } from "./small-society.js";
 import { defaultTier4Line } from "./tier4-report.js";
 import type { CashStatement, PerformanceInputs, Tier4Line } from "./tier4-report.js";
 
@@ -204,16 +206,27 @@ export function tier3Statements(options: {
   /** An account's line in the Tier 4 cash statement, where it has been set. */
   mapping?: Readonly<Record<string, Tier4Line>> | undefined;
   only?: ((account: Account) => boolean) | undefined;
+  /** What the books opened with: what was owned and owed before the first journal. */
+  openingBalances?: OpeningBalances | undefined;
+  /** The organisation's own bank accounts the chart does not list. */
+  banks?: readonly BankHeld[] | undefined;
 }): Tier3Statements {
-  const { from, to } = options;
+  const { from, to, openingBalances } = options;
   const during = new Map<string, number>();
-  const atEnd = new Map<string, number>();
+  const atEnd = balancesAt(options.journals, to, openingBalances);
   const atStart = new Map<string, number>();
+  const useOpeningAtStart = openingBalances !== undefined && openingBalances.asAt <= from;
+  if (useOpeningAtStart) {
+    for (const [code, amount] of Object.entries(openingBalances.accounts)) {
+      atStart.set(code.trim(), (atStart.get(code.trim()) ?? 0) + amount);
+    }
+  }
   for (const j of options.journals) {
     for (const l of j.lines) {
       const code = l.accountCode.trim();
-      if (j.date <= to) atEnd.set(code, (atEnd.get(code) ?? 0) + l.amount);
-      if (j.date < from) atStart.set(code, (atStart.get(code) ?? 0) + l.amount);
+      if (j.date < from && (!useOpeningAtStart || j.date >= openingBalances.asAt)) {
+        atStart.set(code, (atStart.get(code) ?? 0) + l.amount);
+      }
       if (j.date >= from && j.date <= to) during.set(code, (during.get(code) ?? 0) + l.amount);
     }
   }
@@ -229,11 +242,13 @@ export function tier3Statements(options: {
   let incomeTax = 0;
   let depreciation = 0;
   let equityTotal = 0;
+  const seen = new Set<string>();
 
   for (const account of options.chart) {
     if (options.only !== undefined && !options.only(account)) continue;
     const code = (account.ledgerAccount ?? "").trim() || account.code.trim();
     if (code === "") continue;
+    seen.add(code);
     const type = account.type.toLowerCase();
     const name = account.name.toLowerCase();
     const line = (n: number): Tier3Line => ({ code, name: account.name, amount: n as Cents });
@@ -284,6 +299,16 @@ export function tier3Statements(options: {
         push(current ? currentAssets : nonCurrentAssets, kind, line(end));
       }
     }
+  }
+
+  // Bank accounts the chart does not list are still the organisation's cash (or overdraft).
+  for (const bank of options.banks ?? []) {
+    const code = bank.account.trim();
+    if (code === "" || seen.has(code)) continue;
+    seen.add(code);
+    const end = atEnd.get(code) ?? 0;
+    if (end > 0) push(currentAssets, "cash", { code, name: bank.name, amount: end as Cents });
+    else if (end < 0) push(currentLiabilities, "overdraft", { code, name: bank.name, amount: -end as Cents });
   }
 
   const revenueGroups = group(TIER3_REVENUE, revenue);

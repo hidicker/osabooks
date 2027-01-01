@@ -2909,8 +2909,12 @@ function looseEnds(
 /** Put one line on the screen by itself, and open what it needs. */
 export function showOneLine(id: string): void {
   state.reconcileFocus = id;
-  syncCurrentRoute(id, "push");
-  redraw("reconcile");
+  if (state.page !== "reconcile") {
+    showPage("reconcile", "top", { record: id, history: "push" });
+  } else {
+    syncCurrentRoute(id, "push");
+    redraw("reconcile");
+  }
   requestAnimationFrame(() => {
     const row = document.querySelector<HTMLElement>(`#reconcile-body [data-id="${CSS.escape(id)}"]`);
     if (row === null) return;

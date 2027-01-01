@@ -659,7 +659,7 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
   const entityIds = new Set((state.ledger.entities?.entities ?? []).map((e) => e.id));
   const nextEntity = route.params.entity !== undefined && entityIds.has(route.params.entity)
     ? route.params.entity
-    : "all";
+    : "";
   if (state.entityFilter !== nextEntity) {
     state.entityFilter = nextEntity;
     const filterEl = document.getElementById("entity-filter");

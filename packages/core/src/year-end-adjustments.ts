@@ -412,12 +412,16 @@ export function unexpiredAt(amount: Cents, from: IsoDate, to: IsoDate, at: IsoDa
   return Math.round((amount * left) / total);
 }
 
+/** Normalise bank transaction IDs so persisted-GL `tx:<id>` matches `<id>` and vice versa. */
+const canonicalTxId = (id: string): string => id.replace(/^tx:/, "");
+
 /** What the books deducted for a payment on its account, from the posted journals. */
 function deducted(p: Prepayment, journals: readonly PostedJournal[]): { amount: Cents; paid: IsoDate | null } {
   let amount = 0;
   let paid: IsoDate | null = null;
+  const target = canonicalTxId(p.transactionId);
   for (const journal of journals) {
-    if (journal.transactionId !== p.transactionId || journal.source === "adjustment") continue;
+    if (canonicalTxId(journal.transactionId) !== target || journal.source === "adjustment") continue;
     for (const line of journal.lines) {
       if (line.accountCode.trim() !== p.accountCode.trim()) continue;
       amount += line.amount;
@@ -482,9 +486,15 @@ export function prepaymentAdjustments(
       const withinTotal = row.maxTotal === null || total <= row.maxTotal;
       const withinTime = row.maxMonths === null || k.p.to <= addMonths(balance, row.maxMonths);
       const withinContract = row.maxPerContract === undefined || k.amount <= row.maxPerContract;
+      const limits = [
+        row.maxTotal !== null ? `up to $${(row.maxTotal / 100).toLocaleString("en-NZ")}` : "",
+        row.maxMonths !== null ? `up to ${row.maxMonths} month${row.maxMonths === 1 ? "" : "s"} past balance date` : "",
+      ].filter(Boolean).join(", ");
       excused.set(
         k.p.id,
-        withinTotal && withinTime && withinContract ? `Determination E12 row (${row.id}): ${row.label}` : null,
+        withinTotal && withinTime && withinContract
+          ? `Excused — Determination E12 row (${row.id})${limits !== "" ? ` (${limits})` : ""}: ${row.label}`
+          : null,
       );
     }
   }

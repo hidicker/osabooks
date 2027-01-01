@@ -403,7 +403,6 @@ function inTheBooks(query: string, limit = 8): Destination[] {
       else {
         // The line chosen, on its own and in focus: it opened every line
         // from the same payee, with nothing marked.
-        showPage("reconcile", "top");
         showOneLine(hit.id);
       }
     },

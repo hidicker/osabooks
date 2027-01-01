@@ -463,7 +463,7 @@ export function renderSocietyPage(): void {
     }, `Tier 3: ${name}`);
   const area = (label: string, name: keyof Tier3Inputs, rows = 2, placeholder = ""): HTMLElement =>
     labelled(label, textArea((t3[name] as string | undefined) ?? "", rows, placeholder, (v) => setT3(name, v)));
-  const m = tier3Statements({ journals, chart: state.chart, from: taxYearStart(year), to: taxYearEnd(year), mapping: state.ledger.tier4Lines ?? {}, only });
+  const m = tier3Statements({ journals, chart: state.chart, from: taxYearStart(year), to: taxYearEnd(year), mapping: state.ledger.tier4Lines ?? {}, only, openingBalances: state.ledger.openingBalances, banks });
   const rowsOf = (groups: { label: string; total: number }[], totalLabel: string, total: number) => [
     ...groups.map((g) => ({ label: g.label, amount: g.total })),
     { label: totalLabel, amount: total, strong: true },
@@ -528,7 +528,7 @@ export function renderSocietyPage(): void {
     const cash = statementFor(entity, year);
     const cashBefore = statementFor(entity, year - 1);
     const previousCash = cashBefore.reconciles ? cashBefore : statementFromFigures(year - 1, taxYearStart(year - 1), taxYearEnd(year - 1), perf.previousFigures ?? {});
-    const previous = tier3Statements({ journals, chart: state.chart, from: taxYearStart(year - 1), to: taxYearEnd(year - 1), mapping: state.ledger.tier4Lines ?? {}, only });
+    const previous = tier3Statements({ journals, chart: state.chart, from: taxYearStart(year - 1), to: taxYearEnd(year - 1), mapping: state.ledger.tier4Lines ?? {}, only, openingBalances: state.ledger.openingBalances, banks });
     openReport(
       tier3ReportHtml({
         entity: { name: entity.name, legalForm: legalFormOf(entity) },
