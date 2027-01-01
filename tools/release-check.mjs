@@ -11,7 +11,8 @@
 //                                            after the last change to server code
 //   4. OsaBooks for Windows               -- a published release with every app change
 //   5. OsaBooks Pro for Windows           -- the same, in osabooks-pro-releases
-//   6. server functions                   -- none changed since they were last deployed
+//   6. server functions                   -- each deployed since its code last changed, the app's
+//                                            own code counted for those that bundle it
 //      and the filing service (filing-1)  -- running the last Pro commit that changed it
 //
 // Reads only: it fetches, asks GitHub and git, and changes nothing. Run from
@@ -22,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUNDLED, CODE, deployable, importsIn, lastDeploys, pathsOf } from "./function-sources.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const isPro = existsSync(join(here, "pro"));
@@ -29,8 +31,8 @@ const OPEN = resolve(process.env.OSABOOKS_OPEN_DIR ?? (isPro ? join(here, "..", 
 const PRO = resolve(process.env.OSABOOKS_PRO_DIR ?? (isPro ? here : join(here, "..", "osabooks-pro")));
 const LOCAL_PORT = Number(process.env.OSABOOKS_LOCAL_PORT ?? 3210);
 
-/** What goes into an installed program: a commit touching none of these needs no new installer. */
-const SHIPPED = ["apps/web", "packages/core", "packages/mcp", "desktop"];
+/** What goes into an installed program: a commit touching none of these needs no new installer, nor one of tests alone. */
+const SHIPPED = ["apps/web", "packages/core", "packages/mcp", "desktop", ":(exclude,glob)**/test/**"];
 /** What the local server runs, beyond the page: a change here needs it restarted. */
 const SERVER = ["apps/web/server.js", "apps/web/ledger-folder.js", "apps/web/connect-origins.js", "apps/web/build.js", "packages/core/src", "packages/mcp/src"];
 
@@ -45,7 +47,7 @@ function unknown(place, detail) {
 }
 
 function run(cmd, args, cwd) {
-  return execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }).trim();
 }
 const git = (dir, ...args) => run("git", args, dir);
 function gh(...args) {
@@ -199,30 +201,65 @@ function windows(place, repo, dir, head) {
 windows("OsaBooks for Windows", "hidicker/osabooks", OPEN, openMain);
 windows("OsaBooks Pro for Windows", "hidicker/osabooks-pro-releases", PRO, proHead);
 
-// 6. Server functions: none changed since the last successful deploy. The
-// open repo and osabooks-pro deploy the same functions to the same project,
-// so the later of their last runs counts. A run deploys the function it was
-// asked for, so this is a prompt to look, not proof. Database migrations are
-// applied by hand, with the owner's approval, and are not checked here.
+// 6. Server functions: each one's own last successful deploy against the code
+// it runs. One deploy used to count for every function, and only a change in
+// its folder counted: nightly, reminders and mcp carry the app's own code, and
+// were called up to date while it changed. osabooks-pro has the same workflow
+// for the same project, so both repositories' runs are read. Database
+// migrations are applied by hand, with the owner's approval, and are not
+// checked here.
 {
   const place = "server functions";
+  const workflow = git(OPEN, "show", `${openMain}:.github/workflows/deploy-functions.yml`);
+  const names = deployable(workflow);
   const runs = [];
+  let asked = true;
   for (const repo of ["hidicker/osabooks", "hidicker/osabooks-pro"]) {
     try {
-      const last = gh("run", "list", "-R", repo, "--workflow", "deploy-functions.yml", "--status", "success", "-L", "1", "--json", "createdAt")[0];
-      if (last) runs.push(last.createdAt);
+      const found = gh("run", "list", "-R", repo, "--workflow", "deploy-functions.yml", "--status", "success", "-L", "100", "--json", "databaseId,createdAt,headSha,displayTitle");
+      runs.push(...found.map((r) => ({ ...r, repo })));
     } catch {
-      // A repository that cannot be asked counts for nothing.
+      // The open repo is where they are deployed from; Pro's may not be asked.
+      if (repo === "hidicker/osabooks") asked = false;
     }
   }
-  if (runs.length === 0) {
-    unknown(place, "GitHub could not say when they were last deployed");
+  if (!asked || names.length === 0) {
+    unknown(place, names.length === 0 ? "the deploy workflow names no functions" : "GitHub could not say when they were last deployed");
   } else {
-    const since = runs.sort().pop();
-    const changed = git(OPEN, "log", "--name-only", "--format=", `--since=${since}`, openMain, "--", "supabase/functions").split("\n").filter(Boolean);
-    const names = [...new Set(changed.map((f) => f.split("/functions/")[1]?.split("/")[0]).filter(Boolean))];
-    if (names.length === 0) say(true, place, `nothing changed since the last deploy (${since.slice(0, 10)})`);
-    else say(false, place, `changed since the last deploy (${since.slice(0, 10)}): ${names.join(", ")}. Each needs the owner's approval to deploy`);
+    runs.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const deploys = lastDeploys(names, runs, (r) => {
+      try {
+        return run("gh", ["run", "view", String(r.databaseId), "-R", r.repo, "--log"], OPEN);
+      } catch {
+        return ""; // A log GitHub no longer keeps.
+      }
+    });
+    const imports = importsIn(git(OPEN, "grep", "-nE", "(from|import) *\\(? *\"(\\.|@nzosa/)", openMain, "--", ...CODE));
+    const stale = [];
+    const unsaid = [];
+    for (const name of names) {
+      // Code that could not be followed is not code that has not changed.
+      if (BUNDLED[name] !== undefined && !imports.has(BUNDLED[name].entry)) {
+        unsaid.push(`${name} (${BUNDLED[name].entry} could not be read)`);
+        continue;
+      }
+      const last = deploys.get(name);
+      if (last === undefined) {
+        unsaid.push(`${name} (no deploy found)`);
+        continue;
+      }
+      const since = contains(OPEN, last.headSha, openMain) ? [`${last.headSha}..${openMain}`] : [`--since=${last.createdAt}`, openMain];
+      const changed = git(OPEN, "log", "--format=%h", ...since, "--", ...pathsOf(name, imports)).split("\n").filter(Boolean);
+      if (changed.length > 0) stale.push(`${name} (deployed ${last.createdAt.slice(0, 10)}, ${plural(changed.length, "commit")} since)`);
+    }
+    if (stale.length > 0) say(false, place, `out of date: ${stale.join(", ")}. Each needs the owner's approval to deploy`);
+    if (unsaid.length > 0) unknown(place, `cannot tell for ${unsaid.join(", ")}`);
+    if (stale.length === 0 && unsaid.length === 0) say(true, place, `all ${names.length} deployed since their code last changed`);
+    const others = git(OPEN, "ls-tree", "-d", "--name-only", openMain, "supabase/functions/")
+      .split("\n")
+      .map((path) => path.split("/").pop())
+      .filter((name) => name !== "_shared" && !names.includes(name));
+    if (others.length > 0) console.log(`  note   ${place} -- not in the deploy workflow, so not checked: ${others.join(", ")}`);
   }
 }
 

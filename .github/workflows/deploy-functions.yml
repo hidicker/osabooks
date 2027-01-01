@@ -5,6 +5,8 @@
 # SUPABASE_ACCESS_TOKEN; the project ref is public -- it is in every request
 # the app makes.
 name: Deploy Supabase functions
+# Read by tools/release-check.mjs: which function each run deployed.
+run-name: "Deploy function: ${{ inputs.function }}"
 
 on:
   workflow_dispatch:
