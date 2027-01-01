@@ -206,7 +206,7 @@ Beyond bank reconciliation, OsaBooks includes:
 
 - **Invoicing, bills, and purchase orders:** Create and email sales invoices (with optional Stripe payment links), record supplier bills, and convert purchase orders into bills. Track line-level classes and jobs.
 - **Inventory and stock:** Track stock items, quantities on hand, perpetual Cost of Goods Sold on sales invoices, and stock adjustments.
-- **Payroll and employee portal:** Run NZ pay runs (PAYE, KiwiSaver, ACC, student loan, leave accruals, and termination leave payouts) and give employees access to payslips, leave requests, and timesheets at `/portal/`.
+- **Payroll and employee portal:** Run NZ pay runs (PAYE, KiwiSaver, ACC, student loan, leave accruals, and termination leave payouts) and give employees access to payslips, leave balances, and leave requests at `/portal/`.
 - **Monthly budgets:** Enter monthly budgets by account and compare budget against actuals.
 - **Online book copies:** Make a clean copy of an online set of books from **Settings → Books** for testing or archiving.
 

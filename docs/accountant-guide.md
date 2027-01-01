@@ -98,7 +98,7 @@ OsaBooks maintains a persisted, append-only General Ledger (`posted` entries):
 * **Inventory and Cost of Goods Sold:** Perpetual inventory tracks stock quantities and weighted-average cost, posting COGS and inventory movements on approved sales invoices and stock adjustments.
 * **Customer deposits and external settlements:** Customer overpayments can be held as a credit in **835 Customer deposits** and applied to future invoices. Invoices settled outside the bank feed can be marked `paidOutside` against an explicit settlement account.
 * **Purchase orders, monthly budgets, and tracking:** Purchase orders convert cleanly into supplier bills; monthly budgets compare budget to actuals by account; line-level classes and jobs tag income and expenses across reports.
-* **Payroll and Employee Portal:** NZ pay runs calculate PAYE, KiwiSaver, ACC, student loan, leave accruals, and termination leave payouts, posting balanced payroll journals. Employees access payslips, leave requests, and timesheets via the self-service portal (`/portal/`).
+* **Payroll and Employee Portal:** NZ pay runs calculate PAYE, KiwiSaver, ACC, student loan, leave accruals, and termination leave payouts, posting balanced payroll journals. Employees access payslips, leave balances, and leave requests via the self-service portal (`/portal/`).
 
 ### The Trial Balance Proof
 
