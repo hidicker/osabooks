@@ -37,7 +37,7 @@ const refs = [
   { kind: "bank", id: "t2" },
   { kind: "split", id: "t3", part: 0 },
   { kind: "journal", id: "j1", line: 0 },
-  { kind: "invoice", invoiceKind: "purchase", number: "BILL-1", line: 0 },
+  { kind: "invoice", document: "purchase:BILL-1", line: 0 },
 ];
 
 test("each kind of line is moved where it is kept", () => {
@@ -63,7 +63,7 @@ test("each kind of line is moved where it is kept", () => {
 });
 
 test("a deleted journal, or a line that is not there, is left alone", () => {
-  const result = moveLines(books(), [{ kind: "journal", id: "j2", line: 0 }, { kind: "split", id: "t3", part: 9 }, { kind: "invoice", invoiceKind: "purchase", number: "NOPE", line: 0 }], target, "x", "2026-10-25");
+  const result = moveLines(books(), [{ kind: "journal", id: "j2", line: 0 }, { kind: "split", id: "t3", part: 9 }, { kind: "invoice", document: "purchase:NOPE", line: 0 }], target, "x", "2026-10-25");
   assert.equal(result.moved, 0);
   assert.deepEqual(result.before, { overrides: {}, splits: {}, journals: {}, invoices: {} });
 });
@@ -93,7 +93,7 @@ test("once a moved item is changed again, the move no longer holds", () => {
 
 test("one key a line", () => {
   assert.equal(lineKey({ kind: "split", id: "t3", part: 1 }), "split:t3:1");
-  assert.equal(lineKey({ kind: "invoice", invoiceKind: "purchase", number: "BILL-1", line: 0 }), "invoice:purchase:BILL-1:0");
+  assert.equal(lineKey({ kind: "invoice", document: "purchase:BILL-1", line: 0 }), "invoice:purchase:BILL-1:0");
   assert.notEqual(lineKey({ kind: "bank", id: "a" }), lineKey({ kind: "journal", id: "a", line: 0 }));
 });
 

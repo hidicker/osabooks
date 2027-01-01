@@ -1,3 +1,4 @@
+import { documentSaid } from "../books.js";
 import type { EventPart } from "../events.js";
 import { whoseDocuments } from "./whose-documents.js";
 import { accountingDocument, documentMoney, owingInBooks } from "../fx-books.js";
@@ -84,7 +85,11 @@ import {
   localToday,
   parseAmount,
   documentKey,
-  documentNumberOf,
+  documentId,
+  documentLinkName,
+  documentNamed,
+  newDocumentId,
+  sharesNumber,
   resolveAllocation,
   DocumentIndex,
   isCreditNote,
@@ -588,7 +593,7 @@ function copyOf(from: Invoice): Invoice {
   const blank = blankInvoice();
   const days = from.due === null ? null : daysBetween(from.issued, from.due);
   const due = days === null ? null : addDays(blank.issued, days);
-  const { paidOutside: _paid, documentLink: _link, broughtForward: _bf, invoicedAs: _made, ...rest } = from;
+  const { paidOutside: _paid, documentLink: _link, broughtForward: _bf, invoicedAs: _made, id: _id, ...rest } = from;
   return {
     ...rest,
     number: blank.number,
@@ -717,7 +722,7 @@ export function renderInvoiceEditor(): void {
     copyLinkBtn.textContent = "Copy link";
     copyLinkBtn.title = `Copy a direct link to ${existing.number}`;
     copyLinkBtn.addEventListener("click", () => {
-      copyRouteLink(routeFor(asBill ? "bills" : "invoices", existing.number), copyLinkBtn);
+      copyRouteLink(routeFor(asBill ? "bills" : "invoices", documentLinkName(existing, state.ledger.invoices ?? [])), copyLinkBtn);
     });
     headRow.append(copyLinkBtn);
   }
@@ -1931,7 +1936,7 @@ export function renderInvoiceEditor(): void {
   }
 
   box.append(actions);
-  if (existing) box.append(attachmentsControl(documentOwner(existing.kind, existing.number), existing.number));
+  if (existing) box.append(attachmentsControl(documentOwner(existing), existing.number));
   host.append(box);
 }
 
@@ -2023,10 +2028,22 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined, quote:
   if (!(await creditLimitAllows(built, existing))) return;
   if (!(await accountsChosen(built))) return;
   const invoices = [...(state.ledger.invoices ?? [])];
-  // Unique within a kind: a supplier's bill may carry the number of one of our sales.
-  const clash = invoices.findIndex((i) => i.kind === built.kind && i.number === built.number);
-  if (clash >= 0 && invoices[clash] !== existing) {
-    await tellOnPage(`There is already an invoice numbered ${built.number}.`);
+  // A document keeps its id whatever it is renumbered to, so what is matched
+  // to it stays matched. Set on it here: it is a fresh copy, built for this save.
+  const id =
+    existing !== undefined && existing.kind === built.kind
+      ? documentId(existing)
+      : newDocumentId(built, invoices.filter((i) => i !== existing));
+  if (id === undefined || id === built.number) delete built.id;
+  else built.id = id;
+  // A sale's number is used once; a bill's is its supplier's, used once by each (F64).
+  const clash = invoices.find((i) => i !== existing && sharesNumber(i, built));
+  if (clash !== undefined) {
+    await tellOnPage(
+      built.kind === "purchase"
+        ? `${clash.contact || "This supplier"} already has a bill numbered ${clash.number}, dated ${clash.issued} for ${documentMoney(clash, clash.total)}.`
+        : `There is already an invoice numbered ${built.number}.`,
+    );
     return;
   }
 
@@ -2043,6 +2060,8 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined, quote:
       (i) =>
         i !== existing &&
         i.kind === built.kind &&
+        // Another supplier's numbers are their own.
+        (i.kind === "sales" || contactKey(i.contact) === contactKey(built.contact)) &&
         // A quote and the invoice made from it are two series, as a credit note is.
         isEstimate(i) === isEstimate(built) &&
         creditSeries(i.number) === creditSeries(built.number) &&
@@ -2096,7 +2115,7 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined, quote:
   const key = documentKey(built);
   const wasKey = existing === undefined ? null : documentKey(existing);
   invoices.forEach((i, index) => {
-    const accepted = quote !== null && !isEstimate(built) && i.kind === quote.kind && i.number === quote.number;
+    const accepted = quote !== null && !isEstimate(built) && documentKey(i) === documentKey(quote);
     const renamed = wasKey !== null && wasKey !== key && i.invoicedAs === wasKey;
     if (!accepted && !renamed) return;
     const linked = { ...i, invoicedAs: key };
@@ -2111,9 +2130,9 @@ async function saveInvoice(built: Invoice, existing: Invoice | undefined, quote:
     state.ledger = { ...state.ledger, purchaseOrders: orders.map((po) => now[renumbered.indexOf(po)] ?? po) };
   }
   state.ledger = { ...state.ledger, invoices };
-  // A document renumbered keeps its files.
-  const was = existing === undefined ? null : documentOwner(existing.kind, existing.number);
-  const now = documentOwner(built.kind, built.number);
+  // One made the other kind keeps its files.
+  const was = existing === undefined ? null : documentOwner(existing);
+  const now = documentOwner(built);
   if (was !== null && was.id !== now.id && attachmentsOf(state.ledger.attachments, was).length > 0) {
     state.ledger = { ...state.ledger, attachments: moveAttachments(state.ledger.attachments ?? [], was, now) };
     state.persistent = await saveLedger(state.ledger);
@@ -2340,7 +2359,7 @@ function editInvoiceCell(invoice: Invoice): HTMLTableCellElement {
   // Named for the invoice, so a screen reader does not hear "edit" fifteen times.
   edit.setAttribute("aria-label", `Edit ${invoice.number || "invoice"} for ${invoice.contact}`);
   edit.addEventListener("click", () => {
-    editInvoice(invoice.number);
+    editInvoice(invoice);
   });
   td.append(edit);
 
@@ -2542,7 +2561,7 @@ function editInvoiceCell(invoice: Invoice): HTMLTableCellElement {
           // A new key on every click, as before, never matched anything.
           const idempotencyKey = await sameSendKey([
             openCloudBookId(),
-            `${invoice.kind ?? "sale"}:${invoice.number}`,
+            documentKey(invoice),
             message.to.trim().toLowerCase(),
             preview.subject,
             preview.body,
@@ -2558,7 +2577,7 @@ function editInvoiceCell(invoice: Invoice): HTMLTableCellElement {
               text: preview.body,
               html,
               filename,
-              documentKey: `${invoice.kind ?? "sale"}:${invoice.number}`,
+              documentKey: documentKey(invoice),
               idempotencyKey,
             });
             if (res?.sent === true) {
@@ -3208,7 +3227,7 @@ async function acceptMatch(transactionId: string, key: DocumentKey): Promise<voi
   const invoiceMatches = { ...(state.ledger.invoiceMatches ?? {}), [transactionId]: key };
   state.ledger = { ...state.ledger, invoiceMatches };
   state.persistent = await savePart(state.ledger, "invoiceMatches");
-  state.invoiceMessage = `Matched ${documentNumberOf(key)}. The difference is still yours to code.`;
+  state.invoiceMessage = `Matched ${documentSaid(key)}. The difference is still yours to code.`;
   redraw("invoices");
 }
 
@@ -3241,8 +3260,8 @@ export function startNewReceipt(): void {
  * entity, somewhere for it to sit until paid, and a second look at anything
  * that does not add up.
  */
-export async function approveBill(number: string): Promise<void> {
-  const existing = (state.ledger.invoices ?? []).find((i) => i.kind === "purchase" && i.number === number);
+export async function approveBill(bill: Invoice): Promise<void> {
+  const existing = (state.ledger.invoices ?? []).find((i) => documentKey(i) === documentKey(bill));
   if (existing === undefined) return;
   await saveInvoice({ ...existing, status: "Awaiting Payment" }, existing);
 }
@@ -3268,23 +3287,33 @@ export function closeDocumentEditor(): void {
   renderInvoiceEditor();
 }
 
+/** A document opened: itself, or what names it, a key, a number or a link's own name for it. */
+function toOpen(kind: InvoiceKind, which: Invoice | string): { key: DocumentKey; link: string } {
+  const all = state.ledger.invoices ?? [];
+  const found = typeof which !== "string" ? which : (all.find((i) => documentKey(i) === which) ?? documentNamed(kind, which, all));
+  if (found !== undefined) return { key: documentKey(found), link: documentLinkName(found, all) };
+  return { key: documentKey({ kind, number: which as string }), link: which as string };
+}
+
 /** Open an invoice in the editor, on the Invoices page. */
-export function editInvoice(number: string): void {
+export function editInvoice(which: Invoice | string): void {
+  const { key, link } = toOpen("sales", which);
   editorOn = "invoices";
-  editingInvoice = documentKey("sales", number);
+  editingInvoice = key;
   editorDirty = false;
   newReceipt = false;
-  syncCurrentRoute(number, "push");
+  syncCurrentRoute(link, "push");
   redraw("invoiceEditor");
   document.getElementById("invoice-editor")?.scrollIntoView({ block: "nearest" });
 }
 
 /** Open a bill in the editor, on the Bills page. */
-export function editBill(number: string): void {
+export function editBill(which: Invoice | string): void {
+  const { key, link } = toOpen("purchase", which);
   editorOn = "bills";
-  editingInvoice = documentKey("purchase", number);
+  editingInvoice = key;
   editorDirty = false;
-  syncCurrentRoute(number, "push");
+  syncCurrentRoute(link, "push");
   redraw("invoiceEditor");
   document.getElementById("bill-editor")?.scrollIntoView({ block: "nearest" });
 }
@@ -3466,7 +3495,7 @@ async function saveCreditNote(note: Invoice, target: string): Promise<void> {
   state.persistent = await savePart(state.ledger);
   await record(
     "creditNoteLinks",
-    target === "" ? `${note.number} credits nothing` : `${note.number} credits ${documentNumberOf(target)}`,
+    target === "" ? `${note.number} credits nothing` : `${note.number} credits ${documentSaid(target)}`,
     before,
     after,
     note.number,

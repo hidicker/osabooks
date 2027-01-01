@@ -1,3 +1,4 @@
+import { documentKey } from "@nzosa/core";
 import { isCostType, isIncomeType, isProfitAndLossType, isLiabilityType } from "@nzosa/core";
 import { moduleOn } from "../modules.js";
 import {
@@ -556,9 +557,9 @@ export function renderContractors(body: HTMLElement, year: number): void {
   title.textContent = `Contractors and 1099-NEC — ${year}`;
   body.append(title);
   const payments: ContractorPayment[] = [];
-  // A bill posts under its number and the supplier's name; the supplier is the
+  // A bill posts under its key and the supplier's name; the supplier is the
   // payee, so that three bills to one contractor are one total.
-  const contactOf = new Map((state.ledger.invoices ?? []).map((i) => [i.number, i.contact]));
+  const contactOf = new Map((state.ledger.invoices ?? []).map((i) => [documentKey(i) as string, i.contact]));
   for (const journal of postedJournals()) {
     if (!journal.date.startsWith(String(year))) continue;
     for (const line of journal.lines) {
@@ -567,7 +568,7 @@ export function renderContractors(body: HTMLElement, year: number): void {
       const code = line.accountCode.trim();
       const name = state.chart.find((one) => one.code.trim() === code)?.name ?? scheduleName(code);
       if (!/contract|subcontract|freelanc/.test(name.toLowerCase())) continue;
-      const billed = journal.source === "bill" ? contactOf.get(journal.transactionId) : undefined;
+      const billed = journal.source === "bill" ? contactOf.get(journal.document ?? `purchase:${journal.transactionId}`) : undefined;
       payments.push({ payee: billed ?? (journal.narration || "(no payee)"), date: journal.date, amount: line.amount });
     }
   }

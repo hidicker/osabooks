@@ -1,3 +1,4 @@
+import { documentKey } from "./document-key.js";
 import type { Entity } from "./entities.js";
 import type { Invoice } from "./invoices.js";
 import type { PurchaseOrder } from "./purchase-orders.js";
@@ -46,11 +47,11 @@ export function unknownEntityRefusal(
   const now = documentsOfUnknownEntity(after, entities);
   if (now.invoices.length + now.purchaseOrders.length === 0) return null;
   const was = new Map<string, string | undefined>([
-    ...(before.invoices ?? []).map((d) => [`${d.kind}:${d.number}`, d.entityId] as const),
+    ...(before.invoices ?? []).map((d) => [documentKey(d) as string, d.entityId] as const),
     ...(before.purchaseOrders ?? []).map((d) => [`order:${d.number}`, d.entityId] as const),
   ]);
   const made = [
-    ...now.invoices.map((d) => ({ key: `${d.kind}:${d.number}`, number: d.number, entityId: d.entityId })),
+    ...now.invoices.map((d) => ({ key: documentKey(d) as string, number: d.number, entityId: d.entityId })),
     ...now.purchaseOrders.map((d) => ({ key: `order:${d.number}`, number: d.number, entityId: d.entityId })),
   ].find((d) => was.get(d.key) !== d.entityId);
   return made === undefined

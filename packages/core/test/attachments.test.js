@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { attachmentDigest, attachmentProblem, attachmentsOf, documentOwner, moveAttachments, newAttachmentId, sizeWords } from "../dist/index.js";
 
 const a = (id, owner, added) => ({ id, owner, name: `${id}.pdf`, type: "application/pdf", size: 1000, added });
-const bill = documentOwner("purchase", "BILL-1");
-const sale = documentOwner("sales", "BILL-1");
+const bill = documentOwner({ kind: "purchase", number: "BILL-1" });
+const sale = documentOwner({ kind: "sales", number: "BILL-1" });
 
 test("a document's files, kept apart from another kind's of the same number", () => {
   const all = [a("att-2", bill, "2026-10-02"), a("att-1", bill, "2026-10-01"), a("att-3", sale, "2026-10-01"), a("att-4", { kind: "contact", id: "c1" }, "2026-10-01")];
@@ -24,7 +24,7 @@ test("what can be attached", () => {
 test("ids are safe file names, and files follow a renumbered document", () => {
   assert.match(newAttachmentId(), /^att-[0-9a-f]{16}$/);
   assert.notEqual(newAttachmentId(), newAttachmentId());
-  const moved = moveAttachments([a("att-1", bill, "x"), a("att-3", sale, "x")], bill, documentOwner("purchase", "BILL-9"));
+  const moved = moveAttachments([a("att-1", bill, "x"), a("att-3", sale, "x")], bill, documentOwner({ kind: "purchase", number: "BILL-9" }));
   assert.deepEqual(moved.map((x) => x.owner.id), ["purchase:BILL-9", "sales:BILL-1"]);
 });
 

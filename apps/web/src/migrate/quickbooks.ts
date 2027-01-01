@@ -1,3 +1,5 @@
+import type { Invoice } from "@nzosa/core";
+import { documentKey, withHeldIds } from "@nzosa/core";
 import { isGnuCashTransactions, isMyobJournal, parseGnuCashBooks, parseMyobBooks, localToday } from "@nzosa/core";
 import { applyDueDates, isIif, isQuickBooksExportJournal, isQuickBooksDesktopDetail, parseQuickBooksDesktopDetailBooks, isQuickBooksTrialBalance, parseQuickBooksTrialBalance, trialBalance, isSlowBooksLedger, mergeContacts, parseDueDates, parseProductList, parseContactList, parseIifBooks, parseSlowBooksBooks, parseQuickBooksBooks, parseQuickBooksLedger, quickBooksChartFrom, splitPartId } from "@nzosa/core";
 import type { Item, ManualJournal, QuickBooksOwing, SplitPart } from "@nzosa/core";
@@ -86,12 +88,17 @@ export async function loadQuickBooksBankLines(file: File): Promise<string> {
   // paid against them: a match where a payment settled one, a split where it
   // settled several.
   let invoiceCount = 0;
+  // The key each document has in these books, where the file's own is taken.
+  const keyNow = new Map<string, string>();
   // Estimates and purchase orders, which QuickBooks keeps but does not post.
   const quotes = fromIif?.quotes ?? [];
   if (books.invoices.length + quotes.length > 0) {
     const keep = (state.ledger.invoices ?? []).filter((i) => i.reference !== "QuickBooks");
+    const before = (state.ledger.invoices ?? []).filter((i) => i.reference === "QuickBooks");
+    const loaded = withHeldIds(books.invoices, before, keep);
+    books.invoices.forEach((i, index) => keyNow.set(documentKey(i), documentKey(loaded[index] as Invoice)));
     const held = new Set(keep.filter((i) => i.kind === "sales").map((i) => i.number));
-    state.ledger = { ...state.ledger, invoices: [...keep, ...books.invoices, ...quotes.filter((q) => !held.has(q.number))] };
+    state.ledger = { ...state.ledger, invoices: [...keep, ...loaded, ...withHeldIds(quotes.filter((q) => !held.has(q.number)), [], [...keep, ...loaded])] };
     invoiceCount = books.invoices.length;
     state.persistent = await savePart(state.ledger, "invoices");
   }
@@ -114,11 +121,11 @@ export async function loadQuickBooksBankLines(file: File): Promise<string> {
       if (id === "") continue;
       const only = pay.parts.length === 1 ? pay.parts[0] : undefined;
       if (only !== undefined && only.document !== null && only.amount === pay.transaction.amount) {
-        matches[id] = only.document;
+        matches[id] = keyNow.get(only.document) ?? only.document;
       } else {
         splits[id] = pay.parts.map((p) => ({ amount: p.amount, code: p.code, note: p.note }));
         pay.parts.forEach((p, index) => {
-          if (p.document !== null) matches[splitPartId(id, index)] = p.document;
+          if (p.document !== null) matches[splitPartId(id, index)] = keyNow.get(p.document) ?? p.document;
         });
       }
       paymentCount += 1;
@@ -147,7 +154,8 @@ export async function loadQuickBooksBankLines(file: File): Promise<string> {
     }
     // The file's whole list of classes, with or without lines given them.
     for (const name of fromIif.classNames) names.add(name);
-    for (const [key, klass] of fromIif.classOf.invoices) {
+    for (const [named, klass] of fromIif.classOf.invoices) {
+      const key = keyNow.get(named) ?? named;
       if (assigned[key] !== undefined) continue;
       assigned[key] = klass;
       names.add(klass);

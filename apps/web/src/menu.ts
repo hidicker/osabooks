@@ -395,10 +395,10 @@ function inTheBooks(query: string, limit = 8): Destination[] {
       if (hit.kind === "contact") searchOn("contacts", "contacts-search", hit.id);
       else if (hit.kind === "invoice") {
         searchOn("invoices", "invoice-search", hit.id);
-        editInvoice(hit.id);
+        editInvoice(hit.document ?? hit.id);
       } else if (hit.kind === "bill") {
         searchOn("bills", "bill-search", hit.id);
-        editBill(hit.id);
+        editBill(hit.document ?? hit.id);
       } else if (hit.kind === "journal") openReport("manual");
       else {
         // The line chosen, on its own and in focus: it opened every line

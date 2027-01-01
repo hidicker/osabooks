@@ -1,3 +1,4 @@
+import { documentNamed } from "@nzosa/core";
 import { settleTypedDates } from "./date-boxes.js";
 import { wireNumberPad } from "./number-pad.js";
 import { applyNewBooksCountry } from "./new-books-country.js";
@@ -783,10 +784,8 @@ function applyParsedRoute(route: ParsedRoute): string {
   // Open or close record-level editors / focus views to match the URL.
   if (validPage === "invoices") {
     if (route.record !== undefined) {
-      const match = (state.ledger.invoices ?? []).find(
-        (i) => i.kind !== "purchase" && i.number.toLowerCase() === route.record?.toLowerCase(),
-      );
-      if (match !== undefined) editInvoice(match.number);
+      const match = documentNamed("sales", route.record, state.ledger.invoices ?? []);
+      if (match !== undefined) editInvoice(match);
       else {
         closeDocumentEditor();
         missing = notInTheseBooks(`Invoice ${route.record}`, "every invoice");
@@ -796,10 +795,8 @@ function applyParsedRoute(route: ParsedRoute): string {
     }
   } else if (validPage === "bills") {
     if (route.record !== undefined) {
-      const match = (state.ledger.invoices ?? []).find(
-        (i) => i.kind === "purchase" && i.number.toLowerCase() === route.record?.toLowerCase(),
-      );
-      if (match !== undefined) editBill(match.number);
+      const match = documentNamed("purchase", route.record, state.ledger.invoices ?? []);
+      if (match !== undefined) editBill(match);
       else {
         closeDocumentEditor();
         missing = notInTheseBooks(`Bill ${route.record}`, "every bill");

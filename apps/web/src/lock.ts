@@ -1,3 +1,4 @@
+import { documentKey } from "@nzosa/core";
 import { postedJournals, resetPostedSyncBaseline, varianceInput } from "./books.js";
 import { computeOurReturns } from "./variance.js";
 import { state } from "./state.js";
@@ -220,10 +221,10 @@ function lockedDocumentChanged(was: StoredLedger, now: StoredLedger, locks: Lock
 
   const docAsLocked = (i: NonNullable<StoredLedger["invoices"]>[number]): string => {
     const status = (i.status ?? "").toLowerCase();
-    return JSON.stringify([i.kind, i.issued, i.total, (i as { tax?: unknown }).tax ?? null, i.lines, ["draft", "voided", "deleted", "estimate"].includes(status) ? i.status : null]);
+    return JSON.stringify([i.kind, i.number, i.issued, i.total, (i as { tax?: unknown }).tax ?? null, i.lines, ["draft", "voided", "deleted", "estimate"].includes(status) ? i.status : null]);
   };
   const docs = (l: StoredLedger): Map<string, NonNullable<StoredLedger["invoices"]>[number]> =>
-    new Map((l.invoices ?? []).filter((i) => i.issued <= upto).map((i) => [`${i.kind}:${i.number}`, i]));
+    new Map((l.invoices ?? []).filter((i) => i.issued <= upto).map((i) => [documentKey(i), i]));
   const before = docs(was);
   const after = docs(now);
   for (const key of new Set([...before.keys(), ...after.keys()])) {

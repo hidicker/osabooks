@@ -104,6 +104,8 @@ export function documentsChangedIn(event: DayEvent): string[] {
   const keyOf = (item: unknown): string | null => {
     if (item === null || typeof item !== "object") return null;
     const shape = item as { id?: unknown; number?: unknown };
+    // A document posts under its id, where it has one apart from its number.
+    if (event.kind !== "manualJournal" && typeof shape.id === "string" && shape.id !== "") return shape.id;
     if (event.kind === "manualJournal") return typeof shape.id === "string" && shape.id !== "" ? `manual:${shape.id}` : null;
     return typeof shape.number === "string" && shape.number !== "" ? shape.number : null;
   };

@@ -1,3 +1,4 @@
+import { withHeldIds } from "@nzosa/core";
 import { chartWarnings } from "../daily/account-type-notice.js";
 import { reloadIntoBooks } from "../reload-onto.js";
 import { postSeededBooks, upgradeRestoredBooks } from "../daily/lock-dates.js";
@@ -187,7 +188,8 @@ function startupFiles(): StartupFile[] {
         // Xero's export says nothing of whose an invoice is: one already held
         // under the same number keeps its entity, and so its own receivable.
         const entityOf = new Map((state.ledger.invoices ?? []).map((i) => [documentKey(i), i.entityId]));
-        const read = parsed.invoices.map((i) => {
+        const loaded = withHeldIds(parsed.invoices, (state.ledger.invoices ?? []).filter((i) => kinds.has(i.kind)), kept);
+        const read = loaded.map((i) => {
           const entityId = i.entityId ?? entityOf.get(documentKey(i));
           return entityId === undefined ? i : { ...i, entityId };
         });

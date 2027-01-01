@@ -3,7 +3,7 @@ import type { IsoDate } from "./dates.js";
 import type { Transaction } from "./types.js";
 import type { CreditAllocation, Invoice } from "./invoices.js";
 import { isPosted, resolveAllocation } from "./invoices.js";
-import { DocumentIndex, documentKey } from "./document-key.js";
+import { DocumentIndex, documentId, documentKey } from "./document-key.js";
 import type { DocumentKey } from "./document-key.js";
 import type { SplitPart } from "./splits.js";
 import type { PostedJournal, PostedLine } from "./posting.js";
@@ -274,7 +274,7 @@ export function realisedFxJournals(
   // settled and booked so far: the payment that settles it in full clears
   // exactly what the document booked. Worked one by one, a document paid in
   // parts left a cent or two in receivables once it was paid.
-  const docOf = (invoice: Invoice): string => `${invoice.kind}:${invoice.number}`;
+  const docOf = (invoice: Invoice): string => documentKey(invoice);
   const sofar = new Map<string, { settled: Cents; booked: Cents }>();
   const byDocument = new Map<string, DocumentPayment[]>();
   for (const p of payments) {
@@ -315,7 +315,7 @@ export function realisedFxJournals(
       { accountCode: options.account.code, accountName: options.account.name, amount: sign * residual, taxType: "NONE", description: `${invoice.number} ${invoice.contact}`.trim() },
     ];
     out.push({
-      transactionId: `fx:${invoice.number}:${p.id}`,
+      transactionId: `fx:${documentId(invoice)}:${p.id}`,
       date: p.date,
       narration: `Exchange difference on ${invoice.number} ${invoice.contact}`.trim(),
       lines,

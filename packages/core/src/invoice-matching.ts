@@ -110,7 +110,7 @@ export function matchInvoices(options: InvoiceMatchOptions): InvoiceMatchResult 
   // This runs before anything else so a named payment is claimed by the
   // invoice it names, rather than being taken first by an earlier invoice
   // that merely has the same amount.
-  const claimed = new Map<string, Transaction>();
+  const claimed = new Map<DocumentKey, Transaction>();
   for (const invoice of invoices) {
     if (invoice.paid === 0 || !receivable(invoice)) continue;
     const named = (byAmount.get(invoice.total) ?? []).filter(
@@ -123,7 +123,7 @@ export function matchInvoices(options: InvoiceMatchOptions): InvoiceMatchResult 
     const only = named[0];
     if (named.length === 1 && only) {
       used.add(only.id);
-      claimed.set(invoice.number, only);
+      claimed.set(documentKey(invoice), only);
     }
   }
 
@@ -141,7 +141,7 @@ export function matchInvoices(options: InvoiceMatchOptions): InvoiceMatchResult 
       continue;
     }
 
-    const named = claimed.get(invoice.number);
+    const named = claimed.get(documentKey(invoice));
     if (named) {
       matches.push({ invoice, transactions: [named], how: "reference" });
       continue;

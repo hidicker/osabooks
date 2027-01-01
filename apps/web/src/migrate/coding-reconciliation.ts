@@ -1,3 +1,4 @@
+import { documentSaid } from "../books.js";
 import { chartWarnings } from "../daily/account-type-notice.js";
 import { moduleOn } from "../modules.js";
 import { matchSuggestions, wireSheetAi } from "./sheet-ai.js";
@@ -52,7 +53,7 @@ import { autoLinkBankRows, startNewAccount } from "../daily/entities.js";
 import { knownCodes, rateLabel, rateToClassification, suggest, transferCandidates } from "../reconcile.js";
 import type { Suggestion } from "../reconcile.js";
 import type { AiSuggestion, GstSide, GstTreatment } from "@nzosa/core";
-import { heldByLock, importFile, settlesInDirection, splitPartId } from "@nzosa/core";
+import { heldByLock, importFile, splitPartId } from "@nzosa/core";
 import type { RuleFileShape } from "../rules-ui.js";
 import { $, state } from "../state.js";
 import { save, savePart } from "../store.js";
@@ -71,7 +72,7 @@ import {
   parseOwners,
   localToday,
   documentKey,
-  documentNumberOf,
+  documentPaidAs,
 } from "@nzosa/core";
 import type {
   Account,
@@ -1355,7 +1356,7 @@ function xeroDisagreements(): XeroDisagreement[] {
     if (numbers.length === 0 || numbers.some((n) => n === "")) continue;
     const t = row.transaction;
     const theirs = numbers.map(
-      (n) => invoices.find((i) => i.number === n && settlesInDirection(i, t.amount)),
+      (n) => documentPaidAs(n, invoices, t),
     );
     // Only invoices found here by Xero's own number: anything less is not certain.
     if (theirs.some((i) => i === undefined)) continue;
@@ -1374,7 +1375,7 @@ function xeroDisagreements(): XeroDisagreement[] {
       transaction: t,
       numbers,
       ...(row.theirs.paidWith !== undefined ? { paidWith: row.theirs.paidWith } : {}),
-      here: here.map(documentNumberOf),
+      here: here.map(documentSaid),
     });
   }
   return out.sort((a, b) => a.transaction.date.localeCompare(b.transaction.date));
@@ -2231,7 +2232,7 @@ function section(
     const settles = invoiceAssignments().get(row.transaction.id);
     const settlesInvoice = settles !== undefined;
     const coded = settlesInvoice
-      ? `settles ${documentNumberOf(settles)}`
+      ? `settles ${documentSaid(settles)}`
       : override?.code === undefined
         ? ""
         : override.confirmed === true
@@ -2741,7 +2742,7 @@ function unmatchForCoding(
   // clears, so taking it agrees with the match rather than refusing it.
   if (/\b(610|800|801)\b|accounts\s+(receivable|payable)|unpaid\s+expense\s+claims?/i.test(chosen)) return null;
   matches[transaction.id] = "";
-  return documentNumberOf(settles);
+  return documentSaid(settles);
 }
 
 /**

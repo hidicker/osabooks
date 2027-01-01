@@ -8,7 +8,7 @@ import type { CreditAllocation } from "./invoices.js";
 import type { Invoice, InvoiceBalance, InvoiceKind } from "./invoices.js";
 import { settlementLines, taxTypeFromRate } from "./posting.js";
 import type { PostedJournal, PostedLine } from "./posting.js";
-import { DocumentIndex, documentKey } from "./document-key.js";
+import { DocumentIndex, documentId, documentKey } from "./document-key.js";
 import type { DocumentKey } from "./document-key.js";
 
 /**
@@ -147,42 +147,42 @@ export function agedReport(options: {
       i.issued <= asAt &&
       (options.include === undefined || options.include(i)),
   );
-  // One kind only from here, so a number is unique among `docs`: the index
-  // turns keys, and bare numbers in older books, into this kind's own number,
-  // and leaves out a payment, credit or allocation that is the other kind's.
+  // One kind only from here: the index turns keys, and bare numbers in older
+  // books, into this kind's own keys, and leaves out a payment, credit or
+  // allocation that is the other kind's.
   const index = new DocumentIndex(docs);
-  const numberOf = (ref: string): string | undefined => index.resolve(ref)?.number;
+  const keyOf = (ref: string): DocumentKey | undefined => index.resolveKey(ref);
 
-  const paid = new Map<string, Cents>();
+  const paid = new Map<DocumentKey, Cents>();
   for (const p of options.payments) {
     if (p.date > asAt) continue;
     const doc = index.get(p.document);
     if (doc === undefined) continue;
-    paid.set(doc.number, (paid.get(doc.number) ?? 0) + Math.abs(p.amount));
+    paid.set(documentKey(doc), (paid.get(documentKey(doc)) ?? 0) + Math.abs(p.amount));
   }
   for (const doc of docs) {
     const outside = (doc.paidOutside ?? [])
       .filter((p) => p.date <= asAt)
       .reduce((sum, p) => sum + Math.abs(p.amount), 0);
-    if (outside !== 0) paid.set(doc.number, (paid.get(doc.number) ?? 0) + outside);
+    if (outside !== 0) paid.set(documentKey(doc), (paid.get(documentKey(doc)) ?? 0) + outside);
   }
 
   // A credit note applies from its own date, and only to a document that was
   // in the books on the day asked about.
-  const credited = new Map<string, Cents>();
-  const applied = new Set<string>();
+  const credited = new Map<DocumentKey, Cents>();
+  const applied = new Set<DocumentKey>();
   for (const [noteRef, targetRef] of Object.entries(credits)) {
     const source = index.resolve(noteRef);
-    const target = targetRef === "" ? undefined : numberOf(targetRef);
+    const target = targetRef === "" ? undefined : keyOf(targetRef);
     if (source === undefined || target === undefined) continue;
-    applied.add(source.number);
+    applied.add(documentKey(source));
     credited.set(target, (credited.get(target) ?? 0) + Math.abs(source.total));
   }
-  const used = new Map<string, Cents>();
+  const used = new Map<DocumentKey, Cents>();
   for (const a of options.allocations ?? []) {
     if (a.date > asAt || a.amount <= 0) continue;
-    const from = numberOf(a.from);
-    const to = numberOf(a.to);
+    const from = keyOf(a.from);
+    const to = keyOf(a.to);
     if (from === undefined || to === undefined) continue;
     used.set(from, (used.get(from) ?? 0) + a.amount);
     credited.set(to, (credited.get(to) ?? 0) + a.amount);
@@ -191,12 +191,13 @@ export function agedReport(options: {
   const contacts = new Map<string, AgedContact>();
   for (const doc of docs) {
     let owing: Cents;
+    const own = documentKey(doc);
     if (isCreditNote(doc)) {
-      if (applied.has(doc.number)) continue;
-      owing = (doc.broughtForward ?? doc.total) + (paid.get(doc.number) ?? 0) + (used.get(doc.number) ?? 0);
+      if (applied.has(own)) continue;
+      owing = (doc.broughtForward ?? doc.total) + (paid.get(own) ?? 0) + (used.get(own) ?? 0);
     } else {
       owing =
-        (doc.broughtForward ?? doc.total) - (paid.get(doc.number) ?? 0) - (credited.get(doc.number) ?? 0) + (used.get(doc.number) ?? 0);
+        (doc.broughtForward ?? doc.total) - (paid.get(own) ?? 0) - (credited.get(own) ?? 0) + (used.get(own) ?? 0);
     }
     if (owing === 0) continue;
     const daysOverdue = daysBetween(doc.due ?? doc.issued, asAt);
@@ -394,7 +395,7 @@ export function outsidePaymentJournals(
       },
     ];
     const paid: PostedJournal = {
-      transactionId: `${invoice.number}:paid:${index + 1}`,
+      transactionId: `${documentId(invoice)}:paid:${index + 1}`,
       document: documentKey(invoice),
       date: payment.date,
       narration: `${invoice.number} ${invoice.contact} paid${payment.note ? `: ${payment.note}` : ""}`,
@@ -434,7 +435,7 @@ function depositGstBack(
   if (payment.deposit === undefined || tax === 0 || payment.writeOff === true || invoice.kind !== "sales") return null;
   const account = gst ?? { code: "820", name: "GST" };
   return {
-    transactionId: `${invoice.number}:paid:${index + 1}:deposit-gst`,
+    transactionId: `${documentId(invoice)}:paid:${index + 1}:deposit-gst`,
     document: documentKey(invoice),
     date: payment.date,
     narration: `${invoice.number} ${invoice.contact}: GST on the deposit, returned when it was received`,
@@ -536,7 +537,7 @@ function writtenOff(
     });
   }
   return {
-    transactionId: `${invoice.number}:paid:${index + 1}`,
+    transactionId: `${documentId(invoice)}:paid:${index + 1}`,
     document: documentKey(invoice),
     date: payment.date,
     narration: `${invoice.number} ${invoice.contact} written off as a bad debt`,
@@ -591,7 +592,7 @@ export function billWarnings(bill: Invoice, others: readonly Invoice[]): BillWar
     const twin = others.find(
       (o) =>
         o !== bill &&
-        o.number !== bill.number &&
+        documentKey(o) !== documentKey(bill) &&
         o.kind === bill.kind &&
         o.status.trim().toLowerCase() !== "voided" &&
         o.contact.trim().toLowerCase() === contact &&

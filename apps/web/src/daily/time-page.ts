@@ -1,3 +1,4 @@
+import { documentKey, withDocumentId } from "@nzosa/core";
 import { isIncomeType } from "@nzosa/core";
 import { redraw } from "../app.js";
 import { record } from "../books.js";
@@ -7,7 +8,7 @@ import { save as saveLedger, savePart } from "../store.js";
 import { note, tellOnPage } from "../ui.js";
 import { invoiceDueDays, numberingFor } from "../book-settings.js";
 import { dueOn, readPaymentTerm, findContact, nextInvoiceNumber, parseAmount, timeInvoiceLines, timeValue, unbilledTime, localToday } from "@nzosa/core";
-import type { Invoice, TimeEntry } from "@nzosa/core";
+import type { TimeEntry } from "@nzosa/core";
 
 /**
  * A time entry's value is before GST: the invoice made from it adds GST on
@@ -74,7 +75,7 @@ async function invoiceTime(customer: string, entries: readonly TimeEntry[]): Pro
   const gst = lines.reduce((sum, l) => sum + l.tax, 0);
   const issued = today();
   const number = nextInvoiceNumber("sales", state.ledger.invoices ?? [], numberingFor("sales"));
-  const draft: Invoice = {
+  const draft = withDocumentId({
     number,
     kind: "sales",
     contact: customer,
@@ -88,7 +89,7 @@ async function invoiceTime(customer: string, entries: readonly TimeEntry[]): Pro
     currency: booksCurrency(),
     status: "Draft",
     lines,
-  };
+  }, state.ledger.invoices ?? []);
   const email = findContact(state.ledger.contacts ?? [], customer)?.email;
   if (email !== undefined) draft.email = email;
   const ids = new Set(entries.map((e) => e.id));
@@ -100,7 +101,7 @@ async function invoiceTime(customer: string, entries: readonly TimeEntry[]): Pro
   const only = classNames.size === 1 ? [...classNames][0] : "";
   if (only !== undefined && only !== "" && state.ledger.classes !== undefined) {
     const classes = state.ledger.classes;
-    state.ledger = { ...state.ledger, classes: { ...classes, assigned: { ...classes.assigned, [number]: only } } };
+    state.ledger = { ...state.ledger, classes: { ...classes, assigned: { ...classes.assigned, [documentKey(draft)]: only } } };
   }
   state.persistent = await savePart(state.ledger, "invoices");
   // One change: undone together, or the same hours could be invoiced twice.

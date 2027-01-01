@@ -1,3 +1,4 @@
+import { withDocumentId } from "./document-key.js";
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
 import type { Invoice, InvoiceKind } from "./invoices.js";
@@ -42,7 +43,7 @@ export function documentsFromRows(
   for (const row of rows) {
     const number = nextInvoiceNumber(kind, [...existing, ...made], options.numbering);
     const tax = options.taxed(row.taxType) ? gstContent(row.gross) : 0;
-    made.push({
+    made.push(withDocumentId({
       number,
       kind,
       contact: row.contact,
@@ -58,7 +59,7 @@ export function documentsFromRows(
       status: options.status,
       lines: [{ description: row.description, accountCode: row.accountCode, taxType: row.taxType, net: row.gross - tax, tax, gross: row.gross }],
       ...(options.entityId !== undefined ? { entityId: options.entityId } : {}),
-    });
+    }, [...existing, ...made]));
   }
   return made;
 }

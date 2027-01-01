@@ -6,6 +6,7 @@ import { parseCsvRecords } from "./csv.js";
 import type { Invoice, InvoiceKind } from "./invoices.js";
 import { invoiceBalances, isPosted } from "./invoices.js";
 import type { Account } from "./chart.js";
+import { contactKey } from "./contacts.js";
 import { documentKey } from "./document-key.js";
 import type { PostedJournal } from "./posting.js";
 
@@ -152,20 +153,37 @@ export function documentsInPlay(
   opening: readonly OpeningDocuments[],
 ): Invoice[] {
   if (start === undefined || start === "") return [...invoices];
-  const open = new Map<string, Map<string, Cents>>();
+  type Listed = OpeningDocument & { takenBy?: Invoice };
+  const open = new Map<string, Map<string, Listed[]>>();
   for (const list of opening) {
-    const byNumber = open.get(list.kind) ?? new Map<string, Cents>();
-    for (const item of list.items) byNumber.set(item.number.trim().toLowerCase(), item.owing);
+    const byNumber = open.get(list.kind) ?? new Map<string, Listed[]>();
+    for (const item of list.items) {
+      const number = item.number.trim().toLowerCase();
+      byNumber.set(number, [...(byNumber.get(number) ?? []), { ...item }]);
+    }
     open.set(list.kind, byNumber);
   }
+  // Two suppliers may each have a "1001": one the list names by its supplier
+  // as well is taken first. Any other is found by its number alone, as a list
+  // may spell a name its own way or, saved long ago, hold none.
+  for (const invoice of invoices) {
+    if (invoice.issued >= start) continue;
+    const item = (open.get(invoice.kind)?.get(invoice.number.trim().toLowerCase()) ?? []).find(
+      (i) => i.takenBy === undefined && contactKey(i.contact ?? "") === contactKey(invoice.contact),
+    );
+    if (item !== undefined) item.takenBy = invoice;
+  }
+  const owingOn = (invoice: Invoice, name: string): Cents | undefined => {
+    const items = open.get(invoice.kind)?.get(name.trim().toLowerCase()) ?? [];
+    return (items.find((i) => i.takenBy === invoice) ?? items.find((i) => i.takenBy === undefined))?.owing;
+  };
   const out: Invoice[] = [];
   for (const invoice of invoices) {
     if (invoice.issued >= start) {
       out.push(invoice);
       continue;
     }
-    const known = open.get(invoice.kind);
-    if (known === undefined) {
+    if (!open.has(invoice.kind)) {
       out.push(invoice);
       continue;
     }
@@ -179,8 +197,8 @@ export function documentsInPlay(
     const own = invoice.number.trim();
     const numberless = own === "" || own === `${invoice.contact}/${invoice.issued}`;
     const owing =
-      known.get(own.toLowerCase()) ??
-      (numberless ? known.get(`${invoice.contact} ${invoice.issued}`.trim().toLowerCase()) : undefined);
+      owingOn(invoice, own) ??
+      (numberless ? owingOn(invoice, `${invoice.contact} ${invoice.issued}`) : undefined);
     if (owing !== undefined) out.push({ ...invoice, broughtForward: owing });
   }
   return out;
