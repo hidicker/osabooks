@@ -1,4 +1,4 @@
-import { companyCurrentAccounts, gstBasis, gstFrequency, postedJournals } from "./books.js";
+import { companyCurrentAccounts, shareholderPositions, gstBasis, gstFrequency, postedJournals } from "./books.js";
 import { reviewFacts } from "./ai-review.js";
 import { ir3For } from "./daily/reports.js";
 import { state } from "./state.js";
@@ -162,10 +162,15 @@ export const IRD_GUIDES: readonly IrdGuide[] = [
         "Shareholder current account for the year:",
         `  Opening ${money(schedule.opening)}, put in ${money(schedule.introduced)}, drawn ${money(schedule.drawings)}, closing ${money(schedule.closing)} (credit is owed to shareholders).`,
       ];
+      // Each company's own accounts, split by its own holders, as the report
+      // splits them -- never the companies' total by each one's shares.
+      const positions = shareholderPositions(taxYearStart(year), taxYearEnd(year));
       for (const company of companies()) {
         const holders = company.shareholders ?? [];
-        if (holders.length === 0) continue;
-        for (const part of splitByShareholding(schedule, holders)) {
+        const parts =
+          positions.find((p) => p.entityId === company.id)?.parts ??
+          (companies().length === 1 && holders.length > 0 ? splitByShareholding(schedule, holders) : []);
+        for (const part of parts) {
           lines.push(`  ${company.name}, ${part.name} (${part.percent}%): closing ${money(part.closing)}`);
         }
       }

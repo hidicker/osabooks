@@ -15,6 +15,7 @@ import {
   incomeReturnFields,
   incomeReturnPrompt,
   ir10BoxForAccount,
+  shareholderAccountConfirmed,
   ir10Differences,
   readIncomeReturn,
 } from "@nzosa/core";
@@ -85,7 +86,7 @@ function openingBoxes(): Record<number, Cents> {
       const account = state.chart.find(
         (a) => a.code.trim() === key || `${a.name} - ${a.code}` === key || a.name === key,
       );
-      box = account === undefined ? null : ir10BoxForAccount(account.code, account.type, balance, account.name);
+      box = account === undefined ? null : ir10BoxForAccount(account.code, account.type, balance, account.name, shareholderAccountConfirmed(account));
     }
     if (box === 30 || box === 31) out[box] = (out[box] ?? 0) + balance;
     if (box === 45) out[45] = (out[45] ?? 0) - balance;

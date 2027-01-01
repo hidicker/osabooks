@@ -47,7 +47,7 @@ import { codingReconciliationWaiting, unmatchedReferenceWaiting } from "../migra
 import { bankLinkState, setupSteps } from "../migrate/setup-wizard.js";
 import { $, state } from "../state.js";
 import { note } from "../ui.js";
-import { accountEntityKey, documentsOfUnknownEntity, banksNeedingOwner, isShareholderCurrentAccount, emptyEntityModel, owedBetween, gstDueDate, gstPeriods, isCreditNote, isPosted, matchInvoices, storedFor, overdueTasks, endedWithMoneyLeft, grantOpen, reportsDue, localToday } from "@nzosa/core";
+import { accountEntityKey, documentsOfUnknownEntity, banksNeedingOwner, isShareholderAccount, emptyEntityModel, owedBetween, gstDueDate, gstPeriods, isCreditNote, isPosted, matchInvoices, storedFor, overdueTasks, endedWithMoneyLeft, grantOpen, reportsDue, localToday } from "@nzosa/core";
 import type { Cents, IsoDate } from "@nzosa/core";
 import { booksLocale, moneyPlaces, signedMoney } from "../country.js";
 import { booksCountry, noSalesTax, sayTax } from "../country.js";
@@ -454,7 +454,7 @@ export function actionItems(): ActionItem[] {
           const account = state.chart.find((a) => a.code === line.accountCode);
           const counted =
             account !== undefined &&
-            isShareholderCurrentAccount(account.code, account.name, account.type ?? "", account.shareholderCurrentAccount);
+            isShareholderAccount(account);
           used.set(label, { companyId: company.id, entity: company.name, label, lines: 1, total: line.amount, counted });
         }
       }

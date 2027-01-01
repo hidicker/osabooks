@@ -6,7 +6,7 @@ import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, 
   betweenEntityJournals,
   lineOwners,
   isSeparatePerson,
-  isShareholderCurrentAccount,
+  shareholderAccountsIn,
   shareholderSchedule,
   splitByShareholding,
   bankOwner as coreBankOwner,
@@ -2285,13 +2285,7 @@ export function companyCurrentAccounts(everyCompany = false): { introducedCodes:
   if (chosen !== undefined && !isCompany(chosen)) return null;
   const companies = new Set((chosen !== undefined ? [chosen] : model.entities.filter(isCompany)).map((e) => e.id));
   if (companies.size === 0) return null;
-  const found = state.chart.filter(
-    (a) => isShareholderCurrentAccount(a.code, a.name, a.type ?? "") && companies.has(model.accounts[accountEntityKey(a)] ?? ""),
-  );
-  return {
-    introducedCodes: found.filter((a) => !/drawing/i.test(a.name)).map((a) => a.code),
-    drawingsCodes: found.filter((a) => /drawing/i.test(a.name)).map((a) => a.code),
-  };
+  return shareholderAccountsIn(state.chart, (a) => companies.has(model.accounts[accountEntityKey(a)] ?? ""));
 }
 
 /**
@@ -2312,20 +2306,15 @@ export function shareholderPositions(
   for (const company of model.entities) {
     const shareholders = company.shareholders ?? [];
     if (!isCompanyEntity(company) || shareholders.length === 0) continue;
-    const found = state.chart.filter(
-      (a) => isShareholderCurrentAccount(a.code, a.name, a.type ?? "") && model.accounts[accountEntityKey(a)] === company.id,
-    );
-    if (found.length === 0) continue;
+    const accounts = shareholderAccountsIn(state.chart, (a) => model.accounts[accountEntityKey(a)] === company.id);
+    if (accounts.introducedCodes.length + accounts.drawingsCodes.length === 0) continue;
     const schedule = shareholderSchedule({
       from,
       to,
       journals,
       ...(state.ledger.openingBalances ? { openingBalances: state.ledger.openingBalances } : {}),
       chart: state.chart,
-      accounts: {
-        introducedCodes: found.filter((a) => !/drawing/i.test(a.name)).map((a) => a.code),
-        drawingsCodes: found.filter((a) => /drawing/i.test(a.name)).map((a) => a.code),
-      },
+      accounts,
     });
     const own = Object.fromEntries(owners.filter((a) => a.entityId === company.id).map((a) => [a.code, a.person]));
     out.push({ entityId: company.id, schedule, parts: splitByShareholding(schedule, shareholders, own) });
