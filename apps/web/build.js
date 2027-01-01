@@ -1,6 +1,6 @@
 import { build } from "esbuild";
 import { randomBytes } from "node:crypto";
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -251,7 +251,9 @@ ${message}
   // one is already running: the sign-in is a browser cookie that goes when the
   // browser closes, and the plain address would open signed out. Beside the
   // log, readable only by whoever can already read the books folder.
-  writeFileSync(launchFileFor(wanted), `${launchUrl}\n`);
+  const launchPath = launchFileFor(wanted);
+  writeFileSync(launchPath, `${launchUrl}\n`, { mode: 0o600 });
+  try { chmodSync(launchPath, 0o600); } catch { /* Windows NTFS ignores POSIX mode */ }
   process.stdout.write(`\nOsaBooks: ${launchUrl}\n`);
   process.stdout.write(`Books: ${join(ledgerRoot, ledgerId)}\n`);
   if (process.argv.includes("--open")) openBrowser(launchUrl);
