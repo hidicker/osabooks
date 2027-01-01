@@ -556,6 +556,7 @@ export * from "./reminder-sending.js";
 export * from "./posted-ledger.js";
 export * from "./prepayments-received.js";
 export * from "./purchase-orders.js";
+export * from "./document-entities.js";
 export * from "./budgets.js";
 export * from "./xero-as-bank.js";
 export * from "./ask-ai-support.js";

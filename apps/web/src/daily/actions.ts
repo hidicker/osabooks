@@ -29,6 +29,7 @@ import {
   filedReturnsOf,
   returnsOfEntity,
   assetsOfNobody,
+  billsAvailable,
 } from "../books.js";
 import { DIRECTORY_VIA, aiSuggestionFor, suggestFromDirectory } from "../ai.js";
 import { feedTieNow } from "./opening-balances.js";
@@ -46,7 +47,7 @@ import { codingReconciliationWaiting, unmatchedReferenceWaiting } from "../migra
 import { bankLinkState, setupSteps } from "../migrate/setup-wizard.js";
 import { $, state } from "../state.js";
 import { note } from "../ui.js";
-import { accountEntityKey, banksNeedingOwner, isShareholderCurrentAccount, emptyEntityModel, owedBetween, gstDueDate, gstPeriods, isCreditNote, isPosted, matchInvoices, storedFor, overdueTasks, endedWithMoneyLeft, grantOpen, reportsDue, localToday } from "@nzosa/core";
+import { accountEntityKey, documentsOfUnknownEntity, banksNeedingOwner, isShareholderCurrentAccount, emptyEntityModel, owedBetween, gstDueDate, gstPeriods, isCreditNote, isPosted, matchInvoices, storedFor, overdueTasks, endedWithMoneyLeft, grantOpen, reportsDue, localToday } from "@nzosa/core";
 import type { Cents, IsoDate } from "@nzosa/core";
 import { booksLocale, moneyPlaces, signedMoney } from "../country.js";
 import { booksCountry, noSalesTax, sayTax } from "../country.js";
@@ -583,6 +584,23 @@ export function actionItems(): ActionItem[] {
         `${plural(unplaced, "fixed asset")} ${unplaced === 1 ? "does" : "do"} not say whose ${unplaced === 1 ? "it is" : "they are"}, ` +
         "so depreciation goes by the type's name and can reach the wrong entity. Say whose on Fixed assets.",
       go: () => showPage("assets"),
+    });
+  }
+
+  const lost = documentsOfUnknownEntity(state.ledger, state.ledger.entities?.entities ?? []);
+  const lostCount = lost.invoices.length + lost.purchaseOrders.length;
+  if (lostCount > 0) {
+    const onBills = billsAvailable() && !lost.invoices.some((i) => i.kind === "sales");
+    items.push({
+      key: "documents-whose",
+      what: "Documents of no entity here",
+      count: lostCount,
+      urgency: "red",
+      detail:
+        `${[...lost.invoices, ...lost.purchaseOrders].slice(0, 5).map((d) => d.number).join(", ")}${lostCount > 5 ? ` and ${lostCount - 5} more` : ""} ` +
+        `${lostCount === 1 ? "names" : "name"} an entity these books do not have, so no entity's page or return holds ` +
+        `${lostCount === 1 ? "it" : "them"}. Say whose ${lostCount === 1 ? "it is" : "they are"}.`,
+      go: () => showPage(onBills ? "bills" : "invoices"),
     });
   }
 

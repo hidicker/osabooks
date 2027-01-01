@@ -15,6 +15,7 @@ import { savePart } from "../store.js";
 import { numberingFor } from "../book-settings.js";
 import { amountCell, askOnPage, invoiceCell, nameCell, note, noteBriefly, tellOnPage } from "../ui.js";
 import { approveBill, creditNoteSection, editBill, startNewBill, voidDocument } from "./invoices.js";
+import { whoseDocuments } from "./whose-documents.js";
 import { addPayableFor } from "./standard-accounts-panel.js";
 import {
   accountEntityKey,
@@ -115,6 +116,9 @@ export function renderBills(): void {
     if (controlAccountFor(entity.id, "purchase") !== undefined) continue;
     body.append(payableMissing(entity));
   }
+
+  const whose = whoseDocuments("bills");
+  if (whose !== null) body.append(whose);
 
   const balances = invoiceBalanceMap();
   const now = today();
@@ -694,6 +698,10 @@ function purchaseOrdersSection(): HTMLElement {
       })
       .filter((a) => poEntity === undefined || model.entities.length <= 1 || ownedBy(a) === undefined || ownedBy(a) === poEntity)
       .sort((a, b) => (a.code || a.name).localeCompare(b.code || b.name));
+    const none = document.createElement("option");
+    none.value = "";
+    none.textContent = expenseAccounts.length === 0 ? "No account to choose: add one on Entities & accounts" : "Choose an account";
+    acct.append(none);
     for (const a of expenseAccounts) {
       const opt = document.createElement("option");
       opt.value = a.code || a.name;
@@ -741,6 +749,7 @@ function purchaseOrdersSection(): HTMLElement {
       const unitCents = parseAmount(unitPrice.value, booksCurrency()) ?? Number.NaN;
       if (sup === "") return await tellOnPage("Enter a supplier name.");
       if (d === "") return await tellOnPage("Enter a line description.");
+      if (acct.value === "") return await tellOnPage("Choose the account the order is for. Its bill is coded to it.");
       if (!Number.isFinite(q) || q <= 0) return await tellOnPage("Quantity must be greater than zero.");
       if (!Number.isFinite(unitCents) || unitCents <= 0) return await tellOnPage("Enter a valid unit price.");
       const ratePct = Number(gstRate.value);

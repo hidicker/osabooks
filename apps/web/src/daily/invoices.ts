@@ -1,3 +1,4 @@
+import { whoseDocuments } from "./whose-documents.js";
 import { accountingDocument, documentMoney, owingInBooks } from "../fx-books.js";
 import { bookSettings, invoiceDueDays, numberingFor } from "../book-settings.js";
 import { moduleOn } from "../modules.js";
@@ -2635,6 +2636,8 @@ export function renderInvoices(): void {
   body.textContent = "";
 
   if (state.invoiceMessage !== "") body.append(note(state.invoiceMessage));
+  const whose = whoseDocuments(billsAvailable() ? "sales" : "all");
+  if (whose !== null) body.append(whose);
 
   // Where the books have a Bills page, bills live there and this page is the
   // sales side. Elsewhere -- books whose bills arrived in a Xero export --

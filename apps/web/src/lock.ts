@@ -3,7 +3,7 @@ import { computeOurReturns } from "./variance.js";
 import { state } from "./state.js";
 import { booksReadOnly, setRulesGuard, setSaveGuard } from "./store.js";
 import type { StoredLedger, StoredRules } from "./store.js";
-import { accountEntityKey, emptyEntityModel, lockBroken, lockedDifferences, lockedFigures } from "@nzosa/core";
+import { accountEntityKey, emptyEntityModel, lockBroken, lockedDifferences, lockedFigures, unknownEntityRefusal } from "@nzosa/core";
 import { noteLockedMove } from "./locked-changes.js";
 import type { Account, LockDates, LockedFigures, LockedReturn, RuleSet } from "@nzosa/core";
 import { tellOnPage } from "./ui.js";
@@ -35,6 +35,9 @@ export class LockedChange extends RefusedChange {}
 
 /** A change by somebody who may only read these books (see booksReadOnly). */
 export class ReadOnlyChange extends RefusedChange {}
+
+/** A document that names an entity these books do not have. */
+export class UnknownEntityChange extends RefusedChange {}
 
 /** A foreign-currency posting with no exchange rate to post it at (P9). */
 export class MissingRateChange extends RefusedChange {}
@@ -257,6 +260,13 @@ function guard(ledger: StoredLedger): void {
     state.chart = baseline.chart;
     state.rules = baseline.rules;
     throw new ReadOnlyChange("You can read these books but not change them.");
+  }
+  if (baseline !== null) {
+    const unknown = unknownEntityRefusal(baseline.ledger, ledger, ledger.entities?.entities ?? []);
+    if (unknown !== null) {
+      backToLastSaved();
+      throw new UnknownEntityChange(unknown);
+    }
   }
   const locks = ledger.lockDates;
   if (baseline === null || (!hasLocks(locks) && !hasLocks(baseline.ledger.lockDates))) {
