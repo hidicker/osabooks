@@ -16,6 +16,7 @@ import {
   minorRuleRate,
   allocationJournal,
   defaultTrustIncomeClass,
+  trustClassesToConfirm,
   defaultExpensePlacement,
 } from "../dist/index.js";
 
@@ -124,7 +125,27 @@ test("the books' accounts are classed from their names, and every class can be c
   assert.equal(defaultTrustIncomeClass({ name: "Rent received" }), "business");
   assert.equal(defaultExpensePlacement({ name: "Accounting fees" }), "q21");
   assert.equal(defaultExpensePlacement({ name: "Rates" }), "business");
-  assert.equal(defaultExpensePlacement({ name: "Depreciation" }), "none");
+  // What a business asset loses comes off what it earned.
+  assert.equal(defaultExpensePlacement({ name: "Depreciation" }), "business");
+  assert.equal(defaultExpensePlacement({ name: "Depreciation - rental house chattels" }), "residential");
+  // A confirmed sub-type is read before the name.
+  assert.equal(defaultExpensePlacement({ name: "Entertainment", detailType: "non_deductible_expense" }), "none");
+  // Interest is income whatever it was earned on, and a warehouse is not a house.
+  assert.equal(defaultTrustIncomeClass({ name: "Interest on loans" }), "interest");
+  assert.equal(defaultTrustIncomeClass({ name: "Loan interest received" }), "interest");
+  assert.equal(defaultTrustIncomeClass({ name: "Warehouse rent" }), "business");
+  assert.equal(defaultTrustIncomeClass({ name: "House rent" }), "residential");
+  assert.equal(defaultTrustIncomeClass({ name: "Loan repaid" }), "notIncome");
+});
+
+test("an account's treatment stays a question until somebody confirms it", () => {
+  const a = { code: "260", name: "Loan interest", amount: 100 };
+  const b = { code: "416", name: "Depreciation", amount: 50 };
+  const none = trustClassesToConfirm([a], [b], emptyTrustInputs());
+  assert.deepEqual([none.income.length, none.expenses.length], [1, 1]);
+  // Confirmed as suggested counts, as much as changed.
+  const said = trustClassesToConfirm([a], [b], { ...emptyTrustInputs(), classes: { 260: "interest" }, placements: { 416: "none" } });
+  assert.deepEqual([said.income.length, said.expenses.length], [0, 0]);
 });
 
 function sheet(inputs, t = trust, year = 2027) {

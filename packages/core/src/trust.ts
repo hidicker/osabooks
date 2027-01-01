@@ -1,6 +1,6 @@
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
-import type { Account } from "./chart.js";
+import type { Account, AccountDetailType } from "./chart.js";
 import type { PostedJournal } from "./posting.js";
 import { incomeAndExpenses } from "./ir9.js";
 import type { ManualJournal } from "./manual-journals.js";
@@ -266,14 +266,21 @@ export const TRUST_INCOME_CLASSES: readonly (readonly [TrustIncomeClass, string]
   ["other", "Other income (box 18B)"],
 ];
 
+/**
+ * The class to suggest for an income account, for a person to confirm: the
+ * return is not ready until they have (`trustClassesToConfirm`).
+ *
+ * Interest is asked first and by whole words: "Interest on loans" is income,
+ * though loan money itself is not, and a warehouse is not a house.
+ */
 export function defaultTrustIncomeClass(account: Pick<Account, "name">): TrustIncomeClass {
   const name = account.name.toLowerCase();
-  if (/capital|gain on|gifts?\b|settle|donation|bequest|loan|contribution|proceeds/.test(name)) return "notIncome";
-  if (/interest/.test(name)) return "interest";
-  if (/dividend/.test(name)) return "dividends";
-  if (/overseas|foreign/.test(name)) return "overseas";
-  if (/residential|house|flat|home/.test(name)) return "residential";
-  if (/rent|trading|sales|farm|business/.test(name)) return "business";
+  if (/\b(overseas|foreign)\b/.test(name)) return "overseas";
+  if (/\binterest\b/.test(name)) return "interest";
+  if (/\bdividends?\b/.test(name)) return "dividends";
+  if (/\b(capital|gains? on|gifts?|settled|settlements?|donations?|bequests?|loans?|contributions?|proceeds)\b/.test(name)) return "notIncome";
+  if (/\b(residential|houses?|flats?|homes?)\b/.test(name)) return "residential";
+  if (/\b(rents?|rental|trading|sales|farm|farming|business)\b/.test(name)) return "business";
   return "other";
 }
 
@@ -286,12 +293,38 @@ export const EXPENSE_PLACEMENTS: readonly (readonly [ExpensePlacement, string])[
   ["none", "Not deductible"],
 ];
 
-export function defaultExpensePlacement(account: Pick<Account, "name">): ExpensePlacement {
+/**
+ * Where to suggest an expense goes, for a person to confirm. Its confirmed
+ * sub-type decides first. Depreciation is a deduction against what the asset
+ * earns, so it goes with the income, not to "Not deductible".
+ */
+export function defaultExpensePlacement(
+  account: Pick<Account, "name"> & { detailType?: AccountDetailType | undefined },
+): ExpensePlacement {
   const name = account.name.toLowerCase();
-  if (/depreciation|private|personal|capital/.test(name)) return "none";
-  if (/trustee|account|audit|legal|bank fee|bank charge|tax|admin|general/.test(name)) return "q21";
-  if (/residential|house|flat|home/.test(name)) return "residential";
+  if (account.detailType === "non_deductible_expense") return "none";
+  const residential = /\b(residential|houses?|flats?|homes?)\b/.test(name);
+  if (account.detailType === "depreciation_expense" || /\b(depreciation|amorti[sz]ation)\b/.test(name)) return residential ? "residential" : "business";
+  if (/\b(private|personal|capital)\b/.test(name)) return "none";
+  if (/\b(trustees?|accounting|accountants?|accountancy|audit|legal|bank fees?|bank charges?|tax|admin|administration|general)\b/.test(name)) return "q21";
+  if (residential) return "residential";
   return "business";
+}
+
+/**
+ * Accounts in the year nobody has said the treatment of: what the page shows
+ * for them is a suggestion from the name, and the return is not ready until
+ * each is confirmed or changed (P4, P8).
+ */
+export function trustClassesToConfirm(
+  income: readonly AccountAmount[],
+  expenses: readonly AccountAmount[],
+  inputs: TrustInputs,
+): { income: AccountAmount[]; expenses: AccountAmount[] } {
+  return {
+    income: income.filter((a) => inputs.classes[a.code] === undefined),
+    expenses: expenses.filter((a) => inputs.placements[a.code] === undefined),
+  };
 }
 
 // ---- The year's inputs --------------------------------------------------------

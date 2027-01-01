@@ -17,6 +17,7 @@ import {
   defaultBalancePlace,
   defaultExpensePlacement,
   defaultTrustIncomeClass,
+  trustClassesToConfirm,
   emptyEntityModel,
   emptyTrust,
   incomeAndExpenses,
@@ -275,6 +276,33 @@ export function renderIr6Page(): void {
       "Say what each income account is. Money settled on the trust, capital gains and gifts are not income. Interest, dividends and overseas income go in boxes of their own on the form.",
     ),
   );
+  const suggested = (): HTMLElement => {
+    const said = document.createElement("span");
+    said.className = "field-hint";
+    said.textContent = " suggested from its name";
+    return said;
+  };
+  const toConfirm = trustClassesToConfirm(income, expenses, inputs);
+  const open = toConfirm.income.length + toConfirm.expenses.length;
+  if (open > 0) {
+    const ask = document.createElement("p");
+    ask.className = "unresolved-note";
+    ask.textContent =
+      `${open} account${open === 1 ? "'s" : "s'"} treatment is only a suggestion from its name, so this return is not ready: ` +
+      `${[...toConfirm.income, ...toConfirm.expenses].map((a) => `${a.code} ${a.name}`).join(", ")}. ` +
+      "Change any that are wrong in the two tables below, then confirm the rest. ";
+    const confirmAll = document.createElement("button");
+    confirmAll.type = "button";
+    confirmAll.textContent = "Confirm as shown";
+    confirmAll.addEventListener("click", () =>
+      patch((d) => {
+        for (const a of toConfirm.income) d.classes[a.code] = defaultTrustIncomeClass(a);
+        for (const a of toConfirm.expenses) d.placements[a.code] = defaultExpensePlacement(a);
+      }, `IR6: ${open} account treatment${open === 1 ? "" : "s"} confirmed`),
+    );
+    ask.append(confirmAll);
+    body.append(ask);
+  }
   const incomeTable = document.createElement("table");
   incomeTable.className = "report-table";
   incomeTable.innerHTML = "<thead><tr><th>Account</th><th>For the year</th><th>It is</th></tr></thead>";
@@ -292,12 +320,13 @@ export function renderIr6Page(): void {
     }
     select.addEventListener("change", () =>
       patch((d) => {
-        if (select.value === defaultTrustIncomeClass(a)) delete d.classes[a.code];
-        else d.classes[a.code] = select.value as TrustIncomeClass;
+        // Kept though it is what was suggested: choosing it is confirming it.
+        d.classes[a.code] = select.value as TrustIncomeClass;
       }, `IR6: ${a.name}`),
     );
     const cell = document.createElement("td");
     cell.append(select);
+    if (inputs.classes[a.code] === undefined) cell.append(suggested());
     tr.append(nameCell(`${a.code} ${a.name}`), amountCell(money(a.amount)), cell);
     ibody.append(tr);
   }
@@ -328,12 +357,12 @@ export function renderIr6Page(): void {
     }
     select.addEventListener("change", () =>
       patch((d) => {
-        if (select.value === defaultExpensePlacement(a)) delete d.placements[a.code];
-        else d.placements[a.code] = select.value as ExpensePlacement;
+        d.placements[a.code] = select.value as ExpensePlacement;
       }, `IR6: ${a.name}`),
     );
     const cell = document.createElement("td");
     cell.append(select);
+    if (inputs.placements[a.code] === undefined) cell.append(suggested());
     tr.append(nameCell(`${a.code} ${a.name}`), amountCell(money(a.amount)), cell);
     cbody.append(tr);
   }
@@ -718,6 +747,8 @@ export function renderIr6Page(): void {
       whereInMyir: "In myIR: Income Tax -> File IR6 return",
       wholeDollars: false,
       hideZeroByDefault: true,
+      unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
+      toAnswer: open === 0 ? [] : [`${open} account treatment${open === 1 ? "" : "s"} still only suggested, on the IR6 page`],
       rows: copyRows,
     });
   });

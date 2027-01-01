@@ -1,6 +1,7 @@
+import { holderIrdInput } from "./holder-ird.js";
 import { unconfirmedFor, unconfirmedWarning } from "./grants-page.js";
 import { redraw } from "../app.js";
-import { bookYears, postedJournals, record, saveEntities } from "../books.js";
+import { bookYears, postedJournals, record } from "../books.js";
 import { $, state } from "../state.js";
 import { savePart } from "../store.js";
 import { amountCell, download, nameCell, note } from "../ui.js";
@@ -351,27 +352,7 @@ export function renderIr7Page(): void {
     const tb = document.createElement("tbody");
     for (const h of holders) {
       const tr = document.createElement("tr");
-      const input = document.createElement("input");
-      input.type = "text";
-      input.value = h.irdNumber ?? "";
-      input.placeholder = "IRD number";
-      input.addEventListener("change", () => {
-        const live = state.ledger.entities ?? emptyEntityModel();
-        void saveEntities(
-          {
-            ...live,
-            entities: live.entities.map((e) => {
-              if (e.id !== entity.id) return e;
-              const held = { ...(e.holderIrd ?? {}) };
-              if (input.value.trim() === "") delete held[h.name];
-              else held[h.name] = input.value.trim();
-              const { holderIrd: _gone, ...rest } = e;
-              return Object.keys(held).length > 0 ? { ...rest, holderIrd: held } : rest;
-            }),
-          },
-          `${entity.name}: IRD number of ${h.name}`,
-        ).then(() => redraw("ir7"));
-      });
+      const input = holderIrdInput(entity.id, h.name, () => redraw("ir7"));
       const cell = document.createElement("td");
       cell.append(input);
       const dateCell = (which: "from" | "to"): HTMLTableCellElement => {
@@ -465,6 +446,7 @@ export function renderIr7Page(): void {
       whereInMyir: "In myIR: Income Tax -> File IR7 return",
       wholeDollars: false,
       hideZeroByDefault: true,
+      unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
       rows: copyRows,
     });
   });

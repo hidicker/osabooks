@@ -1,7 +1,7 @@
 import { isCostType, isIncomeType } from "./account-types.js";
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
-import type { Account } from "./chart.js";
+import type { Account, AccountDetailType } from "./chart.js";
 import type { PostedJournal } from "./posting.js";
 import { individualTax } from "./trust.js";
 
@@ -63,6 +63,8 @@ export interface AccountAmount {
   name: string;
   /** Income, as a positive amount for money earned; expense, as a positive amount for money spent. */
   amount: Cents;
+  /** The account's confirmed sub-type, where it has one. */
+  detailType?: AccountDetailType | undefined;
 }
 
 /** The year's income and expense accounts, from every posting in it. */
@@ -86,10 +88,11 @@ export function incomeAndExpenses(options: {
     const sum = totals.get(code);
     if (code === "" || sum === undefined || sum === 0) continue;
     if (options.only !== undefined && !options.only(account)) continue;
+    const sub = account.detailType !== undefined ? { detailType: account.detailType } : {};
     // By the one list of types: guessed from words, Unpaid Expense Claims --
     // a liability -- was counted among the expenses.
-    if (isIncomeType(account.type)) income.push({ code, name: account.name, amount: -sum as Cents });
-    else if (isCostType(account.type)) expenses.push({ code, name: account.name, amount: sum as Cents });
+    if (isIncomeType(account.type)) income.push({ code, name: account.name, amount: -sum as Cents, ...sub });
+    else if (isCostType(account.type)) expenses.push({ code, name: account.name, amount: sum as Cents, ...sub });
   }
   return { income, expenses };
 }

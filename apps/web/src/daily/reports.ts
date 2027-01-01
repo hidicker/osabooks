@@ -1,3 +1,4 @@
+import { unconfirmedFor } from "./grants-page.js";
 import { isCostType, isIncomeType, isProfitAndLossType, canonicalType } from "@nzosa/core";
 import { renderAuRentalSchedule, renderAuTax, renderBas, renderContractors, renderKrBusiness, renderKrRental, renderKrTax, renderKrVat, renderScheduleC, renderBudgetVsActual, renderProfitByClass, renderProfitByJob, renderPayrollTax, renderSalesTax, renderScheduleE, renderUsTax } from "./country-reports.js";
 import { attachmentsControl } from "./attachments-ui.js";
@@ -1845,6 +1846,7 @@ function renderIr10(body: HTMLElement, year: number): void {
       whereInMyir: "In myIR: Income Tax -> File IR4 / IR3 -> Financial statements summary (IR10)",
       wholeDollars: true,
       hideZeroByDefault: true,
+      unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
       rows,
     });
   });
@@ -4395,6 +4397,7 @@ function renderGstBoxes(body: HTMLElement, result: GstReturnResult, money: (cent
       whereInMyir: "In myIR: GST -> File return",
       wholeDollars: false,
       hideZeroByDefault: false,
+      unconfirmed: confirmedVarianceInput({ from: result.period.from, to: result.period.to }).unconfirmedCount,
       rows,
     });
   });
@@ -4776,6 +4779,7 @@ function renderRentalSchedules(body: HTMLElement, year: number): void {
         whereInMyir: "In myIR: Income Tax -> Rental property details (IR3R)",
         wholeDollars: false,
         hideZeroByDefault: true,
+        unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
         rows,
       });
     });

@@ -1,3 +1,4 @@
+import { holderIrdInput } from "./holder-ird.js";
 import { unconfirmedFor, unconfirmedWarning } from "./grants-page.js";
 import { redraw, showPage } from "../app.js";
 import { bookYears, depreciationWaiting, depreciationWaitingSaid, postedJournals, provisionalInstalmentCount, provisionalInstalmentsSaid, record, yearEndWaiting } from "../books.js";
@@ -440,7 +441,7 @@ export function renderIr4Page(): void {
       const mine = inputs.shareholders?.[h.name];
       tr.append(
         nameCell(h.name),
-        nameCell(entity.holderIrd?.[h.name] ?? "Not recorded"),
+        cell(holderIrdInput(entity.id, h.name, () => redraw("ir4"))),
         cell(dollarsBox(mine?.remuneration, (v) => set("remuneration", v))),
         cell(dollarsBox(mine?.aimCredits, (v) => set("aimCredits", v))),
         cell(dollarsBox(mine?.loans, (v) => set("loans", v))),
@@ -455,7 +456,7 @@ export function renderIr4Page(): void {
     if (missing.length > 0) {
       const say = note(
         `The return needs each shareholder's IRD number, and none is recorded for ${missing.join(" and ")}. ` +
-          `Add ${missing.length === 1 ? "it" : "them"} in ${entity.name}'s Settings, on Entities & accounts.`,
+          `Add ${missing.length === 1 ? "it" : "them"} here, or in ${entity.name}'s Settings on Entities & accounts.`,
       );
       say.classList.add("journal-out");
       body.append(say);
@@ -593,6 +594,7 @@ export function renderIr4Page(): void {
       whereInMyir: "In myIR: Income Tax -> File IR4 return",
       wholeDollars: false,
       hideZeroByDefault: true,
+      unconfirmed: unconfirmedFor(entity, taxYearStart(year), taxYearEnd(year)),
       rows,
     });
   });
