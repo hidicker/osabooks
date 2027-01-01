@@ -1,4 +1,5 @@
-import { depreciationSchedule } from "./assets.js";
+import { isNoDepreciation } from "./asset-register.js";
+import { depreciationSchedule, isFullAtPurchase } from "./assets.js";
 import type { FixedAsset } from "./assets.js";
 import type { Account } from "./chart.js";
 import { financialYear, financialYearOf } from "./dates.js";
@@ -69,6 +70,77 @@ export function bestAccountMatch(
   return chosen;
 }
 
+/** One of the three accounts an asset posts to. */
+export type AssetAccountRole = "cost" | "expense" | "accumulated";
+
+export interface AssetAccounts {
+  cost?: Account;
+  expense?: Account;
+  accumulated?: Account;
+  /** The ones it needs and has not been given. Only for an asset that says whose it is. */
+  missing: AssetAccountRole[];
+}
+
+/**
+ * The accounts one asset posts to.
+ *
+ * An asset that says whose it is posts only to the accounts saved on it. One
+ * that does not is matched by its type's name, as all were before: two
+ * entities with a type of the same name then share one entity's accounts,
+ * which is why the asset page asks whose each is.
+ */
+export function assetAccounts(
+  asset: FixedAsset,
+  chart: readonly Account[],
+  expenseFor?: (type: string) => string | undefined,
+): AssetAccounts {
+  const coded = (code: string | undefined): Account | undefined =>
+    code === undefined || code.trim() === "" ? undefined : chart.find((a) => a.code.trim() === code.trim());
+  let cost = coded(asset.assetAccountCode);
+  let accumulated = coded(asset.accumulatedDepreciationAccountCode);
+  let expense = coded(asset.depreciationAccountCode);
+  const missing: AssetAccountRole[] = [];
+  if (asset.entityId !== undefined) {
+    const depreciates = !isNoDepreciation(asset.method) && !isFullAtPurchase(asset.method);
+    if (cost === undefined) missing.push("cost");
+    if (depreciates && expense === undefined) missing.push("expense");
+    if (depreciates && accumulated === undefined) missing.push("accumulated");
+  } else {
+    const contras = chart.filter((a) => /accumulated depreciation/i.test(a.name));
+    const named = chart.filter((a) => /^depreciation$/i.test(a.name.trim()));
+    const ending = (code: string): string => code.replace(/^[0-9]+/, "");
+    cost ??= bestAccountMatch(
+      chart.filter((a) => /fixed asset/i.test(a.type) && !/accumulated depreciation/i.test(a.name)),
+      asset.type,
+    );
+    accumulated ??= bestAccountMatch(contras, asset.type);
+    // The type's own expense account where one was chosen; otherwise the
+    // Depreciation account of the asset's entity -- the one whose code ends
+    // as the contra's does (416KC beside 711KC) -- or the first there is.
+    const beside = accumulated;
+    expense ??=
+      coded(expenseFor?.(asset.type)) ??
+      (beside === undefined ? undefined : named.find((a) => ending(a.code) === ending(beside.code))) ??
+      named[0];
+  }
+  return {
+    ...(cost !== undefined ? { cost } : {}),
+    ...(expense !== undefined ? { expense } : {}),
+    ...(accumulated !== undefined ? { accumulated } : {}),
+    missing,
+  };
+}
+
+/** Assets nothing is posted for, because an account they need is not in the chart. */
+export function assetsWithoutAccounts(
+  assets: readonly FixedAsset[],
+  chart: readonly Account[],
+): { asset: FixedAsset; missing: AssetAccountRole[] }[] {
+  return assets
+    .map((asset) => ({ asset, missing: assetAccounts(asset, chart).missing }))
+    .filter((one) => one.missing.length > 0);
+}
+
 /**
  * The years depreciation is posted for: every year from the first the bank
  * lines reach through the year today falls in.
@@ -98,39 +170,51 @@ export function depreciationJournals(options: DepreciationJournalsOptions): Post
 
   const yearEnd = options.yearEnd ?? {};
   const years = [...depreciationYears(transactions, options.today, yearEnd)].sort((a, b) => a - b);
-  const accumulated = chart.filter((a) => /accumulated depreciation/i.test(a.name));
-  const named = chart.filter((a) => /^depreciation$/i.test(a.name.trim()));
-  const ending = (code: string): string => code.replace(/^[0-9]+/, "");
 
-  const post = (type: string, amount: number, date: string): PostedJournal => {
-    // Prefer explicit account codes stored on the asset (Principle P4 — no fuzzy drift).
-    const sample = assets.find((a) => a.type === type && (a.accumulatedDepreciationAccountCode || a.depreciationAccountCode));
-    const explicitContra = sample?.accumulatedDepreciationAccountCode
-      ? chart.find((a) => a.code === sample.accumulatedDepreciationAccountCode)
-      : undefined;
-    const contra = explicitContra ?? bestAccountMatch(accumulated, type);
-    // The type's own expense account where one was chosen; otherwise the
-    // Depreciation account of the asset's entity -- the one whose code ends
-    // as the contra's does (416KC beside 711KC) -- or the first there is.
-    const chosen = sample?.depreciationAccountCode ?? options.expenseFor?.(type);
-    const expense =
-      (chosen === undefined ? undefined : chart.find((a) => a.code === chosen)) ??
-      (contra === undefined ? undefined : named.find((a) => ending(a.code) === ending(contra.code))) ??
-      named[0];
+  // Each asset's own accounts, and one charge for those of a type that share
+  // them. By type alone, two entities' vans were one charge, to the first.
+  interface Group {
+    type: string;
+    accounts: AssetAccounts;
+  }
+  const groups = new Map<string, Group>();
+  const groupOf = new Map<FixedAsset, string>();
+  for (const asset of assets) {
+    const accounts = assetAccounts(asset, chart, options.expenseFor);
+    // Nothing is posted for an asset with an account missing: `missing` says which.
+    if (accounts.missing.length > 0) continue;
+    const key = [asset.type, accounts.expense?.code ?? "", accounts.accumulated?.code ?? ""].join("\u0000");
+    groupOf.set(asset, key);
+    if (!groups.has(key)) groups.set(key, { type: asset.type, accounts });
+  }
+
+  const post = (key: string, amount: number, date: string): PostedJournal => {
+    const { type, accounts } = groups.get(key)!;
     return postDepreciation({
       name: type,
-      expenseCode: expense?.code ?? options.fallbackExpenseCode ?? "416",
-      expenseName: expense?.name ?? "Depreciation",
-      accumulatedCode: contra?.code ?? "",
-      accumulatedName: contra?.name ?? `Less Accumulated Depreciation — ${type}`,
+      expenseCode: accounts.expense?.code ?? options.fallbackExpenseCode ?? "416",
+      expenseName: accounts.expense?.name ?? "Depreciation",
+      accumulatedCode: accounts.accumulated?.code ?? "",
+      accumulatedName: accounts.accumulated?.name ?? `Less Accumulated Depreciation — ${type}`,
       amount,
       date,
     });
   };
-  const byType = (to: string, year: number): Map<string, number> =>
-    new Map(
-      depreciationSchedule(assets, { from: financialYear(year, yearEnd).from, to }, { byDays: options.byDays === true }).byType.map((g) => [g.type, g.depreciation]),
+  const charged = (to: string, year: number): Map<string, number> => {
+    const totals = new Map<string, number>();
+    const schedule = depreciationSchedule(
+      assets,
+      { from: financialYear(year, yearEnd).from, to },
+      { byDays: options.byDays === true },
     );
+    for (const group of schedule.byType) {
+      for (const row of group.rows) {
+        const key = groupOf.get(row.asset);
+        if (key !== undefined) totals.set(key, (totals.get(key) ?? 0) + row.depreciation);
+      }
+    }
+    return totals;
+  };
 
   const out: PostedJournal[] = [];
   const current = options.today === undefined ? null : financialYearOf(options.today as never, yearEnd);
@@ -151,18 +235,18 @@ export function depreciationJournals(options: DepreciationJournalsOptions): Post
       const points = [...new Set([...monthEndsOfYear(span.from).filter((end) => end < options.today!), ...disposals])].sort();
       let before = new Map<string, number>();
       for (const end of points) {
-        const now = byType(end, year);
-        for (const type of new Set([...now.keys(), ...before.keys()])) {
-          const change = (now.get(type) ?? 0) - (before.get(type) ?? 0);
-          if (change !== 0) out.push(post(type, change, end));
+        const now = charged(end, year);
+        for (const key of new Set([...now.keys(), ...before.keys()])) {
+          const change = (now.get(key) ?? 0) - (before.get(key) ?? 0);
+          if (change !== 0) out.push(post(key, change, end));
         }
         before = now;
       }
       continue;
     }
     const end = financialYear(year, yearEnd).to;
-    for (const [type, amount] of byType(end, year)) {
-      if (amount !== 0) out.push(post(type, amount, end));
+    for (const [key, amount] of charged(end, year)) {
+      if (amount !== 0) out.push(post(key, amount, end));
     }
   }
   return out;

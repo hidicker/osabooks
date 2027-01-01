@@ -171,7 +171,7 @@ test("top 6 exploratory bug regressions stay fixed across router, Tier 3, year-e
   // 1. All entities filter is "" (not "all") in applyParsedRoute and Ask AI summary.
   const mainSrc = readFileSync(join(webRoot, "src", "main.ts"), "utf8");
   assert.doesNotMatch(mainSrc, /const nextEntity[\s\S]{0,160}:\s*"all"/);
-  assert.match(mainSrc, /const nextEntity[\s\S]{0,160}:\s*""/);
+  assert.match(mainSrc, /chooseEntity\(route\.params\.entity\)/);
   const askAiSrc = readFileSync(join(webRoot, "src", "ask-ai-tools.ts"), "utf8");
   assert.match(askAiSrc, /state\.entityFilter === "" \? "All entities"/);
 

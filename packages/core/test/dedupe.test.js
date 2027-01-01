@@ -274,6 +274,18 @@ test("with nothing to check it against, it is asked about rather than dropped", 
   assert.equal(entries[1].status, "review");
 });
 
+/**
+ * A line of each source before and after, so both are seen to cover the dates
+ * between, as a feed and an export of the same months do.
+ */
+const around = (one, from, to) =>
+  ["akahu", "bnz-transaction-list"].flatMap((importer, side) =>
+    [from, to].map((date, n) => ({
+      ...one, id: `${importer}-${n}`, date, amount: -(1000 + side * 10 + n), otherParty: `Edge ${side}${n}`,
+      particulars: "", code: "", reference: "", source: { importer, file: "edge", line: 90 + n },
+    })),
+  );
+
 test("a day between the two sources does not make it two transactions", () => {
   // A feed dates a transaction when it happened; a bank's own export dates it
   // when it processed. Across the real overlap that was one day for a hundred
@@ -295,14 +307,15 @@ test("a day between the two sources does not make it two transactions", () => {
     trn: "",
   };
 
-  const { kept, entries } = dedupe([
+  const lines = [
     { ...shared, id: "a", date: "2026-09-03", otherParty: "A Builder Paving Repairs 900321",
       source: { importer: "akahu", file: "feed", line: 1 } },
     { ...shared, id: "b", date: "2026-09-04", otherParty: "Lou",
       source: { importer: "bnz-transaction-list", file: "x.csv", line: 9 } },
-  ]);
+  ];
+  const { kept, entries } = dedupe([...lines, ...around(shared, "2026-08-20", "2026-09-20")]);
 
-  assert.equal(kept.length, 1);
+  assert.equal(kept.length, 1 + 4);
   assert.equal(entries[1].status, "duplicate");
   assert.match(entries[1].reason, /dated 2026-09-03 there and 2026-09-04 here/);
 });
@@ -340,9 +353,10 @@ test("with no reference, the payee settles it when the pair is the only one near
   const { kept, entries } = dedupe([
     bare({ id: "a", date: "2026-07-12", source: { importer: "akahu", file: "feed", line: 1 } }),
     bare({ id: "b", date: "2026-07-13", source: { importer: "bnz-transaction-list", file: "x.csv", line: 9 } }),
+    ...around(bare({}), "2026-07-01", "2026-07-31"),
   ]);
 
-  assert.equal(kept.length, 1);
+  assert.equal(kept.length, 1 + 4);
   assert.equal(entries[1].status, "duplicate");
   assert.match(entries[1].reason, /the only one of its kind in either source/);
 });
@@ -432,4 +446,91 @@ test("rows alike in Xero's export are each a transaction Xero holds: kept, not a
   // The same export loaded again is still the same rows.
   const reloaded = dedupe([purchase, again, third, { ...purchase, source: { ...xero, file: "again.xlsx" } }]);
   assert.equal(reloaded.stats.duplicate, 1);
+});
+
+// One line answers for one line. A rent line held from one source once
+// absorbed every later payment of it within five days from another.
+
+const rent = (id, date, importer, extra = {}) =>
+  bare({
+    id, date, amount: -10000, particulars: "Flat 2", code: "Rent", reference: "", otherParty: importer === "akahu" ? "Landlord" : "LANDLORD LTD",
+    source: { importer, file: `${importer}.csv`, line: Number(date.slice(8)) }, ...extra,
+  });
+const FEED = "akahu";
+const FILE = "bnz-transaction-list";
+const MONTH = around(rent("x", "2026-06-01", FEED), "2026-05-01", "2026-06-30");
+const statusOf = (result, id) => result.entries.find((e) => e.transaction.id === id).status;
+const ids = (result) => result.kept.map((t) => t.id).filter((id) => !/-\d$/.test(id));
+
+test("one payment in one source does not absorb two in the other", () => {
+  const result = dedupe([
+    rent("f1", "2026-06-01", FEED), rent("x4", "2026-06-04", FILE), rent("x5", "2026-06-05", FILE), ...MONTH,
+  ]);
+  assert.deepEqual(ids(result), ["f1", "x4", "x5"], "all three kept until somebody says");
+  assert.equal(statusOf(result, "x4"), "review", "the nearest is asked about");
+  assert.equal(statusOf(result, "x5"), "unique");
+  assert.deepEqual(result.setAside, []);
+});
+
+test("both sources holding every payment leaves one of each", () => {
+  const result = dedupe([
+    rent("f1", "2026-06-01", FEED), rent("f4", "2026-06-04", FEED),
+    rent("x2", "2026-06-02", FILE), rent("x5", "2026-06-05", FILE), ...MONTH,
+  ]);
+  assert.deepEqual(ids(result), ["f1", "f4"]);
+  assert.deepEqual(result.setAside.map((s) => [s.transaction.id, s.duplicateOf]), [["x2", "f1"], ["x5", "f4"]]);
+});
+
+test("where one source stops before the other starts, it is asked about", () => {
+  const result = dedupe([rent("f1", "2026-06-01", FEED), rent("x4", "2026-06-04", FILE)]);
+  assert.deepEqual(ids(result), ["f1", "x4"]);
+  assert.equal(statusOf(result, "x4"), "review");
+  assert.match(result.entries[1].reason, /only one of them covers both dates/);
+});
+
+test("a line that has already answered for one does not answer for the next import's", () => {
+  const first = dedupe([rent("f1", "2026-06-01", FEED), ...MONTH, rent("x1", "2026-06-01", FILE)]);
+  assert.deepEqual(ids(first), ["f1"]);
+  const second = dedupe([...first.kept, rent("x4", "2026-06-04", FILE)], { setAside: first.setAside });
+  assert.deepEqual(ids(second), ["f1", "x4"], "a second payment, not the first again");
+  assert.equal(statusOf(second, "x4"), "unique");
+  // The same file again: the line set aside stays so, and is not listed twice.
+  const again = dedupe([...second.kept, rent("x1", "2026-06-01", FILE)], { setAside: first.setAside });
+  assert.deepEqual(ids(again), ["f1", "x4"]);
+  assert.deepEqual(again.setAside, []);
+});
+
+test("a line set aside comes back in when the one kept for it has gone", () => {
+  const aside = [{ transaction: rent("x1", "2026-06-01", FILE), duplicateOf: "f1", reason: "" }];
+  const result = dedupe([...MONTH, rent("x1", "2026-06-01", FILE)], { setAside: aside });
+  assert.deepEqual(ids(result), ["x1"]);
+});
+
+test("a line already in the books is asked about, never left out", () => {
+  const lines = [rent("f1", "2026-06-01", FEED), rent("x1", "2026-06-01", FILE), ...MONTH];
+  const result = dedupe(lines, { held: new Set(lines.map((t) => t.id)) });
+  assert.equal(result.kept.length, lines.length);
+  assert.equal(statusOf(result, "x1"), "review");
+});
+
+test("three sources of one payment leave one", () => {
+  const third = "xero-bank";
+  const edges = MONTH.slice(0, 2).map((t, n) => ({ ...t, id: `third-${n}`, amount: -(5000 + n), source: { ...t.source, importer: third } }));
+  const result = dedupe([
+    rent("f2", "2026-06-02", FEED), rent("x3", "2026-06-03", FILE), rent("z3", "2026-06-03", third, { trn: "9" }), ...MONTH, ...edges,
+  ]);
+  assert.deepEqual(ids(result), ["f2"]);
+  assert.deepEqual([...new Set(result.setAside.map((s) => s.duplicateOf))], ["f2"]);
+});
+
+test("a copy identical in every field takes up the line it matched too", () => {
+  const same = { otherParty: "Landlord" };
+  const now = [rent("f1", "2026-06-01", FEED), rent("f1", "2026-06-01", FILE, same), ...MONTH];
+  const together = dedupe([...now, rent("x4", "2026-06-04", FILE)]);
+  assert.deepEqual(ids(together), ["f1", "x4"]);
+  const first = dedupe(now);
+  assert.deepEqual(ids(first), ["f1"]);
+  const later = dedupe([...first.kept, rent("x4", "2026-06-04", FILE)], { setAside: first.setAside });
+  assert.deepEqual(ids(later), ["f1", "x4"]);
+  assert.equal(dedupe(now, { setAside: first.setAside }).setAside.length, 0, "recorded once");
 });

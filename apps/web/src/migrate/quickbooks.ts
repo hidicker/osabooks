@@ -1,6 +1,6 @@
 import { isGnuCashTransactions, isMyobJournal, parseGnuCashBooks, parseMyobBooks, localToday } from "@nzosa/core";
 import { applyDueDates, isIif, isQuickBooksExportJournal, isQuickBooksDesktopDetail, parseQuickBooksDesktopDetailBooks, isQuickBooksTrialBalance, parseQuickBooksTrialBalance, trialBalance, isSlowBooksLedger, mergeContacts, parseDueDates, parseProductList, parseContactList, parseIifBooks, parseSlowBooksBooks, parseQuickBooksBooks, parseQuickBooksLedger, quickBooksChartFrom, splitPartId } from "@nzosa/core";
-import type { Item, ManualJournal, SplitPart } from "@nzosa/core";
+import type { Item, ManualJournal, QuickBooksOwing, SplitPart } from "@nzosa/core";
 import { asCsvText, hasCoding, postedJournals, reconcileRows, record, reclassify, saveManualJournals } from "../books.js";
 import { booksCountry, booksCurrency, booksMoney } from "../country.js";
 import { addTransactions } from "../daily/bank-import.js";
@@ -190,9 +190,12 @@ export async function loadQuickBooksBankLines(file: File): Promise<string> {
 
   // Journals, replacing the last drop's rather than adding to them.
   let journalCount = 0;
-  if (books.journals.length > 0) {
-    // Named for where they came from, which the journal says on its page.
-    const source = gnucash ? "GnuCash" : myob ? "MYOB" : SOURCE;
+  // Named for where they came from, which the journal says on its page.
+  const source = gnucash ? "GnuCash" : myob ? "MYOB" : SOURCE;
+  // Also when every journal of the last drop is a document in this one: left
+  // behind, they would count a charge twice.
+  const replacing = books.invoices.length > 0 && (state.ledger.manualJournals ?? []).some((j) => j.source === source);
+  if (books.journals.length > 0 || replacing) {
     const keep = (state.ledger.manualJournals ?? []).filter((j) => j.source !== source);
     const made: ManualJournal[] = books.journals.map((j, i) => ({
       id: `${gnucash ? "gnucash" : myob ? "myob" : "qb"}${i + 1}`,
@@ -224,7 +227,25 @@ export async function loadQuickBooksBankLines(file: File): Promise<string> {
     (classCount > 0 ? `, ${classCount} given a class` : "") +
     (itemCount > 0 ? `, ${itemCount} products and services` : "") +
     "." +
-    verified
+    verified +
+    owingNote(books.owing)
+  );
+}
+
+/**
+ * Where the invoices and bills do not come to what the file says is owed,
+ * name by name, so it is looked at now rather than found when chasing a debt.
+ */
+function owingNote(owing: readonly QuickBooksOwing[]): string {
+  if (owing.length === 0) return "";
+  const said = owing.slice(0, 5).map((one) => {
+    const who = one.name === "" ? (one.sales ? "receivables with no customer named" : "payables with no vendor named") : one.name;
+    return `${who}: the file says ${booksMoney(one.quickBooks)}, ${one.sales ? "invoices" : "bills"} here ${booksMoney(one.documents)}`;
+  });
+  const more = owing.length - said.length;
+  return (
+    ` Check what is owed, as it differs from the file for ${owing.length === 1 ? "one name" : `${owing.length} names`} ` +
+    `(usually a refund, or a credit not yet applied). ${said.join("; ")}${more > 0 ? `; and ${more} more` : ""}.`
   );
 }
 

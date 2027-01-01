@@ -13,7 +13,9 @@ import { isRegisterEntry } from "./register.js";
  * expense from a tax return, and a missed duplicate double-counts income.
  *
  * So this stage never deletes. It classifies, and everything uncertain is
- * surfaced for a human to decide.
+ * surfaced for a human to decide. A line it is sure enough of to leave out is
+ * handed back in `setAside`, for the caller to keep where it can be seen and
+ * brought back.
  */
 
 /**
@@ -150,11 +152,32 @@ export interface DedupeEntry {
   duplicateOf?: string;
 }
 
+/**
+ * A line left out because another source had already brought it.
+ *
+ * Kept whole rather than as an id, for two reasons: it can be shown and put
+ * back, and it is what says the line it matched is spoken for. Without the
+ * second, one payment held from the feed absorbed every later one like it,
+ * an import at a time.
+ */
+export interface SetAsideLine {
+  transaction: Transaction;
+  /**
+   * Id of the line kept in its place. The same id as the line's own where the
+   * two sources agreed in every field: there is nothing to bring back then,
+   * but the line kept is still spoken for.
+   */
+  duplicateOf: string;
+  reason: string;
+}
+
 export interface DedupeResult {
   /** Transactions to carry forward: everything not classified as `duplicate`. */
   kept: Transaction[];
   /** One entry per input transaction, in input order. */
   entries: DedupeEntry[];
+  /** Lines left out as another source's copy, and not already set aside. */
+  setAside: SetAsideLine[];
   stats: {
     total: number;
     unique: number;
@@ -179,6 +202,168 @@ export interface DedupeOptions {
    * to match on. Set to 0 to disable.
    */
   adjacentDays?: number;
+  /** Lines set aside before now. Each still takes up the line it matched. */
+  setAside?: readonly SetAsideLine[];
+  /**
+   * Ids of lines already in the books. One is asked about, never left out on a
+   * match between two sources: it has been counted, and may have been coded.
+   */
+  held?: ReadonlySet<string>;
+}
+
+interface CrossPair {
+  keeper: Transaction;
+  /** Whether it can be left out without asking. */
+  certain: boolean;
+  /** Why not, as the end of a sentence, when it cannot. */
+  doubt: string;
+}
+
+/** Which route a line came by. Books made elsewhere may hold lines that do not say. */
+const importerOf = (t: Transaction): string => (t.source as Transaction["source"] | undefined)?.importer ?? "";
+
+const samePayee = (a: Transaction, b: Transaction): boolean => payeeKey(a) === payeeKey(b);
+
+/**
+ * Which lines are another source's copy of an earlier one, paired one to one.
+ *
+ * One payment can only be one payment: a line kept from the feed answers for
+ * one line of a file, and three rents of 100.00 in a week stay three. Nearest
+ * dates are paired first, and the earlier line in the list is the one kept.
+ *
+ * A pair is certain only when nothing else could explain it:
+ *  - there is something in common besides an amount on a day;
+ *  - no line like them nearby, in either source, is left without a partner;
+ *  - both sources reach both dates. A file that ends on the 1st and a feed
+ *    that starts on the 4th cannot show whether there was one payment or two.
+ */
+function pairSources(
+  lines: readonly Transaction[],
+  settled: readonly SetAsideLine[],
+  isAllowed: (transaction: Transaction) => boolean,
+): Map<Transaction, CrossPair> {
+  const all = [...lines, ...settled.map((one) => one.transaction)];
+  const near = (a: Transaction, b: Transaction): boolean =>
+    Math.abs(daysBetween(a.date, b.date)) <= CROSS_SOURCE_DAYS;
+
+  // The dates each source covers on each account.
+  const reach = new Map<string, { from: string; to: string }>();
+  const reachKey = (t: Transaction): string => `${importerOf(t)}${SEP}${t.account}`;
+  for (const t of all) {
+    const held = reach.get(reachKey(t));
+    if (held === undefined) reach.set(reachKey(t), { from: t.date, to: t.date });
+    else {
+      if (t.date < held.from) held.from = t.date;
+      if (t.date > held.to) held.to = t.date;
+    }
+  }
+  const reaches = (source: Transaction, date: string): boolean => {
+    const held = reach.get(reachKey(source));
+    return held !== undefined && held.from <= date && date <= held.to;
+  };
+
+  const groups = new Map<string, Transaction[]>();
+  for (const t of all) pushAdjacent(groups, crossSourceKey(t), t);
+
+  const byId = new Map(lines.map((t) => [t.id, t]));
+  const keeperOf = new Map<Transaction, Transaction>();
+  /** The sources each kept line already answers for, its own among them. */
+  const takenBy = new Map<Transaction, Set<string>>();
+  const taken = (t: Transaction): Set<string> => {
+    let set = takenBy.get(t);
+    if (set === undefined) takenBy.set(t, (set = new Set([importerOf(t)])));
+    return set;
+  };
+  const root = (t: Transaction): Transaction => {
+    let at = t;
+    for (let next = keeperOf.get(at); next !== undefined; next = keeperOf.get(at)) at = next;
+    return at;
+  };
+  for (const one of settled) {
+    const keeper = byId.get(one.duplicateOf);
+    if (keeper === undefined) continue;
+    keeperOf.set(one.transaction, keeper);
+    taken(keeper).add(importerOf(one.transaction));
+  }
+
+  const position = new Map(lines.map((t, index) => [t, index]));
+  const pairs = new Map<Transaction, CrossPair>();
+  for (const group of groups.values()) {
+    const here = group.filter((t) => position.has(t)).sort((a, b) => a.date.localeCompare(b.date));
+    if (here.length < 2) continue;
+
+    const candidates: { first: Transaction; second: Transaction; gap: number; payee: number }[] = [];
+    for (let i = 0; i < here.length; i += 1) {
+      for (let j = i + 1; j < here.length; j += 1) {
+        const a = here[i]!;
+        const b = here[j]!;
+        if (!near(a, b)) break;
+        if (importerOf(a) === importerOf(b)) continue;
+        const [first, second] = position.get(a)! < position.get(b)! ? [a, b] : [b, a];
+        if (isAllowed(second)) continue;
+        candidates.push({
+          first,
+          second,
+          gap: Math.abs(daysBetween(a.date, b.date)),
+          payee: samePayee(a, b) ? 0 : 1,
+        });
+      }
+    }
+    const told = `${here[0]!.particulars}${here[0]!.code}${here[0]!.reference}`.trim() !== "";
+    candidates.sort(
+      (a, b) =>
+        // With nothing but an amount to go on, the payee says more than the day.
+        (told ? 0 : a.payee - b.payee) ||
+        a.gap - b.gap ||
+        a.payee - b.payee ||
+        position.get(a.second)! - position.get(b.second)! ||
+        position.get(a.first)! - position.get(b.first)!,
+    );
+
+    const made: { first: Transaction; second: Transaction }[] = [];
+    for (const { first, second } of candidates) {
+      if (keeperOf.has(second)) continue;
+      const keeper = root(first);
+      if (keeper === second || (position.get(keeper) ?? 0) > position.get(second)!) continue;
+      const has = taken(keeper);
+      const brings = taken(second);
+      if ([...brings].some((source) => has.has(source))) continue;
+      for (const source of brings) has.add(source);
+      keeperOf.set(second, keeper);
+      made.push({ first, second });
+    }
+
+    for (const { first, second } of made) {
+      const keeper = root(first);
+      // A line nearby with no partner could be the real other half of this
+      // pair, so which of them is the copy is not known.
+      const rival = group.some((t) => {
+        if (t === first || t === second) return false;
+        if (!told && !samePayee(t, second)) return false;
+        const source = importerOf(t);
+        const other = source === importerOf(first) ? second : source === importerOf(second) ? first : null;
+        if (other === null || !near(t, other)) return false;
+        // With no reference, even a partnered pair beside this one is doubt:
+        // nothing but the day says which goes with which.
+        if (!told) return true;
+        return !taken(root(t)).has(importerOf(other));
+      });
+      const covered = reaches(first, second.date) && reaches(second, first.date);
+      const known = told || samePayee(first, second);
+      pairs.set(second, {
+        keeper,
+        certain: known && covered && !rival,
+        doubt: !known
+          ? "there is no reference to check it against"
+          : rival
+            ? told
+              ? "there is another like it within a few days that only one of them has, so they may be separate payments"
+              : "there is no reference to check it against and more than one like it nearby"
+            : "only one of them covers both dates, so they may be two payments",
+      });
+    }
+  }
+  return pairs;
 }
 
 /**
@@ -203,18 +388,60 @@ export function dedupe(
   const seenStrict = new Map<string, Transaction>();
   const seenLoose = new Map<string, Transaction>();
   const seenAdjacent = new Map<string, Transaction[]>();
-  const seenCross = new Map<string, Transaction[]>();
+  const isAllowed = (transaction: Transaction): boolean => legitimate.has(bare(dedupeKey(transaction)));
 
-  // Everything of the same account, amount and payee, indexed before the pass
-  // begins. Deciding whether a pair is the only one of its kind needs to see
-  // what comes after it as well as what came before.
-  const byPayee = new Map<string, Transaction[]>();
+  // Lines set aside before, whose kept line is still here. Where it has gone,
+  // nothing stands for the payment any more, so it may come in again.
+  const present = new Set(transactions.map((t) => t.id));
+  const before = options.setAside ?? [];
+  const identical = (one: SetAsideLine): boolean => one.transaction.id === one.duplicateOf;
+  const asideById = new Map(before.filter((one) => !identical(one)).map((one) => [one.transaction.id, one]));
+  const standing = (one: SetAsideLine): boolean => {
+    const seen = new Set<string>();
+    for (let id = one.duplicateOf; !seen.has(id); ) {
+      seen.add(id);
+      if (present.has(id) && !asideById.has(id)) return true;
+      const next = asideById.get(id);
+      if (next === undefined) return false;
+      id = next.duplicateOf;
+    }
+    return false;
+  };
+  const keeperId = (one: SetAsideLine): string => {
+    let id = one.duplicateOf;
+    for (let next = asideById.get(id); next !== undefined; next = asideById.get(id)) id = next.duplicateOf;
+    return id;
+  };
+  const settled = before
+    .filter((one) => (identical(one) || !options.held?.has(one.transaction.id)) && standing(one))
+    .map((one) => ({ ...one, duplicateOf: keeperId(one) }));
+  const settledById = new Map(settled.filter((one) => !identical(one)).map((one) => [one.transaction.id, one]));
+  const setAside: SetAsideLine[] = [];
+
+  // Decided before the pass begins: whether a pair is the only one of its
+  // kind needs to see what comes after it as well as what came before.
+  const firstOf = new Map<string, Transaction>();
+  const spokenFor = new Set(settled.filter(identical).map((one) => `${importerOf(one.transaction)}${SEP}${one.transaction.id}`));
   for (const transaction of transactions) {
-    const key = payeeKey(transaction);
-    const list = byPayee.get(key);
-    if (list) list.push(transaction);
-    else byPayee.set(key, [transaction]);
+    if (settledById.has(transaction.id)) continue;
+    const key = dedupeKey(transaction);
+    const first = firstOf.get(key);
+    if (first === undefined) {
+      firstOf.set(key, transaction);
+      continue;
+    }
+    // Two sources agreeing in every field: the second is a copy, and the first
+    // has answered for it, so it cannot answer for another line as well.
+    const mark = `${importerOf(transaction)}${SEP}${first.id}`;
+    if (importerOf(transaction) === importerOf(first) || spokenFor.has(mark)) continue;
+    spokenFor.add(mark);
+    setAside.push({
+      transaction,
+      duplicateOf: first.id,
+      reason: `Identical to an earlier row from ${describeSource(first)}.`,
+    });
   }
+  const crossPairs = pairSources([...firstOf.values()], [...settled, ...setAside], isAllowed);
 
   for (const transaction of transactions) {
     const strict = dedupeKey(transaction);
@@ -225,6 +452,12 @@ export function dedupe(
     // loaded again: identical in every field, occurrence included, is the
     // same line, whatever was said about its neighbour.
     const allowed = legitimate.has(bare(strict));
+
+    const aside = settledById.get(transaction.id);
+    if (aside !== undefined) {
+      entries.push({ transaction, status: "duplicate", reason: aside.reason, duplicateOf: aside.duplicateOf });
+      continue;
+    }
 
     const strictMatch = seenStrict.get(strict);
     if (strictMatch) {
@@ -237,6 +470,17 @@ export function dedupe(
       continue;
     }
     if (!strictMatch) seenStrict.set(strict, transaction);
+
+    // The same transaction arriving from a feed and from a downloaded file,
+    // where there is nothing else it could be. First, because a pair this sure
+    // also answers the questions below.
+    const pair = crossPairs.get(transaction);
+    const sources = pair === undefined ? "" : sourceReason(pair, transaction);
+    if (pair !== undefined && pair.certain && options.held?.has(transaction.id) !== true) {
+      entries.push({ transaction, status: "duplicate", reason: sources, duplicateOf: pair.keeper.id });
+      setAside.push({ transaction, duplicateOf: pair.keeper.id, reason: sources });
+      continue;
+    }
 
     // Same transaction, different bank-assigned sequence numbers.
     const looseMatch = seenLoose.get(loose);
@@ -289,68 +533,10 @@ export function dedupe(
       }
     }
 
-    // The same transaction arriving from a feed and from a downloaded file.
-    // Only across sources: within one, the payee is reliable and the checks
-    // above have already done their work.
-    const cross = crossSourceKey(transaction);
-    const crossMatch = (seenCross.get(cross) ?? []).find(
-      (candidate) =>
-        candidate.source.importer !== transaction.source.importer &&
-        Math.abs(daysBetween(candidate.date, transaction.date)) <= CROSS_SOURCE_DAYS,
-    );
-    pushAdjacent(seenCross, cross, transaction);
-    if (crossMatch && !allowed) {
-      // How much the match is worth depends on whether there was anything to
-      // match on. With a particulars, code or reference in common as well as
-      // the account, date and amount, two independent sources agreeing is not
-      // a coincidence worth asking about. With all three empty -- an ordinary
-      // card purchase -- it is only an amount on a day, and two coffees of the
-      // same price would look exactly like this.
-      const told =
-        `${transaction.particulars}${transaction.code}${transaction.reference}`.trim() !== "";
-
-      // With no reference to go on, the payee can still settle it -- but only
-      // when the pair is the only one of its kind nearby.
-      //
-      // Two transfers to the same place for the same amount within a few days
-      // are two transfers, and one of each in two sources is one transfer seen
-      // twice. Counting both sides is what tells those apart: exactly one here
-      // and exactly one there, and there is nothing else it could be.
-      const family = byPayee.get(payeeKey(transaction)) ?? [];
-      const nearby = family.filter(
-        (candidate) => Math.abs(daysBetween(candidate.date, transaction.date)) <= CROSS_SOURCE_DAYS,
-      );
-      const onThisSide = nearby.filter(
-        (candidate) => candidate.source.importer === transaction.source.importer,
-      ).length;
-      const onThatSide = nearby.filter(
-        (candidate) => candidate.source.importer === crossMatch.source.importer,
-      ).length;
-      const onlyPair =
-        crossMatch.otherParty.toLowerCase().replace(/\s+/g, " ").trim() ===
-          transaction.otherParty.toLowerCase().replace(/\s+/g, " ").trim() &&
-        onThisSide === 1 &&
-        onThatSide === 1;
-      const when =
-        crossMatch.date === transaction.date
-          ? "same day"
-          : `dated ${crossMatch.date} there and ${transaction.date} here`;
-      entries.push({
-        transaction,
-        status: told || onlyPair ? "duplicate" : "review",
-        reason: told
-          ? `The same transaction as an earlier row from ${describeSource(crossMatch)}: ` +
-            `same account, amount and reference, ${when}. A feed dates a transaction when ` +
-            "it happened and a bank's own export when it processed."
-          : onlyPair
-            ? `The same transaction as an earlier row from ${describeSource(crossMatch)}: ` +
-              `same account, amount and payee, ${when}, and the only one of its kind in ` +
-              "either source at the time."
-            : `Matches an earlier row from ${describeSource(crossMatch)} on amount, ${when}, ` +
-              "but there is no reference to check it against and more than one like it " +
-              "nearby. Could be the same transaction from both a feed and a file.",
-        duplicateOf: crossMatch.id,
-      });
+    // And where there is something else it could be, or it is in the books
+    // already. Kept until somebody says.
+    if (pair !== undefined) {
+      entries.push({ transaction, status: "review", reason: sources, duplicateOf: pair.keeper.id });
       continue;
     }
 
@@ -410,6 +596,7 @@ export function dedupe(
   return {
     kept,
     entries,
+    setAside,
     stats: {
       total: entries.length,
       unique: entries.filter((entry) => entry.status === "unique").length,
@@ -427,6 +614,27 @@ function pushAdjacent(
   const list = map.get(key);
   if (list) list.push(transaction);
   else map.set(key, [transaction]);
+}
+
+/** What a match between two sources rests on, and what leaves it in doubt. */
+function sourceReason(pair: CrossPair, transaction: Transaction): string {
+  const { keeper } = pair;
+  const told = `${transaction.particulars}${transaction.code}${transaction.reference}`.trim() !== "";
+  const when =
+    keeper.date === transaction.date ? "same day" : `dated ${keeper.date} there and ${transaction.date} here`;
+  if (pair.certain) {
+    return told
+      ? `The same transaction as an earlier row from ${describeSource(keeper)}: ` +
+          `same account, amount and reference, ${when}. A feed dates a transaction when ` +
+          "it happened and a bank's own export when it processed."
+      : `The same transaction as an earlier row from ${describeSource(keeper)}: ` +
+          `same account, amount and payee, ${when}, and the only one of its kind in ` +
+          "either source at the time.";
+  }
+  return (
+    `Matches an earlier row from ${describeSource(keeper)} on ${told ? "amount and reference" : "amount"}, ${when}, ` +
+    `but ${pair.doubt}. Could be the same transaction from both a feed and a file.`
+  );
 }
 
 function describeSource(transaction: Transaction): string {

@@ -330,6 +330,8 @@ export interface QuickBooksLeg {
   open?: Cents;
   /** When the document was due, where the export carries "Line due date". */
   due?: IsoDate;
+  /** Who this posting names, where that is not who the entry names. */
+  name?: string;
 }
 
 /** One entry as QuickBooks posted it: every account it touched, gathered from the report's sections. */
@@ -509,8 +511,24 @@ export interface QuickBooksBooks {
   splits: QuickBooksSplit[];
   /** Entries that touch no bank or card account: invoices, bills, credit memos, journal entries. */
   journals: QuickBooksJournal[];
+  /** Whose documents do not come to what QuickBooks' own postings say is owed. */
+  owing: QuickBooksOwing[];
   problems: ImportProblem[];
 }
+
+/** What one customer or vendor owes or is owed, by QuickBooks and by the documents made. */
+export interface QuickBooksOwing {
+  /** Empty for postings that name nobody. */
+  name: string;
+  sales: boolean;
+  /** From every receivable or payable posting in the file; a credit balance is negative. */
+  quickBooks: Cents;
+  /** What the invoices or bills made from it leave owing. */
+  documents: Cents;
+}
+
+/** Forms that post nothing: an estimate is not owed, and an order is not a bill. */
+const NON_POSTING = /^(estimate|purchase order|sales order)$/i;
 
 /**
  * Everything the general ledger holds, as this app keeps it.
@@ -636,6 +654,68 @@ export function quickBooksBooksFrom(
     documented.add(entry);
   }
 
+  // The one receivable or payable posting of an entry that is not a document,
+  // and which way it goes. Only one that lowers what is owed is a payment or
+  // a credit. One that raises it is the opposite -- a charge, or money given
+  // back -- and was once taken for a payment because only its size was read.
+  interface ControlLeg {
+    leg: QuickBooksLeg;
+    sales: boolean;
+    name: string;
+    /** What it adds to what is owed: negative for a payment or a credit. */
+    change: Cents;
+  }
+  const controlOf = (entry: QuickBooksEntry): ControlLeg | null => {
+    const controls = entry.legs.filter((leg) => receivable.has(leg.account) || payable.has(leg.account));
+    const leg = controls[0];
+    if (controls.length !== 1 || leg === undefined || leg.debit === 0) return null;
+    const sales = receivable.has(leg.account);
+    return { leg, sales, name: leg.name ?? entry.name, change: sales ? leg.debit : -leg.debit };
+  };
+
+  // A charge with no bank account in it -- a journal billing a customer 150.00
+  // more -- is a document of its own, so it is owed, ages and can be paid. It
+  // posts exactly what the journal did.
+  for (const entry of parsed.entries) {
+    if (documented.has(entry) || NON_POSTING.test(entry.type)) continue;
+    if (entry.legs.some((leg) => banks.has(leg.account))) continue;
+    if (entry.legs.reduce((sum, leg) => sum + leg.debit, 0) !== 0) continue;
+    const control = controlOf(entry);
+    if (control === null || control.name === "" || control.change <= 0) continue;
+    const { sales, change } = control;
+    const named = `${entry.type} ${entry.num}`.trim();
+    invoices.push({
+      number: numbered(entry.num !== "" ? entry.num : "CHARGE", entry.date, entry.num, sales),
+      kind: sales ? "sales" : "purchase",
+      contact: control.name,
+      reference: "QuickBooks",
+      issued: entry.date,
+      due: control.leg.due ?? null,
+      total: change,
+      tax: 0,
+      paid: 0,
+      outstanding: change,
+      currency,
+      status: "Authorised",
+      lines: entry.legs
+        .filter((leg) => leg !== control.leg && leg.debit !== 0)
+        .map((leg) => {
+          const net = sales ? -leg.debit : leg.debit;
+          return {
+            description: leg.memo || entry.memo || named,
+            accountCode: codes.get(leg.account) ?? leg.account,
+            taxType: "No GST",
+            net,
+            tax: 0,
+            gross: net,
+          };
+        }),
+    });
+    const last = invoices[invoices.length - 1];
+    if (control.leg.open !== undefined && last !== undefined) stillOpen.set(last, control.leg.open);
+    documented.add(entry);
+  }
+
   // Payments. A bank or card line whose only other leg is receivables or
   // payables is a customer paying, or a vendor being paid; so is a deposit
   // into undeposited funds and a credit memo, which touch no bank account.
@@ -651,6 +731,7 @@ export function quickBooksBooksFrom(
   interface Paying {
     entry: QuickBooksEntry;
     sales: boolean;
+    name: string;
     control: string;
     /** The bank line, or the account a payment outside the bank came from. */
     transaction: Transaction | null;
@@ -658,29 +739,48 @@ export function quickBooksBooksFrom(
     amount: Cents;
   }
   const paying: Paying[] = [];
+  /** Money given back: to a customer, or by a vendor. It pays no document. */
+  const givenBack: { entry: QuickBooksEntry; sales: boolean; name: string; amount: Cents }[] = [];
   for (const entry of parsed.entries) {
-    if (documented.has(entry) || entry.name === "") continue;
+    if (documented.has(entry) || NON_POSTING.test(entry.type)) continue;
+    const control = controlOf(entry);
+    if (control === null || control.name === "") continue;
+    const { sales, name } = control;
     const bankLegs = entry.legs.filter((leg) => banks.has(leg.account));
-    const others = entry.legs.filter((leg) => !banks.has(leg.account));
-    const controls = others.filter((leg) => receivable.has(leg.account) || payable.has(leg.account));
-    if (controls.length !== 1 || controls[0] === undefined) continue;
-    const control = controls[0];
-    const sales = receivable.has(control.account);
-    const rest = others.filter((leg) => leg !== control);
+    const rest = entry.legs.filter((leg) => !banks.has(leg.account) && leg !== control.leg);
+    if (control.change > 0) {
+      if (bankLegs.length > 0) givenBack.push({ entry, sales, name, amount: control.change });
+      continue;
+    }
+    const amount = -control.change;
     if (bankLegs.length === 1 && rest.length === 0 && bankLegs[0] !== undefined) {
       const only = bankLegs[0];
       const id = quickBooksAccountId(only.account);
       const found = ledger.transactions.find(
         (t) => t.date === entry.date && t.account === id && t.amount === only.debit && t.type === entry.type && t.code === entry.num,
       );
-      if (found !== undefined) paying.push({ entry, sales, control: control.account, transaction: found, account: only.account, amount: Math.abs(only.debit) });
+      if (found !== undefined) paying.push({ entry, sales, name, control: control.leg.account, transaction: found, account: only.account, amount });
     } else if (bankLegs.length === 0 && rest.length === 1 && rest[0] !== undefined) {
-      paying.push({ entry, sales, control: control.account, transaction: null, account: rest[0].account, amount: Math.abs(control.debit) });
+      paying.push({ entry, sales, name, control: control.leg.account, transaction: null, account: rest[0].account, amount });
     }
+  }
+  // A credit that was paid back in money was not set against an invoice: the
+  // two clear each other in the control account. Only where the amounts are
+  // the same, and not before the credit; anything else shows in `owing`.
+  for (const back of givenBack) {
+    const at = paying.findIndex(
+      (pay) =>
+        pay.transaction === null &&
+        pay.sales === back.sales &&
+        pay.amount === back.amount &&
+        pay.name.toLowerCase() === back.name.toLowerCase() &&
+        pay.entry.date <= back.entry.date,
+    );
+    if (at >= 0) paying.splice(at, 1);
   }
   paying.sort((a, b) => a.entry.date.localeCompare(b.entry.date));
   for (const pay of paying) {
-    const list = open.get(`${pay.sales ? "sales" : "purchase"}\u0000${pay.entry.name.toLowerCase()}`) ?? [];
+    const list = open.get(`${pay.sales ? "sales" : "purchase"}\u0000${pay.name.toLowerCase()}`) ?? [];
     const available = list.reduce((sum, one) => sum + Math.max(0, one.left), 0);
     // A payment outside the bank is only taken in whole: part of it would
     // leave a journal for the rest that nobody could explain.
@@ -745,6 +845,27 @@ export function quickBooksBooksFrom(
       one.invoice.outstanding = one.left;
     }
   }
+
+  // What each is owed, by QuickBooks' postings and by the documents. They
+  // part where money was given back, or a credit was never applied: the
+  // control account is right, and the documents alone would mislead.
+  const owed = new Map<string, QuickBooksOwing>();
+  const owedBy = (sales: boolean, name: string): QuickBooksOwing => {
+    const key = `${sales ? "s" : "p"}\u0000${name.toLowerCase()}`;
+    let one = owed.get(key);
+    if (one === undefined) owed.set(key, (one = { name, sales, quickBooks: 0, documents: 0 }));
+    return one;
+  };
+  for (const entry of parsed.entries) {
+    if (NON_POSTING.test(entry.type)) continue;
+    for (const leg of entry.legs) {
+      const sales = receivable.has(leg.account);
+      if (!sales && !payable.has(leg.account)) continue;
+      owedBy(sales, leg.name ?? entry.name).quickBooks += sales ? leg.debit : -leg.debit;
+    }
+  }
+  for (const invoice of invoices) owedBy(invoice.kind === "sales", invoice.contact).documents += invoice.outstanding;
+  const owing = [...owed.values()].filter((one) => one.quickBooks !== one.documents);
 
   for (const entry of parsed.entries) {
     if (documented.has(entry) || applied.has(entry)) continue;
@@ -890,6 +1011,7 @@ export function quickBooksBooksFrom(
     journals,
     invoices,
     payments,
+    owing,
     contacts: [...seen.values()],
     problems,
   };

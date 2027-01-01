@@ -29,6 +29,7 @@ import type {
   IrdRecord,
   OpeningBalances,
   ReferenceLine,
+  SetAsideLine,
   Overrides,
   RuleSet,
   SalesTaxRate,
@@ -230,6 +231,12 @@ export interface StoredLedger {
    * back is the one that went.
    */
   removedDuplicates?: string[];
+  /**
+   * Bank lines left out because another source had already brought them, kept
+   * whole: to be seen and brought back, and so the line each matched is not
+   * taken for the match of another.
+   */
+  setAside?: SetAsideLine[];
   /**
    * Lines a person has said are not a transfer.
    *
@@ -1042,6 +1049,7 @@ function decisionsOf(ledger: StoredLedger): Record<string, unknown> {
     transfers: ledger.transfers ?? {},
     legitimateDuplicates: ledger.legitimateDuplicates ?? [],
     removedDuplicates: ledger.removedDuplicates ?? [],
+    ...(ledger.setAside && ledger.setAside.length > 0 ? { setAside: ledger.setAside } : {}),
     rejectedTransfers: ledger.rejectedTransfers ?? [],
     varianceNotes: ledger.varianceNotes ?? [],
     varianceAccounts: ledger.varianceAccounts ?? [],

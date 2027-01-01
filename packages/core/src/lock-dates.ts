@@ -31,6 +31,13 @@ export interface LockDates {
 export interface LockedFigures {
   year: string;
   gst: string;
+  /** The names of the entities the GST returns are kept by, by id: to say, never to compare. */
+  names?: Readonly<Record<string, string>>;
+}
+
+/** A GST return, and whose it is where the books hold several entities. */
+export interface LockedReturn extends Pick<GstReturnResult, "period" | "boxes"> {
+  entity?: { id: string; name: string };
 }
 
 /** The later of the two locks, or undefined when neither is set. */
@@ -78,11 +85,16 @@ export function firstOpenDay(locks: LockDates | undefined): IsoDate | undefined 
  * account: the same books reached by another route -- a journal rebuilt, a
  * line re-imported under a new id -- total the same, and are the same. For
  * the GST lock, every return whose period ends on or before it, box by box.
+ *
+ * Each registered entity files its own return, so each is kept apart: taken
+ * together, GST moved from one to another left the total as it was, and the
+ * lock saw nothing. A return with nothing on it is left out, so that adding an
+ * entity, or a bank line older than any held, changes no figure.
  */
 export function lockedFigures(
   locks: LockDates | undefined,
   journals: readonly PostedJournal[],
-  returns: readonly GstReturnResult[],
+  returns: readonly LockedReturn[],
   /**
    * Opening balances, which are not postings: those dated on or before the
    * year lock are part of the finished books as much as any journal is.
@@ -128,14 +140,61 @@ export function lockedFigures(
       .join("\n");
   }
   let gst = "";
+  const names: Record<string, string> = {};
   if (locks?.gst) {
     gst = returns
       .filter((r) => r.period.to <= locks.gst!)
-      .sort((a, b) => (a.period.to < b.period.to ? -1 : 1))
-      .map((r) => `${r.period.from}..${r.period.to}:${JSON.stringify(r.boxes)}`)
+      .filter((r) => Object.values(r.boxes).some((amount) => amount !== 0))
+      .map((r) => {
+        if (r.entity !== undefined) names[r.entity.id] = r.entity.name;
+        const whose = r.entity === undefined ? "" : `${encodeURIComponent(r.entity.id)} `;
+        return { to: r.period.to, text: `${whose}${r.period.from}..${r.period.to}:${JSON.stringify(r.boxes)}` };
+      })
+      .sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : a.text < b.text ? -1 : 1))
+      .map((r) => r.text)
       .join("\n");
   }
-  return { year, gst };
+  return { year, gst, ...(Object.keys(names).length > 0 ? { names } : {}) };
+}
+
+/** The returns in some locked figures, by whose they are and their period. */
+function returnsIn(text: string): Map<string, Record<string, number>> {
+  return new Map(
+    text
+      .split("\n")
+      .filter((l) => l.includes(":"))
+      .map((l) => {
+        const at = l.indexOf(":");
+        return [l.slice(0, at), JSON.parse(l.slice(at + 1)) as Record<string, number>] as [string, Record<string, number>];
+      }),
+  );
+}
+
+/** Each return that differs, with the boxes that do. */
+function movedReturns(
+  before: LockedFigures,
+  after: LockedFigures,
+): { entity: string | undefined; from: string; to: string; boxes: [box: string, was: number, now: number][] }[] {
+  const was = returnsIn(before.gst);
+  const now = returnsIn(after.gst);
+  const out = [];
+  for (const key of [...new Set([...was.keys(), ...now.keys()])].sort()) {
+    const a = was.get(key) ?? {};
+    const b = now.get(key) ?? {};
+    const boxes = [...new Set([...Object.keys(a), ...Object.keys(b)])]
+      .filter((box) => (a[box] ?? 0) !== (b[box] ?? 0))
+      .sort((x, y) => Number(x.replace(/\D/g, "")) - Number(y.replace(/\D/g, "")))
+      .map((box): [string, number, number] => [box, a[box] ?? 0, b[box] ?? 0]);
+    if (boxes.length === 0) continue;
+    const at = key.indexOf(" ");
+    const id = at === -1 ? undefined : decodeURIComponent(key.slice(0, at));
+    const [from = "", to = ""] = key.slice(at + 1).split("..");
+    const entity = id === undefined ? undefined : (after.names?.[id] ?? before.names?.[id] ?? id);
+    out.push({ entity, from, to, boxes });
+  }
+  // The books taken together are said only where no one entity's return moved.
+  const own = out.filter((r) => r.entity !== undefined);
+  return own.length > 0 ? own : out;
 }
 
 /**
@@ -152,6 +211,13 @@ export function lockBroken(
     return `That would change the books up to ${locks.year}, which are locked as a finished year.`;
   }
   if (locks?.gst && before.gst !== after.gst) {
+    const whose = [...new Set(movedReturns(before, after).map((r) => r.entity).filter((n) => n !== undefined))];
+    if (whose.length > 0) {
+      const said = whose.length === 1 ? whose[0] : `${whose.slice(0, -1).join(", ")} and ${whose[whose.length - 1]}`;
+      return whose.length === 1
+        ? `That would change a GST return of ${said} up to ${locks.gst}, which is locked as filed.`
+        : `That would change GST returns of ${said} up to ${locks.gst}, which are locked as filed.`;
+    }
     return `That would change a GST return up to ${locks.gst}, which is locked as filed.`;
   }
   return null;
@@ -206,29 +272,10 @@ export function lockedDifferences(before: LockedFigures, after: LockedFigures): 
     const [day, account, more] = key.split("|");
     out.push(`${day} ${account}${more === undefined ? "" : ` (${more})`}: ${formatAmount(a)} to ${formatAmount(b)}`);
   }
-  const returns = (text: string): Map<string, Record<string, number>> =>
-    new Map(
-      text
-        .split("\n")
-        .filter((l) => l.includes(":"))
-        .map((l) => {
-          const at = l.indexOf(":");
-          return [l.slice(0, at), JSON.parse(l.slice(at + 1)) as Record<string, number>] as [string, Record<string, number>];
-        }),
-    );
-  const filedWas = returns(before.gst);
-  const filedNow = returns(after.gst);
-  for (const period of [...new Set([...filedWas.keys(), ...filedNow.keys()])].sort()) {
-    const a = filedWas.get(period) ?? {};
-    const b = filedNow.get(period) ?? {};
-    const boxes = [...new Set([...Object.keys(a), ...Object.keys(b)])]
-      .filter((box) => (a[box] ?? 0) !== (b[box] ?? 0))
-      .sort((x, y) => Number(x.replace(/\D/g, "")) - Number(y.replace(/\D/g, "")));
-    if (boxes.length === 0) continue;
-    const [from, to] = period.split("..");
+  for (const { entity, from, to, boxes } of movedReturns(before, after)) {
     out.push(
-      `GST return ${from} to ${to}: ` +
-        boxes.map((box) => `${box.replace(/^box/i, "Box ")} ${formatAmount(a[box] ?? 0)} to ${formatAmount(b[box] ?? 0)}`).join(", "),
+      `GST return ${entity === undefined ? "" : `of ${entity} `}${from} to ${to}: ` +
+        boxes.map(([box, a, b]) => `${box.replace(/^box/i, "Box ")} ${formatAmount(a)} to ${formatAmount(b)}`).join(", "),
     );
   }
   return out;

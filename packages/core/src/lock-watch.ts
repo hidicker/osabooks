@@ -5,7 +5,8 @@
  * page is not the only thing that writes: a stale second tab, an older copy of
  * the app, or a script can send a part straight to the store. Hosted books
  * refuse those in the database (`lock_watch_note` and `lock_watch_changes`,
- * supabase/migrations 20261202000000 and 20261203150000, error 42501). This is
+ * supabase/migrations 20261202000000 and 20261203150000, and
+ * `lock_watch_entity_moves`, 20270102090000, error 42501). This is
  * the same rule for books kept in a folder, run by the local server before a
  * part is written, so every place books are stored holds the locks alike.
  *
@@ -202,6 +203,79 @@ export function lockWatchChanges(
   return out;
 }
 
+/** What an entities part says, as the rule below reads it. */
+function entitiesIn(data: Json): { of: (label: string | undefined) => string | undefined; registered: (id: string) => boolean } {
+  const accounts = (at(data, "accounts") as Record<string, Json> | undefined) ?? {};
+  const filing = new Set(
+    rows(at(data, "entities"))
+      .filter((e) => e["gstRegistered"] !== false && e["kind"] !== "personal")
+      .map((e) => str(e["id"]) ?? ""),
+  );
+  return {
+    // A coding is "Advertising - 400" or "400 Advertising"; the entities are
+    // kept by code, or by "name:" and the name for an account with none.
+    of: (label) => {
+      const text = (label ?? "").replace(/^NB\s+/i, "").trim();
+      if (text === "") return undefined;
+      const last = /\S+$/.exec(text)![0];
+      const first = /^\S+/.exec(text)![0];
+      return str(accounts[last]) ?? str(accounts[first]) ?? str(accounts[`name:${text}`]);
+    },
+    registered: (id) => filing.has(id),
+  };
+}
+
+/**
+ * What a save would move from one entity's filed GST return to another's.
+ *
+ * Under the GST lock an account may be changed for another, which alters no
+ * return, unless the two are different entities' and either files GST. That is
+ * so whether the line is coded elsewhere (decisions) or its account is given to
+ * another entity (entities). A line with no GST treatment saved on it, or one
+ * that is exempt or out of scope, is on no return that this can tell. A
+ * document that says whose it is may not be made somebody else's.
+ */
+export function lockWatchEntityMoves(
+  part: string,
+  before: { part: Json; decisions: Json; entities: Json },
+  after: { part: Json; decisions: Json; entities: Json },
+  yearLock: string | null,
+  gstLock: string | null,
+  txns: Json,
+): LockWatchChange[] {
+  const out: LockWatchChange[] = [];
+  if (part === "invoices") {
+    const upto = [yearLock ?? "", gstLock ?? ""].reduce((a, b) => (a > b ? a : b));
+    const key = (r: Record<string, Json>): string => `${str(r["kind"]) ?? ""}:${str(r["number"]) ?? ""}`;
+    const now = new Map(rows(after.part).map((r) => [key(r), r]));
+    for (const doc of rows(before.part)) {
+      const d = str(doc["issued"]);
+      const other = now.get(key(doc));
+      if (d === undefined || d > upto || other === undefined || str(doc["entityId"]) === undefined) continue;
+      if (str(doc["entityId"]) !== str(other["entityId"])) out.push({ kind: "invoice's entity", key: str(doc["number"]) ?? "", date: d });
+    }
+    return out;
+  }
+  if ((part !== "decisions" && part !== "entities") || gstLock === null) return out;
+  const was = entitiesIn(before.entities);
+  const now = entitiesIn(after.entities);
+  for (const t of rows(txns)) {
+    const id = str(t["id"]) ?? "";
+    const day = str(t["date"]) ?? "";
+    const old = at(before.decisions, "overrides", id);
+    const next = at(after.decisions, "overrides", id);
+    const d = str(at(old, "claimIn")) ?? day;
+    if (d === "" || d > gstLock) continue;
+    const taxed = [at(old, "treatment"), at(next, "treatment")].some((x) => x === "standard" || x === "zero-rated");
+    if (!taxed) continue;
+    const from = was.of(str(at(old, "code")));
+    const to = now.of(str(at(next, "code")));
+    if (from === undefined || to === undefined || from === to) continue;
+    if (was.registered(from) || now.registered(to)) out.push({ kind: "entity", key: id, date: d });
+  }
+  return out;
+}
+
 /** Why a save of the posted ledger is refused, or null when it may be written. */
 export function postedRefusal(before: Json, after: Json, yearLock: string | null, gstLock: string | null): string | null {
   const entries = (data: Json): Record<string, Json> =>
@@ -274,13 +348,21 @@ export function postedRefusal(before: Json, after: Json, yearLock: string | null
  * locked-period edit in the same save; moving one back changes no figure.
  */
 export function lockedWriteRefusal(part: string, before: Json, after: Json, read: (part: string) => Json): string | null {
-  if (!["transactions", "decisions", "invoices", "posted"].includes(part)) return null;
+  if (!["transactions", "decisions", "invoices", "entities", "posted"].includes(part)) return null;
   const decisions = part === "decisions" ? after : read("decisions");
   const { year, gst } = lockWatchDates(decisions);
   if (part === "posted") return postedRefusal(before, after, year, gst);
   if (year === null && gst === null) return null;
   const txns = part === "transactions" ? before : read("transactions");
-  const changed = lockWatchChanges(part, before, after, year, gst, txns);
+  const held = (data: Json): { part: Json; decisions: Json; entities: Json } => ({
+    part: data,
+    decisions: part === "decisions" ? data : decisions,
+    entities: part === "entities" ? data : read("entities"),
+  });
+  const changed = [
+    ...lockWatchChanges(part, before, after, year, gst, txns),
+    ...lockWatchEntityMoves(part, held(before), held(after), year, gst, txns),
+  ];
   if (changed.length === 0) return null;
   const first = changed[0]!;
   const more = changed.length > 1 ? ` and ${changed.length - 1} more` : "";

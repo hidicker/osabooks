@@ -102,3 +102,49 @@ test("a save judged by the locks it carries: moving a lock forward cannot carry 
   assert.equal(lockedWriteRefusal("chart", [], [{ code: "1" }], read), null, "other parts are not lock-watched");
   assert.equal(lockedWriteRefusal("decisions", stored.decisions, { ...stored.decisions, lockDates: { gst: "2025-05-31" } }, read), null);
 });
+
+// Kea and Matai each file GST; the rental does not. tools and the migration
+// 20270102090000 hold the same cases (lock_watch_entity_moves).
+const ENTITIES = {
+  entities: [
+    { id: "kea", name: "Kea Coffee" },
+    { id: "matai", name: "4 Matai Street", gstRegistered: true },
+    { id: "rental", name: "Larch Street", gstRegistered: false },
+    { id: "home", name: "Home", kind: "personal" },
+  ],
+  accounts: { "400K": "kea", "404K": "kea", "400M": "matai", "400R": "rental", "400H": "home", "name:Petty cash": "matai" },
+};
+const coded = (code, treatment = "standard", more = {}) => ({
+  lockDates: { gst: "2025-05-31" },
+  overrides: { a: { code, treatment, side: "purchases", confirmed: true, ...more } },
+});
+const refusal = (part, before, after, decisions = coded("Repairs - 400K")) =>
+  lockedWriteRefusal(part, before, after, (p) => ({ transactions: txns, entities: ENTITIES, decisions })[p]);
+
+test("decisions: under the GST lock a line may not move to another entity's return", () => {
+  const from = coded("Repairs - 400K");
+  assert.match(refusal("decisions", from, coded("Repairs - 400M")), /entity a dated 2025-05-10/);
+  assert.match(refusal("decisions", from, coded("400M Repairs")), /locked/, "either way round");
+  assert.match(refusal("decisions", from, coded("Petty cash")), /locked/, "an account with no code");
+  assert.match(refusal("decisions", from, coded("Repairs - 400R")), /locked/, "off the return altogether");
+  assert.equal(refusal("decisions", from, coded("Rates - 404K")), null, "another account of the same entity's");
+  assert.equal(refusal("decisions", coded("Repairs - 400R"), coded("Repairs - 400H")), null, "neither files GST");
+  assert.equal(refusal("decisions", coded("Wages - 400K", "out-of-scope"), coded("Wages - 400M", "out-of-scope")), null, "no GST in it");
+  const later = (code) => ({ lockDates: { gst: "2025-05-31" }, overrides: { b: { code, treatment: "standard" } } });
+  assert.equal(refusal("decisions", later("X - 400K"), later("X - 400M")), null, "after the lock");
+});
+
+test("entities: an account with GST in the lock may not be given to another entity", () => {
+  const moved = (accounts) => ({ ...ENTITIES, accounts: { ...ENTITIES.accounts, ...accounts } });
+  assert.match(refusal("entities", ENTITIES, moved({ "400K": "matai" })), /entity a/);
+  assert.equal(refusal("entities", ENTITIES, moved({ "404K": "matai" })), null, "one nothing locked is coded to");
+  const renamed = { ...ENTITIES, entities: ENTITIES.entities.map((e) => ({ ...e, name: `${e.name} Ltd` })) };
+  assert.equal(refusal("entities", ENTITIES, renamed), null);
+});
+
+test("invoices: one that says whose it is may not be made another's; one that did not may say", () => {
+  const inv = { kind: "sales", number: "INV-1", issued: "2025-05-01", total: 1150, tax: 150, lines: [] };
+  assert.match(refusal("invoices", [{ ...inv, entityId: "kea" }], [{ ...inv, entityId: "matai" }]), /INV-1/);
+  assert.equal(refusal("invoices", [inv], [{ ...inv, entityId: "kea" }]), null);
+  assert.equal(refusal("invoices", [{ ...inv, issued: "2025-06-01", entityId: "kea" }], [{ ...inv, issued: "2025-06-01", entityId: "matai" }]), null);
+});

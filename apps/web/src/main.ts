@@ -18,6 +18,7 @@ import { pageAfterReload, reloadOnto } from "./reload-onto.js";
 import { authenticators, currentSession, listBooks, passwordRecoveryPending, signedInWithCode, wireCloudIdleTimeout } from "./cloud.js";
 import { twoFactorOffered } from "./daily/two-factor-ui.js";
 import { applyModules } from "./modules.js";
+import { chooseEntity } from "./entity-choice.js";
 import {
   dismissLoading,
   wireChrome,
@@ -655,20 +656,8 @@ function applyParsedRoute(route: ParsedRoute, options?: { fromPopstate?: boolean
     state.startupMessage = `Page “${route.page}” does not exist. Showing Reconcile instead.`;
   }
 
-  // Restore entity filter if the entity exists in these books.
-  const entityIds = new Set((state.ledger.entities?.entities ?? []).map((e) => e.id));
-  const nextEntity = route.params.entity !== undefined && entityIds.has(route.params.entity)
-    ? route.params.entity
-    : "";
-  if (state.entityFilter !== nextEntity) {
-    state.entityFilter = nextEntity;
-    const filterEl = document.getElementById("entity-filter");
-    if (filterEl instanceof HTMLSelectElement) filterEl.value = nextEntity;
-    state.reconcileAccounts = [];
-    state.checkAccounts = [];
-    state.varianceAccounts = [];
-    recomputeVariance();
-  }
+  // No entity in the link, or one these books do not have, is every entity.
+  chooseEntity(route.params.entity);
 
   // Restore report selector, year, basis, GST, comparison and period before drawing Reports.
   if (validPage === "reports") {
@@ -880,15 +869,7 @@ function wireUp(): void {
   });
 
   $<HTMLSelectElement>("entity-filter").addEventListener("change", () => {
-    state.entityFilter = $<HTMLSelectElement>("entity-filter").value;
-    // The per-page account chips are a narrowing *within* an entity, so they
-    // are cleared: keeping a chip from another entity would silently show
-    // nothing and look like a bug.
-    state.reconcileAccounts = [];
-    state.checkAccounts = [];
-    state.varianceAccounts = [];
-    // The comparison is built from the accounts, so it has to be built again.
-    recomputeVariance();
+    chooseEntity($<HTMLSelectElement>("entity-filter").value);
     showPage(state.page);
   });
 

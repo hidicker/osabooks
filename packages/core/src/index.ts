@@ -257,6 +257,7 @@ export type {
   DedupeOptions,
   DedupeResult,
   DedupeStatus,
+  SetAsideLine,
 } from "./dedupe.js";
 
 export type {
@@ -389,6 +390,7 @@ export * from "./xero-check.js";
 export * from "./xero-history.js";
 export * from "./financial-years.js";
 export * from "./depreciation-journals.js";
+export * from "./depreciation-catch-up.js";
 export * from "./disposal-journals.js";
 export * from "./post-ledger.js";
 export * from "./assignments.js";

@@ -174,6 +174,15 @@ export function prepareHashForCloudBook(nextBookId: string | null): void {
   }
 }
 
+/**
+ * The entity filter a link asks for: an entity these books have, or "" for
+ * every entity -- the value the pages compare with. A word of its own for
+ * "every entity" reads as an entity that owns nothing, and empties them.
+ */
+export function entityFilterFor(asked: string | undefined, known: readonly { id: string }[]): string {
+  return asked !== undefined && known.some((e) => e.id === asked) ? asked : "";
+}
+
 /** Build a full shareable URL for a route, preserving the current origin, pathname and search. */
 export function routeUrl(route: ParsedRoute): string {
   const hash = formatRoute(route);

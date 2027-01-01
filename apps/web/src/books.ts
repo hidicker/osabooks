@@ -26,7 +26,7 @@ import { filedByPeriod, filedKey, filedReturnIsFor, reportsNetOfGst, sameFiler, 
 } from "@nzosa/core";
 import type { CarriesGst, OpeningFromDocuments, PostLedgerOptions } from "@nzosa/core";
 import type { DocumentKey } from "@nzosa/core";
-import type { StockAdjustment } from "@nzosa/core";
+import type { FixedAsset, StockAdjustment } from "@nzosa/core";
 import { appendEvent, makeEvent } from "./events.js";
 import type { EventKind } from "./events.js";
 import { knownCodes, suggest, transferCandidates } from "./reconcile.js";
@@ -60,6 +60,8 @@ import {
   codingCounts,
   codingEngine,
   depreciationJournals as coreDepreciationJournals,
+  assetAccounts,
+  depreciationWithCatchUps,
   bestAccountMatch,
   disposalJournals as coreDisposalJournals,
   disposalAccountsNeeded as coreDisposalAccountsNeeded,
@@ -109,7 +111,6 @@ import {
   canonicalCodeFor as canonicalCodeForNumber,
   mapToOurVocabulary as coreMapToOurVocabulary,
   sameEntityBanks as coreSameEntityBanks,
-  firstOpenDay,
 } from "@nzosa/core";
 import type {
   FiledReturn,
@@ -131,7 +132,6 @@ import type {
   Settlement,
   PayrollAccounts,
   PostedJournal,
-  PostedLine,
   RuleSet,
   Transaction,
   VehicleAdjustment,
@@ -180,6 +180,8 @@ import { tellOnPage } from "./ui.js";
 export function reclassify(): void {
   state.entries = dedupe(state.ledger.transactions, {
     legitimateDuplicates: state.ledger.legitimateDuplicates,
+    setAside: state.ledger.setAside ?? [],
+    held: new Set(state.ledger.transactions.map((t) => t.id)),
   }).entries;
 }
 
@@ -3791,7 +3793,7 @@ export function vehicleAdjustments(
       result: vehicleAdjustment(
         { ...use, counterName: use.counterName ?? chartName(use.counterCode) },
         posted,
-        { gstAccountCode: gst.code, gstAccountName: gst.name },
+        { gstAccountCode: gst.code, gstAccountName: gst.name, entityOf: (code) => state.ledger.entities?.accounts[code.trim()] },
       ),
     };
   });
@@ -3985,97 +3987,12 @@ async function postRunOnce(journals: readonly PostedJournal[], reason: string, w
  * and open foreign documents) and year-end adjustments are posted when asked.
  * Disposals are posted by the save that records them.
  */
-/**
- * Depreciation already posted at a date that the register now works out
- * differently -- an asset added or backdated after the date was posted, one
- * removed, a rate changed -- as a top-up journal for the difference.
- *
- * Depreciation posts one journal per expense account and date, and a run
- * leaves a posted one as it is (Principle P4), so before this an asset added
- * later never had its depreciation for those dates posted at all: only "Check
- * against the books" showed it. The posted journal is never touched (P2, P3);
- * the difference is posted beside it under its own name, dated with it, or on
- * the first open day where the year lock has closed that date (P6).
- */
-function depreciationTopUps(journals: readonly PostedJournal[], asAt: IsoDate): PostedJournal[] {
-  const posted = state.ledger.posted;
-  if (posted?.migratedAt === undefined) return [];
-  const isTopUp = (ref: string): boolean => ref.includes(":topup:");
-  const wanted = new Map<string, PostedJournal[]>();
-  for (const journal of journals) {
-    const ref = canonicalSourceRef(journal);
-    wanted.set(ref, [...(wanted.get(ref) ?? []), journal]);
-  }
-  const lockYear = state.ledger.lockDates?.year;
-  const active = activeEntries(posted);
-  // A date posted for an asset since removed is caught up too, to nothing --
-  // except mid-year monthly entries in a finished financial year that has
-  // rolled over to a single year-end journal (or is year-locked).
-  for (const entry of active) {
-    if (entry.source === "depreciation" && entry.sourceRef.startsWith("depreciation:") && !isTopUp(entry.sourceRef) && entry.date <= asAt) {
-      if (wanted.has(entry.sourceRef)) continue;
-      const fyEnd = taxYearEnd(taxYearOf(entry.date));
-      const code = entry.sourceRef.split(":")[1] ?? "";
-      if (entry.date < fyEnd && (wanted.has(`depreciation:${code}:${fyEnd}`) || (lockYear !== undefined && fyEnd <= lockYear))) {
-        continue;
-      }
-      wanted.set(entry.sourceRef, []);
-    }
-  }
-  const open = firstOpenDay(state.ledger.lockDates);
-  const everUsed = new Set(Object.values(posted.entries).map((e) => e.sourceRef));
-  const out: PostedJournal[] = [];
-  for (const [ref, group] of wanted) {
-    // Not currently posted under its own name (including after a cross-date
-    // reversal): the run posts the primary journal whole rather than topping up.
-    if (entriesForSource(posted, ref).length === 0) continue;
-    const mine = active.filter((e) => e.sourceRef === ref || e.sourceRef.startsWith(`${ref}:topup:`));
-    const names = new Map<string, string>();
-    const sums = new Map<string, number>();
-    for (const journal of group) {
-      for (const line of journal.lines) {
-        names.set(line.accountCode, line.accountName);
-        sums.set(line.accountCode, (sums.get(line.accountCode) ?? 0) + line.amount);
-      }
-    }
-    for (const entry of mine) {
-      for (const line of entry.lines) {
-        if (!names.has(line.accountCode)) names.set(line.accountCode, line.accountName);
-        sums.set(line.accountCode, (sums.get(line.accountCode) ?? 0) - line.amount);
-      }
-    }
-    const lines: PostedLine[] = [...sums]
-      .filter(([, cents]) => cents !== 0)
-      .map(([code, cents]) => ({
-        accountCode: code,
-        accountName: names.get(code) ?? code,
-        amount: cents as Cents,
-        taxType: "NONE",
-        description: "Depreciation catch-up",
-      }));
-    if (lines.length < 2 || lines.reduce((s, l) => s + l.amount, 0) !== 0) continue;
-    let n = 1;
-    while (everUsed.has(`${ref}:topup:${n}`)) n += 1;
-    const date = (group[0]?.date ?? mine[0]!.date) as IsoDate;
-    const when = lockYear !== undefined && date <= lockYear ? open : date;
-    if (when === undefined || when > asAt) continue;
-    const what = group[0]?.narration.replace(/^Depreciation — /, "") ?? "assets no longer held";
-    out.push({
-      transactionId: `${ref}:topup:${n}`,
-      date: when,
-      narration: `Depreciation catch-up for ${date} — ${what}`,
-      lines,
-      source: "depreciation",
-      taxBasis: "both",
-    });
-  }
-  return out;
-}
-
 /** The depreciation a run would post up to `asAt`: what is due, and the top-ups for dates posted since changed. */
 function depreciationToPost(asAt: IsoDate): PostedJournal[] {
   const due = depreciationJournals().filter((j) => j.date <= asAt);
-  return [...due, ...depreciationTopUps(due, asAt)];
+  const posted = state.ledger.posted;
+  if (posted?.migratedAt === undefined) return due;
+  return depreciationWithCatchUps(due, posted, { asAt, locks: state.ledger.lockDates, yearEndOf: (date) => taxYearEnd(taxYearOf(date)) });
 }
 
 /** Assets on the register whose cost the posted ledger does not hold, by fixed asset account. */
@@ -4135,15 +4052,75 @@ export function assetTypeAccounts(type: string): { cost?: Account; contra?: Acco
   };
 }
 
+/**
+ * The accounts one entity has for a type of asset: what the asset form and the
+ * page that asks whose each asset is put forward, to be seen and changed.
+ * Nothing outside the entity is offered, so one it lacks is left missing.
+ */
+export function suggestAssetAccounts(type: string, entityId: string): { cost?: Account; expense?: Account; contra?: Account } {
+  const own = accountsOfEntity(entityId);
+  const words = type.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3);
+  const fitting = (list: readonly Account[]): Account | undefined => {
+    const exact = list.find((a) => a.name.trim().toLowerCase() === type.trim().toLowerCase());
+    if (exact !== undefined) return exact;
+    const score = (a: Account): number => words.reduce((sum, w) => (a.name.toLowerCase().includes(w) ? sum + w.length : sum), 0);
+    const best = Math.max(0, ...list.map(score));
+    return best > 0 ? list.find((a) => score(a) === best) : list.length === 1 ? list[0] : undefined;
+  };
+  const cost = fitting(own.filter(isAssetCostAccount));
+  const contra = fitting(own.filter(isAccumulatedDepreciation));
+  const chosen = state.ledger.settings?.assetExpense?.[type];
+  const expense =
+    own.find((a) => chosen !== undefined && a.code.trim() === chosen.trim()) ?? own.find((a) => /^depreciation$/i.test(a.name.trim()));
+  return {
+    ...(cost !== undefined ? { cost } : {}),
+    ...(expense !== undefined ? { expense } : {}),
+    ...(contra !== undefined ? { contra } : {}),
+  };
+}
+
+export const isAccumulatedDepreciation = (a: Account): boolean =>
+  a.detailType === "accumulated_depreciation" || /accumulated depreciation/i.test(a.name);
+
+export const isAssetCostAccount = (a: Account): boolean =>
+  a.code.trim() !== "" &&
+  ["fixed asset", "non-current asset"].includes(canonicalType(a.type)) &&
+  !isAccumulatedDepreciation(a) &&
+  !/accumulated|depreciation/i.test(a.name);
+
+/** The chart accounts that are one entity's; all of them in books of one. */
+export function accountsOfEntity(entityId: string): Account[] {
+  const model = state.ledger.entities;
+  if (model === undefined || model.entities.length < 2) return [...state.chart];
+  return state.chart.filter((a) => model.accounts[accountEntityKey(a)] === entityId);
+}
+
+/** The accounts an asset posts to: its own, where it says whose it is; else its type's. */
+export function accountsForAsset(asset: FixedAsset): { cost?: Account; contra?: Account; expense?: Account; entityId?: string } {
+  if (asset.entityId === undefined) return assetTypeAccounts(asset.type);
+  const { cost, expense, accumulated } = assetAccounts(asset, state.chart);
+  return {
+    ...(cost !== undefined ? { cost } : {}),
+    ...(accumulated !== undefined ? { contra: accumulated } : {}),
+    ...(expense !== undefined ? { expense } : {}),
+    entityId: asset.entityId,
+  };
+}
+
+/** Assets in books of several entities that do not say whose they are. */
+export function assetsOfNobody(): FixedAsset[] {
+  if ((state.ledger.entities?.entities.length ?? 0) < 2) return [];
+  return (state.ledger.assets ?? []).filter((a) => a.entityId === undefined);
+}
+
 export function assetCostsNotPosted(asAt: IsoDate): AssetCostGap[] {
   const held = (state.ledger.assets ?? []).filter(
     (a) => a.cost > 0 && a.purchased !== null && a.purchased <= asAt && (a.disposed === null || a.disposed > asAt),
   );
   if (held.length === 0) return [];
-  const accountFor = (type: string): Account | undefined => assetTypeAccounts(type).cost;
   const groups = new Map<string, AssetCostGap>();
   for (const asset of held) {
-    const account = accountFor(asset.type);
+    const account = accountsForAsset(asset).cost;
     const key = account?.code.trim() ?? `type:${asset.type}`;
     const group = groups.get(key) ?? {
       accountCode: account?.code.trim() ?? "",
