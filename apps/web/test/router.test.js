@@ -32,6 +32,7 @@ const {
   registerDirtyGuard,
   hasUnsavedEditorChanges,
   confirmLeaveDirty,
+  entityFilterFor,
 } = await import(pathToFileURL(routerBundle).href);
 
 const BOOK_UUID = "11111111-2222-3333-4444-555555555555";
@@ -256,4 +257,24 @@ test("report routes preserve custom period dates, comparison, and GST inclusive 
       gst: "gross",
     },
   });
+});
+
+test("a link with no entity, or one not in these books, shows every entity", () => {
+  const known = [{ id: "kea" }, { id: "matai" }];
+  const asked = (hash) => entityFilterFor(parseRoute(hash).params.entity, known);
+  // "" is every entity throughout the app; "all" once emptied the balance
+  // sheet and GST return on any refresh or Back.
+  assert.equal(asked("#/invoices"), "");
+  assert.equal(asked("#/invoices?entity=all"), "");
+  assert.equal(asked("#/invoices?entity=gone"), "");
+  assert.equal(asked("#/invoices?entity=matai"), "matai");
+});
+
+test("nothing sets or compares the entity filter with a word for every entity", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const src = join(webRoot, "src");
+  const bad = readdirSync(src, { recursive: true })
+    .filter((f) => String(f).endsWith(".ts"))
+    .filter((f) => /entityFilter\s*(=|===|!==)\s*"[^"]+"/.test(readFileSync(join(src, String(f)), "utf8")));
+  assert.deepEqual(bad, []);
 });

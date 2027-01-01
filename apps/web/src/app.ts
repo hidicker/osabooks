@@ -178,7 +178,7 @@ export interface ShowPageOptions {
 export function routeFor(page: string, record?: string): ParsedRoute {
   const bookId = openCloudBookId();
   const params: RouteParams = {};
-  if (!BOOK_WIDE_PAGES.has(page) && state.entityFilter && state.entityFilter !== "all") {
+  if (!BOOK_WIDE_PAGES.has(page) && state.entityFilter !== "") {
     params.entity = state.entityFilter;
   }
   let resolvedRecord = record;
