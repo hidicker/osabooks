@@ -31,6 +31,10 @@ export interface Books {
   labels: string[];
   /** Lines with a split already. */
   split: ReadonlySet<string>;
+  /** Paired transfers between the books' own accounts (line id -> counterpart id). */
+  transfers: Readonly<Record<string, string>>;
+  /** Bank lines, or parts of split ones, matched to an invoice or bill. */
+  invoiceMatches: ReadonlySet<string>;
   locks: LockDates | undefined;
   /** What the app has done with each suggestion, by suggestion key. */
   suggestionsDone: Record<string, SuggestionDone>;
@@ -90,6 +94,8 @@ export class BookShelf {
       dailyBalances: asArray<BalanceSection>(decisions["dailyBalances"]),
       labels: knownCodes(rules as RuleSet | undefined, (decisions["overrides"] ?? {}) as Overrides, chart),
       split: new Set(Object.keys((decisions["splits"] ?? {}) as Record<string, unknown>)),
+      transfers: stringMap(decisions["transfers"]),
+      invoiceMatches: new Set(Object.keys(stringMap(decisions["invoiceMatches"]))),
       locks: decisions["lockDates"] as LockDates | undefined,
       suggestionsDone: (decisions["suggestionsHandled"] ?? {}) as Record<string, SuggestionDone>,
     };
@@ -110,4 +116,17 @@ function rulesFrom(held: unknown): Rules | undefined {
 
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
+}
+
+/**
+ * Ids to what each is paired with, leaving out empty answers: an empty match is
+ * the owner saying a line settles no invoice, so that line still needs a code.
+ */
+function stringMap(value: unknown): Record<string, string> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v === "string" && v !== "") out[k] = v;
+  }
+  return out;
 }

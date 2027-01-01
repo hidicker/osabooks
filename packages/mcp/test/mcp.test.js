@@ -369,3 +369,62 @@ test("search_invoices finds invoices by contact, number or line description and 
   const wrongEntity = call(ctx, "search_invoices", { entity: "personal", query: "James" });
   assert.equal(wrongEntity.total, 0);
 });
+
+test("paired transfers and invoice-matched lines are not counted as uncoded", () => {
+  const { folder } = books();
+  const txFile = join(folder, "transactions.json");
+  const txHeld = JSON.parse(readFileSync(txFile, "utf8"));
+  txHeld.data.push(
+    tx("x1", "2026-01-07", -30000, RENTAL, "TRANSFER TO PERSONAL"),
+    tx("x2", "2026-01-07", 30000, PERSONAL, "TRANSFER FROM RENTAL"),
+    // A transfer whose payee happens to match a rule still counts as a transfer, not rule-coded.
+    tx("x3", "2026-01-08", -10000, RENTAL, "COUNCIL RATES INTERNAL XFR"),
+    tx("x4", "2026-01-08", 10000, PERSONAL, "COUNCIL RATES INTERNAL XFR"),
+    // A line matched directly to an invoice without a coding override.
+    tx("m1", "2026-01-09", 40000, RENTAL, "TENANT INVOICE PAYMENT"),
+    // Refused as an invoice payment, kept as an empty match: still to be coded.
+    tx("m2", "2026-01-10", 50000, RENTAL, "NOT AN INVOICE PAYMENT"),
+  );
+  writeFileSync(txFile, JSON.stringify(txHeld));
+
+  const decFile = join(folder, "decisions.json");
+  const decHeld = JSON.parse(readFileSync(decFile, "utf8"));
+  decHeld.data.transfers = { x1: "x2", x2: "x1", x3: "x4", x4: "x3" };
+  decHeld.data.invoiceMatches = { m1: "sales:INV-0001", m2: "" };
+  writeFileSync(decFile, JSON.stringify(decHeld));
+
+  const ctx = context(folder);
+
+  // Rental has: t1 (rule), t2 (rule), t3 (uncoded), x1 (transfer), x3 (transfer), m1 (invoice match), m2 (uncoded) = 7 total.
+  const progress = call(ctx, "get_coding_progress", { entity: "rental" });
+  assert.deepEqual(
+    {
+      total: progress.total,
+      coded: progress.coded,
+      byRule: progress.byRule,
+      byOwnerDecision: progress.byOwnerDecision,
+      transfers: progress.transfers,
+      matchedToInvoice: progress.matchedToInvoice,
+      uncoded: progress.uncoded,
+    },
+    { total: 7, coded: 2, byRule: 2, byOwnerDecision: 0, transfers: 2, matchedToInvoice: 1, uncoded: 2 },
+  );
+
+  // Unreconciled only lists t3 and m2, not the transfers or invoice-matched payment.
+  const open = call(ctx, "get_unreconciled_transactions", { entity: "rental" });
+  assert.equal(open.uncoded, 2);
+  assert.deepEqual(open.rows.map((r) => r.id).sort(), ["m2", "t3"]);
+
+  // search_transactions(coded: false) excludes transfers and invoice matches; coded: true only returns account-coded lines.
+  const uncodedSearch = call(ctx, "search_transactions", { entity: "rental", coded: false });
+  assert.deepEqual(uncodedSearch.rows.map((r) => r.id).sort(), ["m2", "t3"]);
+  const codedSearch = call(ctx, "search_transactions", { entity: "rental", coded: true });
+  assert.deepEqual(codedSearch.rows.map((r) => r.id).sort(), ["t1", "t2"]);
+
+  // Unfiltered search flags transfers explicitly and clears any rule code on them.
+  const xferSearch = call(ctx, "search_transactions", { entity: "rental", query: "internal xfr" });
+  assert.equal(xferSearch.total, 1);
+  assert.equal(xferSearch.rows[0].id, "x3");
+  assert.equal(xferSearch.rows[0].transfer, true);
+  assert.equal(xferSearch.rows[0].codedTo, null);
+});

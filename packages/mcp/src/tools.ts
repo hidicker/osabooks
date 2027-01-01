@@ -179,6 +179,15 @@ function invoiceRow(books: Books, invoice: Invoice) {
   };
 }
 
+/** Whether a line is paired as a transfer between the books' own accounts. */
+export function isTransfer(books: Books, transaction: Transaction): boolean {
+  return books.transfers[transaction.id] !== undefined;
+}
+
+function isMatchedInvoice(books: Books, transaction: Transaction): boolean {
+  return books.invoiceMatches.has(transaction.id);
+}
+
 export function row(books: Books, t: Transaction, code: string | null) {
   return {
     id: t.id,
@@ -187,6 +196,7 @@ export function row(books: Books, t: Transaction, code: string | null) {
     currency: t.currency,
     bankAccount: t.account,
     codedTo: code,
+    ...(isTransfer(books, t) ? { transfer: true } : {}),
     entities: entitiesOfLine(books, t, code),
     text: {
       otherParty: t.otherParty,
@@ -245,7 +255,7 @@ export const TOOLS: Tool[] = [
         to: TO,
         min: { type: "string", description: 'Smallest amount, as a decimal such as "50.00". Compared without sign.' },
         max: { type: "string", description: "Largest amount, compared without sign." },
-        coded: { type: "boolean", description: "true for coded lines only, false for uncoded only." },
+        coded: { type: "boolean", description: "true for coded lines only, false for uncoded only. Paired transfers, and payments matched to an invoice without a code, are neither." },
         limit: { type: "integer", description: "Rows to return. Defaults to 50." },
         cursor: { type: "string", description: "nextCursor from the previous page." },
       },
@@ -274,8 +284,10 @@ export const TOOLS: Tool[] = [
         const size = Math.abs(t.amount);
         if (min !== undefined && size < Math.abs(min)) continue;
         if (max !== undefined && size > Math.abs(max)) continue;
-        const code = engine?.codeOf(t) ?? null;
-        if (coded !== undefined && (code !== null) !== coded) continue;
+        const transfer = isTransfer(books, t);
+        const code = transfer ? null : (engine?.codeOf(t) ?? null);
+        if (coded === true && code === null) continue;
+        if (coded === false && (code !== null || transfer || isMatchedInvoice(books, t))) continue;
         if (!belongs(books, t, code, entity)) continue;
         if (words.length > 0) {
           const haystack = [t.otherParty, t.particulars, t.code, t.reference].join(" ").toLowerCase();
@@ -299,7 +311,8 @@ export const TOOLS: Tool[] = [
   {
     name: "get_unreconciled_transactions",
     description:
-      "Bank transactions the rules and the owner's decisions have not given a code to, largest first. These are the lines holding up the books.",
+      "Bank transactions the rules and the owner's decisions have not given a code to, largest first. These are the lines holding up the books. " +
+      "Paired transfers and payments matched to an invoice need no code, so they are left out.",
     inputSchema: {
       type: "object",
       properties: { entity: ENTITY, from: FROM, to: TO, limit: { type: "integer" } },
@@ -315,6 +328,7 @@ export const TOOLS: Tool[] = [
       const open = (engine?.transactions ?? []).filter((t) => {
         if (from !== undefined && t.date < from) return false;
         if (to !== undefined && t.date > to) return false;
+        if (isTransfer(books, t) || isMatchedInvoice(books, t)) return false;
         return engine?.codeOf(t) === null && belongs(books, t, null, entity);
       });
       open.sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount));
@@ -331,7 +345,8 @@ export const TOOLS: Tool[] = [
   {
     name: "get_coding_progress",
     description:
-      "How much of the bank data is coded, and whether by a rule or by the owner's own decision.",
+      "How much of the bank data is coded, and whether by a rule or by the owner's own decision. " +
+      "Paired transfers and payments matched to an invoice need no code and are counted apart.",
     inputSchema: {
       type: "object",
       properties: { entity: ENTITY, from: FROM, to: TO },
@@ -349,13 +364,23 @@ export const TOOLS: Tool[] = [
       let total = 0;
       let byRule = 0;
       let byOverride = 0;
+      let transfers = 0;
+      let matchedToInvoice = 0;
       for (const t of engine?.transactions ?? []) {
         if (from !== undefined && t.date < from) continue;
         if (to !== undefined && t.date > to) continue;
-        const code = engine?.codeOf(t) ?? null;
+        const transfer = isTransfer(books, t);
+        const code = transfer ? null : (engine?.codeOf(t) ?? null);
         if (!belongs(books, t, code, entity)) continue;
         total += 1;
-        if (code === null) continue;
+        if (transfer) {
+          transfers += 1;
+          continue;
+        }
+        if (code === null) {
+          if (isMatchedInvoice(books, t)) matchedToInvoice += 1;
+          continue;
+        }
         if (categorise(t, decisions).matchedBy === "override") byOverride += 1;
         else byRule += 1;
       }
@@ -365,7 +390,9 @@ export const TOOLS: Tool[] = [
         coded: byRule + byOverride,
         byRule,
         byOwnerDecision: byOverride,
-        uncoded: total - byRule - byOverride,
+        transfers,
+        ...(matchedToInvoice > 0 ? { matchedToInvoice } : {}),
+        uncoded: total - byRule - byOverride - transfers - matchedToInvoice,
       };
     },
   },

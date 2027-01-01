@@ -231,3 +231,28 @@ test("a connector names its books, and refuses a suggestion meant for other book
   assert.equal(asked({ lines }).isError, true);
   assert.equal(existsSync(join(folder, "suggested.json")), false);
 });
+
+test("suggest_codes refuses paired transfers and invoice-matched lines, and suggest_split paired transfers", () => {
+  const folder = books({
+    transfers: { fuel: "other-leg" },
+    invoiceMatches: { mixed: "sales:INV-001" },
+  });
+  const ctx = context(folder);
+  assert.match(
+    call(ctx, "suggest_codes", { lines: [{ transaction: "fuel", account: "449", because: "x" }] }).error,
+    /paired as a transfer/,
+  );
+  assert.match(
+    call(ctx, "suggest_codes", { lines: [{ transaction: "mixed", account: "429", because: "x" }] }).error,
+    /matched to an invoice/,
+  );
+  assert.match(
+    call(ctx, "suggest_split", {
+      transaction: "fuel",
+      parts: [{ amount: "100.00", account: "449" }, { amount: "130.00", account: "429" }],
+      because: "x",
+    }).error,
+    /paired as a transfer/,
+  );
+  assert.equal(existsSync(join(folder, "suggested.json")), false);
+});
