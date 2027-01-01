@@ -1080,6 +1080,9 @@ async function saveAsset(asset: FixedAsset, replacing: string | null, proceeds: 
     await record("disposal", `${asset.number} sale proceeds`, proceedsBefore, assetProceeds, "proceeds");
   }
   reclassify();
+  // Put away before the page is drawn: left open, the form for an asset just
+  // saved said its own number was already taken.
+  assetDraft = null;
   redraw("assets");
   // A disposal saved with no word left the user looking at books that had
   // not changed. Said what was posted, and what waits for the depreciation run.
