@@ -266,3 +266,39 @@ test("a change of more than 20% since the logbook ends it", () => {
   assert.equal(result.businessPercent, 25);
   assert.match(result.notes.join(" "), /changed by more than 20%/);
 });
+
+test("prepayment adjustments match Immutable GL tx:-prefixed transactionIds and vice versa", () => {
+  const prepayments = [
+    { id: "p1", transactionId: "1113cd11c3c11be0", accountCode: "412KC", from: "2026-02-01", to: "2026-07-31", category: "none", description: "Advisory retainer" },
+  ];
+  const immutableJournals = [
+    paid("tx:1113cd11c3c11be0", "2026-02-04", "412KC", 25_000),
+  ];
+  const res = prepaymentAdjustments(prepayments, immutableJournals, 2026, {
+    prepaymentsCode: "620KC",
+    prepaymentsName: "Prepayments",
+  });
+  assert.equal(res.notes.length, 0);
+  assert.equal(res.lines.length, 1);
+  assert.equal(res.lines[0].amount, 25_000);
+  assert.equal(res.lines[0].unexpired, 16_851);
+  assert.equal(res.journals.length, 2);
+  assert.deepEqual(
+    res.journals[0].lines.map((l) => [l.accountCode, l.amount]),
+    [["620KC", 16_851], ["412KC", -16_851]],
+  );
+  assert.equal(res.journals[1].date, "2026-04-01");
+});
+
+test("E12 row (a) rent up to $26,000 and 6 months past balance date is excused with limits explained", () => {
+  const res = prepaymentAdjustments(
+    [{ id: "r1", transactionId: "rent1", accountCode: "469", from: "2026-03-16", to: "2026-06-15", category: "a" }],
+    [paid("rent1", "2026-03-16", "469", 100_000)],
+    2026,
+  );
+  assert.equal(res.lines.length, 1);
+  assert.match(res.lines[0].excusedBy, /row \(a\)/);
+  assert.match(res.lines[0].excusedBy, /\$26,000/);
+  assert.match(res.lines[0].excusedBy, /6 months/);
+  assert.equal(res.journals.length, 0);
+});

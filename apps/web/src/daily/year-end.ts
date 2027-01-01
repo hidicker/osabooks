@@ -12,6 +12,7 @@ import { state } from "../state.js";
 import { savePart } from "../store.js";
 import { amountCell, nameCell, note } from "../ui.js";
 import { E12_ROWS, KILOMETRE_RATES, NOT_IN_E12, NO_LOGBOOK_LIMIT, accountEntityKey, emptyEntityModel } from "@nzosa/core";
+import { isPersistedGl } from "../posted-gl.js";
 import type { Cents, Entity, PostedJournal, Prepayment, VehicleFuel, VehicleUse } from "@nzosa/core";
 import { taxYearEnd, taxYearEndSaid, taxYearStart } from "../tax-year.js";
 import { reportMoney } from "../country.js";
@@ -484,7 +485,7 @@ function prepaymentEditor(posted: readonly PostedJournal[], year: number): HTMLE
     }
     const next: Prepayment = {
       id: `p${Date.now().toString(36)}`,
-      transactionId: line.transactionId,
+      transactionId: line.transactionId.replace(/^tx:/, ""),
       accountCode: line.code,
       from: from.value,
       to: to.value,
@@ -599,7 +600,25 @@ export function renderYearEnd(body: HTMLElement, year: number): void {
         "personal books have their own pages under Year end: Rental year end and Personal year end.",
     ),
   );
-  const posted = postedJournals();
+  const persisted = isPersistedGl(state.ledger);
+  // On Immutable General Ledger books, preview from the confirmed/posted entries
+  // alone so the journals shown here match what "Post year-end adjustments" posts.
+  const posted = postedJournals(persisted ? { includeProvisional: false } : undefined);
+  if (persisted) {
+    const from = taxYearStart(year);
+    const to = taxYearEnd(year);
+    const unconfirmed = postedJournals().filter(
+      (j) => j.source === "bank" && !j.transactionId.startsWith("tx:") && j.date >= from && j.date <= to,
+    ).length;
+    if (unconfirmed > 0) {
+      body.append(
+        note(
+          `${unconfirmed} bank line${unconfirmed === 1 ? " in this year is" : "s in this year are"} not confirmed on Reconcile yet, ` +
+            "so they are not included in these adjustments or posted to the ledger until confirmed.",
+        ),
+      );
+    }
+  }
   // Each part belongs to a module: a vehicle's private use, a business's prepayments.
   if (moduleOn("vehicle")) renderVehicles(body, year, posted);
   if (moduleOn("business")) renderPrepayments(body, year, posted);

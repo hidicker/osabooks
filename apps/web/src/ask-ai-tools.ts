@@ -279,7 +279,7 @@ function getBooksSummary(): Record<string, unknown> {
     currency: country.currency,
     taxName: taxWord(),
     gstBasis: gstBasis(),
-    activeEntityFilter: state.entityFilter === "all" ? "All entities" : state.entityFilter,
+    activeEntityFilter: state.entityFilter === "" ? "All entities" : state.entityFilter,
     entities: model.entities.map((e) => ({
       name: e.name,
       kind: e.kind ?? "business",

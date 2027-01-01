@@ -73,7 +73,6 @@ export function followAppLink(target: string): void {
       openSetting(id);
       break;
     case "tx":
-      showPage("reconcile", "top");
       showOneLine(id);
       break;
     case "invoice":

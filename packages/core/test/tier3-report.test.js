@@ -130,3 +130,44 @@ test("what is missing is said", () => {
   for (const needle of ["what the organisation is for", "governed", "volunteers", "service performance", "deferred revenue", "Two people approve"]) assert.ok(text.includes(needle), needle);
   assert.deepEqual(tier3Problems({ statements: { ...s, deferredRevenueNeeded: false, depreciation: 1 }, inputs, performance, gstRegistered: false }), []);
 });
+
+test("bank accounts not listed in the chart and opening balances appear in Tier 3 financial position", () => {
+  const clubChart = [
+    A("400", "Subscriptions", "Revenue"),
+    A("810", "Grants received in advance", "Current Liability"),
+  ];
+  const clubJournals = [
+    journal("2025-05-01", line("03-0702-0345678-000", 500_000), line("400", -500_000)),
+    journal("2026-03-31", line("400", 217_300), line("810", -217_300)),
+  ];
+  const openingBalances = {
+    asAt: "2025-04-01",
+    accounts: { "03-0702-0345678-000": 3_063_921 },
+  };
+  const t3 = tier3Statements({
+    journals: clubJournals,
+    chart: clubChart,
+    from: "2025-04-01",
+    to: "2026-03-31",
+    openingBalances,
+    banks: [{ account: "03-0702-0345678-000", name: "Club Cheque Account" }],
+  });
+  assert.equal(t3.totalAssets, 3_563_921);
+  assert.equal(t3.totalLiabilities, 217_300);
+  assert.equal(t3.netAssets, 3_346_621);
+  assert.equal(t3.currentAssets[0].key, "cash");
+  assert.equal(t3.currentAssets[0].total, 3_563_921);
+  assert.equal(t3.funds.reduce((sum, f) => sum + f.amount, 0), t3.netAssets);
+
+  // An unlisted bank account that is overdrawn classifies under current liabilities (overdraft).
+  const overdrawn = tier3Statements({
+    journals: [journal("2025-05-01", line("03-0702-0000000-001", -12_500), line("400", 12_500))],
+    chart: clubChart,
+    from: "2025-04-01",
+    to: "2026-03-31",
+    banks: [{ account: "03-0702-0000000-001", name: "Overdraft" }],
+  });
+  assert.equal(overdrawn.totalAssets, 0);
+  assert.equal(overdrawn.currentLiabilities[0].key, "overdraft");
+  assert.equal(overdrawn.currentLiabilities[0].total, 12_500);
+});

@@ -1147,6 +1147,7 @@ function varianceKey(): unknown[] {
     state.rules,
     state.chart,
     state.filed,
+    state.entityFilter,
     state.varianceAccounts.join("\n"),
   ];
 }
@@ -1163,10 +1164,28 @@ export function recomputeVariance(): void {
     state.varianceRows = [];
     return;
   }
+  // When an entity is chosen, compare only that entity's filed returns
+  // (including co-owners' returns where each owner files for their share).
+  const active = state.ledger.entities?.entities.find((e) => e.id === state.entityFilter);
+  const relevant =
+    active === undefined
+      ? state.filed
+      : active.gstByOwners === true && (active.owners ?? []).length > 1
+        ? state.filed.filter((f) => {
+            const n = gstEntityCount();
+            return (
+              filedReturnIsFor(f, returnsOfEntity(active), n) ||
+              (active.owners ?? []).some((o) => {
+                const gst = active.ownerGstNumbers?.[o.name]?.trim();
+                return gst !== undefined && gst !== "" && filedReturnIsFor(f, { gstNumber: gst }, n);
+              })
+            );
+          })
+        : filedReturnsOf(returnsOfEntity(active));
   // Confirmed lines only, as the GST return, the GST account and the returns
   // listed to mark as filed are worked (P8): a filed return is set against what
   // these books would have filed, so a line still unconfirmed is no difference.
-  state.varianceRows = buildRows(filedByPeriod(state.filed), confirmedVarianceInput().input);
+  state.varianceRows = buildRows(filedByPeriod(relevant), confirmedVarianceInput().input);
 }
 
 /**
@@ -3860,7 +3879,7 @@ function vehicleBox9(accounts: readonly string[]): (period: { from: string; to: 
     const covers = (entityId: string): boolean =>
       accounts.length === 0 ||
       accounts.some((account) => (model.banks[account] ?? []).includes(entityId));
-    const posted = postedJournals();
+    const posted = postedJournals(isPersistedGl(state.ledger) ? { includeProvisional: false } : undefined);
     return vehicleAdjustments(posted)
       .filter(({ use }) => uses.includes(use) && covers(use.entityId))
       .reduce((sum, { result }) => sum + result.privateGst, 0);

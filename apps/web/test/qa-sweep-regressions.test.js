@@ -166,3 +166,45 @@ test("module presets cover personal/rental/sole-trader/company/enterprise, prese
   assert.match(menuSrc, /DEFAULT_COLLAPSED_GROUPS[\s\S]*?"accounting",\s*"yearend",\s*"ai"/);
   assert.match(menuSrc, /DEFAULT_COLLAPSED_GROUPS\.has\(name\)/);
 });
+
+test("top 6 exploratory bug regressions stay fixed across router, Tier 3, year-end, GST reconcile, Books Check, and dark mode CSS", () => {
+  // 1. All entities filter is "" (not "all") in applyParsedRoute and Ask AI summary.
+  const mainSrc = readFileSync(join(webRoot, "src", "main.ts"), "utf8");
+  assert.doesNotMatch(mainSrc, /const nextEntity[\s\S]{0,160}:\s*"all"/);
+  assert.match(mainSrc, /const nextEntity[\s\S]{0,160}:\s*""/);
+  const askAiSrc = readFileSync(join(webRoot, "src", "ask-ai-tools.ts"), "utf8");
+  assert.match(askAiSrc, /state\.entityFilter === "" \? "All entities"/);
+
+  // 2. Society report passes openingBalances and banks to tier3Statements.
+  const societySrc = readFileSync(join(webRoot, "src", "daily", "society-report-page.ts"), "utf8");
+  const tier3Calls = societySrc.match(/tier3Statements\(\{[\s\S]*?\}\)/g) ?? [];
+  assert.equal(tier3Calls.length, 2);
+  for (const call of tier3Calls) {
+    assert.match(call, /openingBalances:\s*state\.ledger\.openingBalances/);
+    assert.match(call, /\bbanks\b/);
+  }
+
+  // 3. Year-end preview & vehicleBox9 align with Immutable GL confirmed postings.
+  const yearEndSrc = readFileSync(join(webRoot, "src", "daily", "year-end.ts"), "utf8");
+  assert.match(yearEndSrc, /postedJournals\(persisted \? \{ includeProvisional: false \} : undefined\)/);
+  assert.match(yearEndSrc, /line\.transactionId\.replace\(\/\^tx:\/, ""\)/);
+  const booksSrc = readFileSync(join(webRoot, "src", "books.ts"), "utf8");
+  assert.match(booksSrc, /function vehicleBox9[\s\S]{0,900}includeProvisional: false/);
+
+  // 4. GST reconciliation tags filed returns with entityId, pre-fills explanation amount, and tracks entityFilter in varianceKey.
+  const gstSrc = readFileSync(join(webRoot, "src", "daily", "gst-reconcile.ts"), "utf8");
+  assert.match(gstSrc, /if \(left !== 0\) amount\.value = formatAmount\(left\)/);
+  assert.equal((gstSrc.match(/entityId:\s*activeEntity\.id/g) ?? []).length, 2);
+  assert.match(booksSrc, /function varianceKey\(\)[\s\S]{0,350}state\.entityFilter/);
+
+  // 5. showOneLine switches to Reconcile when invoked from another page (e.g. Books Check on Actions/Reports).
+  const reconcileSrc = readFileSync(join(webRoot, "src", "daily", "reconcile-page.ts"), "utf8");
+  assert.match(reconcileSrc, /export function showOneLine\(id: string\)[\s\S]{0,200}if \(state\.page !== "reconcile"\)[\s\S]{0,120}showPage\("reconcile", "top", \{ record: id, history: "push" \}\)/);
+
+  // 6. Dark mode styling: non-tiling Demo books select, readable + New button, dark system active pill, and dark sidebar contrast.
+  const css = readFileSync(join(webRoot, "public", "styles.css"), "utf8");
+  assert.match(css, /\.demo-banner-books\s*\{[^}]*background-color:\s*rgba\(0, 0, 0, 0\.28\);[^}]*background-repeat:\s*no-repeat;/);
+  assert.match(css, /\.sidebar-nav button\.quick-add-btn\s*\{[^}]*color:\s*var\(--accent-text\);/);
+  assert.doesNotMatch(css, /:root:not\(\[data-theme="dark"\]\)\s+\.sidebar-nav button\.active/);
+  assert.match(css, /:root\[data-theme="dark"\]\s*\{[^}]*color-scheme:\s*dark;/);
+});
