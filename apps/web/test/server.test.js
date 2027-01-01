@@ -274,3 +274,9 @@ test("/api/ai/document rejects unknown mediaType instead of coercing to PDF", as
     rmSync(aiKeyFile, { force: true });
   }
 });
+
+test("build.js writes the local launch-token file with restrictive 0600 permissions", () => {
+  const src = readFileSync(new URL("../build.js", import.meta.url), "utf8");
+  assert.match(src, /writeFileSync\(\s*launchPath\s*,\s*`\$\{launchUrl\}\\n`\s*,\s*\{\s*mode:\s*0o600\s*\}\s*\)/);
+  assert.match(src, /chmodSync\(\s*launchPath\s*,\s*0o600\s*\)/);
+});
