@@ -1,6 +1,6 @@
 import { canonicalType, isCostOfSalesType, isCostType, isIncomeType, isProfitAndLossType, placeOfType } from "./account-types.js";
 import type { FixedAsset } from "./assets.js";
-import { investmentBoostOf } from "./assets.js";
+import { depreciationSchedule } from "./assets.js";
 import type { OpeningBalances } from "./balance-sheet.js";
 import type { Account } from "./chart.js";
 import type { IsoDate } from "./dates.js";
@@ -447,14 +447,15 @@ export function ir10Summary(options: Ir10Options): Ir10Summary {
     date !== null && date >= yearStarting && date <= yearEnding;
   let additions = 0;
   let disposals = 0;
-  let boost = 0;
   for (const asset of options.assets ?? []) {
     if (inYear(asset.purchased)) additions += asset.cost;
-    // Investment Boost, claimed in the year the asset was first available for
-    // use -- not where it went again that year, which takes no depreciation.
-    if (inYear(asset.depreciationFrom) && !inYear(asset.disposed) && !/^draft$/i.test(asset.status.trim())) boost += investmentBoostOf(asset);
     if (inYear(asset.disposed)) disposals += options.proceeds?.[asset.number] ?? 0;
   }
+
+  // Box 60 is the depreciation schedule's own Investment Boost. Worked out again
+  // here under conditions of its own, it disagreed with the schedule filed
+  // beside it for an asset sold, or written off, the year it was bought.
+  const boost = depreciationSchedule(options.assets ?? [], { from: yearStarting, to: yearEnding }).totalInvestmentBoost;
 
   const dollars = (cents: Cents): Cents => Math.round(cents / 100) * 100 + 0;
   const amounts = new Map<number, Cents>();

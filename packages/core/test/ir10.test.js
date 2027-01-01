@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { IR10_LAYOUT, ir10BoxForAccount, ir10Summary } from "../dist/index.js";
+import { IR10_LAYOUT, depreciationSchedule, ir10BoxForAccount, ir10Summary, parseFixedAssets } from "../dist/index.js";
 
 /**
  * A sample chart. It types Sales, Interest Income and a capital gain all as
@@ -199,14 +199,17 @@ test("GST sits on the side it is on", () => {
   assert.equal(box(refund, 32), 50000);
 });
 
+/** What the register always holds of an asset. */
+const REST = { name: "", type: "", status: "Registered", depreciationFrom: null, rate: 0, method: "", averaging: "" };
+
 test("additions and disposals come from the asset register", () => {
   const s = ir10Summary({
     ...YEAR,
     journals: [jn("2025-09-02", [ln("BNK", -4392), ln("470", 4392)])],
     assets: [
-      { number: "FA-1", purchased: "2025-06-01", cost: 162037, disposed: null },
-      { number: "FA-2", purchased: "2024-01-01", cost: 100000, disposed: "2025-09-01" },
-      { number: "FA-3", purchased: "2023-01-01", cost: 90000, disposed: "2024-09-01" },
+      { number: "FA-1", purchased: "2025-06-01", cost: 162037, disposed: null, ...REST },
+      { number: "FA-2", purchased: "2024-01-01", cost: 100000, disposed: "2025-09-01", ...REST },
+      { number: "FA-3", purchased: "2023-01-01", cost: 90000, disposed: "2024-09-01", ...REST },
     ],
     proceeds: { "FA-2": 139956, "FA-3": 50000 },
   });
@@ -301,4 +304,30 @@ test("a shareholder account typed Owner's Equity or Current Liabilities is one",
     const b = ir10Summary({ ...YEAR, chart: chart(base), journals });
     for (const n of Object.keys(a.boxes)) assert.equal(box(a, n), box(b, n), `${alias}: box ${n} as for ${base}`);
   }
+});
+
+test("F58: box 60 is the depreciation schedule's Investment Boost, whatever became of the asset", () => {
+  const asset = { ...REST, number: "FA-1", purchased: "2025-06-01", depreciationFrom: "2025-06-01", cost: 1000000, rate: 20, method: "Diminishing Value", investmentBoost: 0.2, disposed: null };
+  for (const [what, over, dollars] of [
+    ["held", {}, 200000],
+    ["sold in its first year, depreciated to the sale", { disposed: "2025-12-01", depreciatedTo: "2025-11-30" }, 200000],
+    ["sold in its first year, no depreciation", { disposed: "2025-12-01" }, 0],
+    ["written off when bought", { cost: 90000, method: "Full Depreciation at Purchase" }, 0],
+    ["a draft", { status: "Draft" }, 0],
+  ]) {
+    const assets = [{ ...asset, ...over }];
+    const schedule = depreciationSchedule(assets, { from: "2025-04-01", to: "2026-03-31" });
+    assert.equal(box(ir10Summary({ ...YEAR, journals: [], assets }), 60), dollars, what);
+    assert.equal(schedule.totalInvestmentBoost, dollars, what);
+  }
+});
+
+test("F58: a Xero asset both boosted and written off in full is said on import", () => {
+  const { assets, problems } = parseFixedAssets(
+    "*AssetName,*AssetNumber,PurchaseDate,PurchasePrice,Book_DepreciationMethod,InvestmentBoost\n" +
+      "Drill,FA-1,01/06/2025,900.00,Full Depreciation at Purchase,20%\nVan,FA-2,01/06/2025,9000.00,Diminishing Value,20%\n",
+  );
+  assert.equal(assets.length, 2);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0].message, /Drill.*Investment Boost/);
 });
