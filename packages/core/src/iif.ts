@@ -266,7 +266,13 @@ export function parseIif(text: string, options: { currency?: string } = {}): Iif
     }
     if (account === "") return;
     const memo = get("MEMO");
-    open.legs.push({ account, debit: amount, ...(memo !== "" ? { memo } : {}) });
+    const named = get("NAME");
+    open.legs.push({
+      account,
+      debit: amount,
+      ...(memo !== "" ? { memo } : {}),
+      ...(named !== "" && named !== open.name ? { name: named } : {}),
+    });
   });
   close();
 
