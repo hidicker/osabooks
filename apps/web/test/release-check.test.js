@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { createServer } from "node:http";
+import { oldAddressProblems } from "../../../tools/old-addresses.mjs";
 import { BUNDLED, CODE, deployable, importsIn, lastDeploys, pathsOf } from "../../../tools/function-sources.mjs";
 
 const root = new URL("../../../", import.meta.url);
@@ -71,5 +73,31 @@ test("in this repository, each bundled function is followed into the core and it
     const paths = pathsOf(name, imports);
     for (const path of ["packages/core/src/index.ts", "packages/core/src/posting.ts", "packages/core/src/money.ts"]) assert.ok(paths.includes(path), `${name}: ${path}`);
     for (const path of paths.filter((p) => p.endsWith(".ts"))) assert.ok(existsSync(new URL(path, root)), path);
+  }
+});
+
+test("the old addresses: nothing said while all four work, and each one named when it does not", async () => {
+  let broken = false;
+  let base = "";
+  const server = createServer((request, response) => {
+    const path = new URL(request.url, base).pathname;
+    const to = { "/nzosa/": `${base}/osabooks/`, "/osabooks_demo/": "https://demo.osabooks.app/", "/nzosa_demo/": broken ? "https://example.test/" : `${base}/osabooks_demo/` }[path];
+    if (to !== undefined && !(broken && path !== "/nzosa_demo/")) response.writeHead(301, { Location: to }).end();
+    else response.writeHead(200).end(broken ? "<html>Checking your browser</html>" : "OsaBooks has moved to osabooks.app");
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.deepEqual(await oldAddressProblems(base), []);
+    broken = true;
+    const said = await oldAddressProblems(base);
+    assert.equal(said.length, 4);
+    assert.match(said[0], /\/osabooks\/ not the moved copy/);
+    assert.match(said[1], /\/nzosa\/ answered 200/);
+    assert.match(said[2], /\/osabooks_demo\/ answered 200/);
+    assert.match(said[3], /\/nzosa_demo\/ goes to https:\/\/example\.test\//);
+  } finally {
+    server.closeAllConnections();
+    server.close();
   }
 });
