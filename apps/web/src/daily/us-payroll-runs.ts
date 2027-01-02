@@ -7,6 +7,7 @@ import { askOnPage, note, wideTable } from "../ui.js";
 import { settleAccounts } from "./us-payroll-accounts.js";
 import {
   US_PAYROLL_TABLE_YEAR,
+  US_PAYROLL_TABLE_YEARS,
   US_PERIODS,
   US_STATE_PAYROLL,
   grossBefore,
@@ -581,7 +582,9 @@ function newPayRun(body: HTMLElement, payroll: UsPayroll): void {
       .map((r) => `${r.employee.name}'s pay does not cover the extra withholding asked for: ${money(r.line?.extraNotWithheld ?? 0)} of it is not withheld.`)
       .join(" ");
     short.hidden = short.textContent === "";
-    said.textContent = usTablesCurrent(when) ? "" : `Worked with ${US_PAYROLL_TABLE_YEAR}'s tables: ${when.slice(0, 4)}'s are not held here. Check each figure.`;
+    const earliest = US_PAYROLL_TABLE_YEARS[0] ?? US_PAYROLL_TABLE_YEAR;
+    const fallbackYear = when < `${earliest}-01-01` ? earliest : US_PAYROLL_TABLE_YEAR;
+    said.textContent = usTablesCurrent(when) ? "" : `Worked with ${fallbackYear}'s tables: ${when.slice(0, 4)}'s are not held here. Check each figure.`;
   };
 
   const t = document.createElement("table");
