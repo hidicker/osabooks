@@ -56,6 +56,11 @@ echo "Starting OsaBooks..."
 # Detached, with its own output going to a log, so this window can close
 # without taking the app down with it. nohup and the disown-by-exiting are what
 # survive the terminal closing.
+#
+# The log holds the signed-in link, so only this user may read it. Set before
+# the app starts, as an older log keeps the permissions it was made with.
+(umask 077; : > osabooks-log.txt)
+chmod 600 osabooks-log.txt 2>/dev/null
 nohup npm run dev --workspace @nzosa/web -- --open > osabooks-log.txt 2>&1 &
 
 # Wait for it to answer before letting the window go. If it never does, say so

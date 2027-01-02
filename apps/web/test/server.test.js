@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { closeSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -200,6 +200,20 @@ test("a restarted server's output goes to the launcher's log, added to", () => {
     const text = readFileSync(join(dir, "osabooks-log.txt"), "utf8");
     assert.match(text, /^first run\n/);
     assert.match(text, /Restarted from the app at .*\nsecond run\n$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the logs that hold the signed-in link are readable only by their owner", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "osabooks-log-mode-"));
+  try {
+    const log = join(dir, "osabooks-log.txt");
+    closeSync(restartLog(dir));
+    assert.equal(statSync(log).mode & 0o777, 0o600, "a new log");
+    chmodSync(log, 0o644);
+    closeSync(restartLog(dir));
+    assert.equal(statSync(log).mode & 0o777, 0o600, "a log an older version left open to others");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
