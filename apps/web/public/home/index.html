@@ -120,6 +120,18 @@
   .donate small { display: block; margin-top: 8px; text-align: center; color: var(--muted); font-size: 13px; }
   @media (max-width: 700px) { .donate .card { grid-template-columns: 1fr; text-align: center; } }
 
+  /* Security callout band */
+  .safety { margin-top: 40px; }
+  .safety .card {
+    display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: center;
+    padding: 26px 32px; border-radius: 6px; background: var(--surface);
+    border: 1px solid var(--border); border-left: 4px solid var(--good);
+  }
+  .safety h2 { font-family: var(--serif); margin: 4px 0 6px; font-size: 24px; }
+  .safety p { margin: 0; color: var(--muted); font-size: 15.5px; }
+  .safety .btn { white-space: nowrap; }
+  @media (max-width: 760px) { .safety .card { grid-template-columns: 1fr; } .safety .btn { align-self: flex-start; } }
+
   /* Sections */
   section.block { padding: 76px 0 0; }
   .head { text-align: left; max-width: 760px; margin: 0 0 32px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
@@ -221,6 +233,7 @@
       <a href="#banks">Bank feeds</a>
       <a href="#year-end">Year end</a>
       <a href="#private">Your books</a>
+      <a href="../security.html">Security</a>
       <a href="#help">Help</a>
       <a href="../feedback/">Feedback</a>
       <a href="https://github.com/hidicker/osabooks">GitHub</a>
@@ -337,6 +350,21 @@
       </div>
     </div>
   </section>
+
+  <div class="wrap safety">
+    <div class="card">
+      <div>
+        <span class="kicker" style="color:var(--good)">Security &amp; data safety</span>
+        <h2>How we keep your books and the website safe</h2>
+        <p>
+          Run completely offline on your own computer, use your own Supabase database, or keep books online in Sydney behind database-enforced row-level security, 2FA, Vault-encrypted keys, offline-encrypted nightly backups, and a strict Content Security Policy with zero tracking cookies.
+        </p>
+      </div>
+      <div>
+        <a class="btn" href="../security.html"><svg class="icon"><use href="#i-lock"/></svg>How we secure your data</a>
+      </div>
+    </div>
+  </div>
 
   <div class="wrap donate">
     <div class="card">
@@ -1081,6 +1109,7 @@
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-file"/></svg></div><h3>Backups &amp; book copies</h3><p>Make a clean copy of an online book for testing or archiving, or download a single backup file holding the books, rules and history to restore on any computer.</p></div>
         <div class="feature"><div class="badge"><svg class="icon"><use href="#i-code"/></svg></div><h3>Open source</h3><p>Free software under the GNU AGPL. The code is on GitHub, so you can see how any figure is worked out or run your own copy.</p></div>
       </div>
+      <p style="margin:24px 0 0"><a class="btn" href="../security.html"><svg class="icon"><use href="#i-lock"/></svg>Read the full Security &amp; Data Safety page</a></p>
     </div>
   </section>
 
@@ -1116,7 +1145,7 @@
 <footer>
   <div class="wrap">
     <span>OsaBooks, by hidicker. Free software under the GNU AGPL v3, with <a href="../NOTICE.txt">additional terms</a>, provided as is and without warranty &mdash; <a href="../LICENSE.txt">licence</a>. You remain responsible for what you file.</span>
-    <span><a href="https://direct.osabooks.app/home/">OsaBooks Direct (NZ)</a> &middot; <a href="../feedback/">Feedback &amp; Roadmap</a> &middot; <a href="https://github.com/hidicker/osabooks">Source code</a> &middot; <a href="help/user-guide.html">Guide</a> &middot; <a href="../privacy.html">Privacy</a> &middot; <a href="../terms.html">Terms</a> &middot; <a href="https://buy.stripe.com/28EaEX2sY2Ar7vy49pd7q00" rel="noopener">Donate</a></span>
+    <span><a href="https://direct.osabooks.app/home/">OsaBooks Direct (NZ)</a> &middot; <a href="../feedback/">Feedback &amp; Roadmap</a> &middot; <a href="https://github.com/hidicker/osabooks">Source code</a> &middot; <a href="help/user-guide.html">Guide</a> &middot; <a href="../security.html">Security</a> &middot; <a href="../privacy.html">Privacy</a> &middot; <a href="../terms.html">Terms</a> &middot; <a href="https://buy.stripe.com/28EaEX2sY2Ar7vy49pd7q00" rel="noopener">Donate</a></span>
   </div>
 </footer>
 <script src="learn.js" defer></script>
