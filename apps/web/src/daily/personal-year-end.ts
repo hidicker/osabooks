@@ -307,6 +307,14 @@ export function renderPersonalYearEnd(): void {
   };
   line("Taxable income", result.taxableIncome);
   line("Tax on taxable income", result.taxOnIncome);
+  // What comes off it, or the credits typed above seem to promise a refund.
+  const inBox = (id: string): Cents => result.boxes.find((b) => b.box === id)?.amount ?? 0;
+  const levy = inBox("11A") - inBox("11E");
+  if (result.taxOnIncome !== null) {
+    if (inBox("14") !== 0) line("Less imputation credits (up to the tax)", -inBox("14"));
+    if (inBox("33") !== 0) line("Less independent earner tax credit", -inBox("33"));
+    if (inBox("21A") !== 0) line(`Less PAYE${levy > 0 ? " (without the ACC earners' levy)" : ""} and RWT already paid`, -inBox("21A"));
+  }
   line("Residual income tax", result.residualIncomeTax);
   if (result.refundOrToPay !== null) {
     line(result.refundOrToPay < 0 ? "Refund due" : "Tax to pay", Math.abs(result.refundOrToPay) as Cents);
@@ -314,6 +322,9 @@ export function renderPersonalYearEnd(): void {
   if (result.nextYearProvisional !== null) line(`${year + 1} provisional tax`, result.nextYearProvisional);
   figures.append(tbody);
   body.append(figures);
+  if (levy > 0) {
+    body.append(note(`The PAYE of ${money(inBox("11A"))} includes ${money(levy)} of ACC earners' levy, which is not a credit against income tax.`));
+  }
   for (const said of result.notes) body.append(note(said));
 
   const actions = document.createElement("div");

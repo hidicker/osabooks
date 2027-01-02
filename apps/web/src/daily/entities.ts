@@ -1,5 +1,5 @@
 import { holderIrdInput } from "./holder-ird.js";
-import { type AccountDetailType, canonicalType, detailTypeLabel, detailTypesForAccountType, parseAccountDetailType, suggestDetailType } from "@nzosa/core";
+import { type AccountDetailType, asksIfNonDeductible, canonicalType, detailTypeLabel, detailTypesForAccountType, parseAccountDetailType, suggestDetailType } from "@nzosa/core";
 import { subTypeReview } from "./subtype-review.js";
 import { needsAttentionSection } from "./needs-attention.js";
 import { isIncomeType, isProfitAndLossType, placeOfType } from "@nzosa/core";
@@ -1785,7 +1785,7 @@ export function renderEntities(): void {
         ).then((yes) => {
           if (yes) {
             gstWas = gst.value;
-            setTreatment(label, gst.value);
+            void setTreatment(label, gst.value);
           } else {
             gst.value = gstWas;
           }
@@ -1793,7 +1793,22 @@ export function renderEntities(): void {
         return;
       }
       gstWas = gst.value;
-      setTreatment(label, gst.value);
+      if (gst.value === "0" && asksIfNonDeductible(account)) {
+        void (async () => {
+          const not = await askOnPage(
+            `${accountSaid} will have no ${sayTax("GST")}. Is it also not deductible for income tax, such as fines or private spending? ` +
+              `Wages, interest and bank fees have no ${sayTax("GST")} either, and are deductible. ` +
+              "Not deductible makes its sub-type Non-deductible, which the tax reports read for every year.",
+            "Not deductible",
+            "It is deductible",
+            "no",
+          );
+          await setTreatment(label, "0");
+          if (not) await setAccountDetailType(account, "non_deductible_expense");
+        })();
+        return;
+      }
+      void setTreatment(label, gst.value);
     });
     gstCell.append(gst);
     tr.append(gstCell);
@@ -2308,7 +2323,7 @@ async function addChartAccount(
   state.ledger = { ...state.ledger, chart, entities: { ...model, accounts } };
   state.persistent = await savePart(state.ledger, "chart", "entities");
   await record("chart", `${made.label} added (${made.type})`, null, account, `${account.code}|${account.name}`);
-  if (rate !== "") setTreatment(made.label, rate);
+  if (rate !== "") void setTreatment(made.label, rate);
   else {
     reclassify();
     redraw("entities");
@@ -3249,7 +3264,7 @@ function treatmentOf(label: string): string | null {
  * accounting system, and they cannot get one: the rule file is something this
  * app writes, not something they have lying about.
  */
-function setTreatment(label: string, rate: string): void {
+async function setTreatment(label: string, rate: string): Promise<void> {
   const file = (state.rules as RuleFileShape | undefined) ?? { rules: [] };
   if (state.rules === undefined) {
     state.rulesName = "rules.json";
@@ -3268,7 +3283,7 @@ function setTreatment(label: string, rate: string): void {
   // it, which is why the app works in terms of RuleFileShape throughout.
   state.rules = { ...file, codeTreatments } as RuleSet;
   reclassify();
-  void persistRules().then(async () => {
+  await persistRules().then(async () => {
     await record(
       "codeTreatment",
       `${label} GST set to ${rate === "" ? "not set" : rate + "%"}`,

@@ -79,6 +79,19 @@ export function detailTypeLabel(detailType: AccountDetailType): string {
 }
 
 /**
+ * Whether to ask if an expense account just set to no GST is also left out of
+ * the income tax deductions. Most costs with no GST are deductible (wages,
+ * interest, bank fees), so it is asked, never assumed (P8); and not asked of
+ * an account whose sub-type, confirmed or plain from its name, already says.
+ */
+export function asksIfNonDeductible(account: Pick<Account, "code" | "name" | "type" | "detailType">): boolean {
+  if (!detailTypesForAccountType(account.type).some((c) => c.value === "non_deductible_expense")) return false;
+  if (account.detailType !== undefined && account.detailType !== "standard") return false;
+  const named = suggestDetailType(account);
+  return named === "standard" || named === "non_deductible_expense";
+}
+
+/**
  * The sub-type to suggest for an account: by its standard Xero code first,
  * then by what its name says, and Standard otherwise. Only ever a suggestion
  * for a person to confirm or change; nothing reads it as the answer.

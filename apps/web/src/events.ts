@@ -1043,7 +1043,7 @@ export const KIND_LABELS: Record<EventKind, string> = {
   chart: "Chart of accounts",
   chartSubTypes: "Account sub-types",
   contacts: "Customers and vendors",
-  reconciliation: "Bank statement reconciled",
+  reconciliation: "Bank statement reconciliation",
   budgets: "Budgets",
   aiReviews: "AI accounts check",
   xeroHistory: "Xero history and notes",

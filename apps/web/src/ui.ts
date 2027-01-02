@@ -83,9 +83,10 @@ export function pageSection(title: string, tone: SectionTone): HTMLElement {
  * The browser's own confirm box is not asked everywhere -- an embedded
  * browser can answer it "Cancel" at once without showing it, and a trial
  * balance loaded there was refused without a word. This is drawn in the page,
- * so it is shown wherever the page is. Escape, or the second button, is no.
+ * so it is shown wherever the page is. Escape, or the second button, is no. `usual` is the
+ * button a stray Enter presses: "no" where yes is the rarer answer.
  */
-export function askOnPage(message: string, yes = "OK", no = "Cancel"): Promise<boolean> {
+export function askOnPage(message: string, yes = "OK", no = "Cancel", usual: "yes" | "no" = "yes"): Promise<boolean> {
   return new Promise((resolve) => {
     const box = document.createElement("dialog");
     box.className = "ask-on-page";
@@ -94,13 +95,13 @@ export function askOnPage(message: string, yes = "OK", no = "Cancel"): Promise<b
     text.textContent = message;
     const ok = document.createElement("button");
     ok.type = "button";
-    ok.className = "primary";
     ok.textContent = yes;
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.textContent = no;
     const actions = document.createElement("div");
     actions.className = "ask-on-page-actions";
+    (usual === "yes" ? ok : cancel).className = "primary";
     actions.append(cancel, ok);
     box.append(text, actions);
     let answered = false;
@@ -119,7 +120,7 @@ export function askOnPage(message: string, yes = "OK", no = "Cancel"): Promise<b
     });
     document.body.append(box);
     box.showModal();
-    ok.focus();
+    (usual === "yes" ? ok : cancel).focus();
   });
 }
 

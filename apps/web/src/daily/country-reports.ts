@@ -17,6 +17,8 @@ import {
   estimatedTaxDates,
   findContact,
   formSchedule,
+  instalmentRateOn,
+  withInstalmentRate,
   isRental,
   medicareLevy,
   medicareThresholdHeld,
@@ -42,6 +44,7 @@ import {
 import type { ContractorPayment, Entity, FormDefinition, FormSchedule, FullBas, IsoDate, Transaction } from "@nzosa/core";
 import { confirmedVarianceInput, gstBasis, postedJournals, registeredForGst, reportEngine, saveEntities, varianceInput } from "../books.js";
 import { state } from "../state.js";
+import { booksReadOnly } from "../store.js";
 import { askOnPage, note } from "../ui.js";
 import { computeOurReturns } from "../variance.js";
 import { entityPeriodReport, entityYearReport, scheduleName } from "./reports.js";
@@ -629,6 +632,14 @@ export function renderAuRentalSchedule(body: HTMLElement, year: number): void {
   title.textContent = `Rental property schedule — year to 30 June ${year}`;
   body.append(title);
   formFor(body, year, AU_RENTAL_SCHEDULE, isRental, "No rental properties in these books. Add one on Entities & accounts.");
+  if (entities().some(isRental)) {
+    body.append(
+      note(
+        "Capital works (Division 43) are claimed each year on what a building or its improvements cost to build, usually 2.5%, " +
+          "from a quantity surveyor's schedule. They are counted only once a journal posts them to a Capital works deductions account.",
+      ),
+    );
+  }
 }
 
 /** 표준손익계산서: the business on the standard income statement headings. */
@@ -777,16 +788,21 @@ export function renderBas(body: HTMLElement, year: number): void {
     returns = [];
   }
   // PAYG instalments: the ATO notifies a rate (T2) and the instalment is the
-  // quarter's instalment income (T1) times it. Kept in this browser only: the
-  // rate comes on the ATO's notice, not from the books.
+  // quarter's instalment income (T1) times it. Kept with the entity, each from
+  // its quarter. A rate typed before that is in one browser only: used while
+  // the books hold none, and offered to be saved.
+  const payer = entities().find((e) => (e.instalmentRates ?? []).length > 0) ?? entities().find((e) => e.kind !== "personal") ?? entities()[0];
+  const rates = payer?.instalmentRates ?? [];
   const rateKey = `nzosa:payg-rate:${state.ledger.entities?.entities?.[0]?.name ?? ""}`;
-  let rate = NaN;
+  let browserRate = 0;
   try {
-    rate = Number(localStorage.getItem(rateKey) ?? "");
+    if (rates.length === 0) browserRate = Number(localStorage.getItem(rateKey) ?? "") || 0;
   } catch {
-    rate = NaN;
+    browserRate = 0;
   }
-  const withRate = Number.isFinite(rate) && rate > 0;
+  const rateFor = (quarterStart: IsoDate): number | null =>
+    rates.length > 0 ? instalmentRateOn(rates, quarterStart) : browserRate > 0 ? browserRate : null;
+  const withRate = basQuarters(year).some((q) => rateFor(q.from) !== null);
   // Simpler or full BAS: which the ATO issues, so the person's to say. Kept in
   // this browser, like the rate.
   const formKey = "nzosa:bas-form";
@@ -833,10 +849,11 @@ export function renderBas(body: HTMLElement, year: number): void {
       );
     const bas = labels ?? fullBas({ lines: [], excluded: [], boxes: { box8: 0, box10: 0, box12: 0, box14: 0 } as never }, { isCapital, isExport, isBalanceSheet });
     const pay = auWithholding(payRuns, quarter.from as IsoDate, quarter.to as IsoDate);
-    const t11 = withRate ? Math.round((t1 * rate) / 100) : 0;
+    const rate = rateFor(quarter.from);
+    const t11 = rate === null ? null : Math.round((t1 * rate) / 100);
     // What the statement asks to be paid: GST, PAYG withheld, and the
     // instalment -- as the labels are lodged, each in whole dollars.
-    const net = whole(bas.a1) - whole(bas.b1) + whole(pay.w2) + whole(t11);
+    const net = whole(bas.a1) - whole(bas.b1) + whole(pay.w2) + whole(t11 ?? 0);
     return { quarter, t1, t11, bas, pay, net };
   });
 
@@ -945,7 +962,7 @@ export function renderBas(body: HTMLElement, year: number): void {
           ] as const)
         : []),
       [label$(t1), "report-amount"],
-      ...(withRate ? ([[label$(t11), "report-amount"]] as const) : []),
+      ...(withRate ? ([[t11 === null ? "—" : label$(t11), "report-amount"]] as const) : []),
       [`${label$(Math.abs(net))} ${net >= 0 ? "to pay" : "refund"}`, "report-amount"],
     ] as const) {
       const td = document.createElement("td");
@@ -1018,32 +1035,73 @@ export function renderBas(body: HTMLElement, year: number): void {
     );
   }
   // The instalment rate from the ATO's notice, to work out T11.
-  const label = document.createElement("label");
-  label.className = "account-add-field";
-  const caption = document.createElement("span");
-  caption.textContent = "Instalment rate the ATO notified (T2), %";
+  if (payer === undefined) return;
+  const quartersHere = basQuarters(year);
+  const row = document.createElement("div");
+  row.className = "agent-fields";
+  const fromQuarter = document.createElement("select");
+  for (const q of quartersHere) {
+    const option = document.createElement("option");
+    option.value = q.from;
+    option.textContent = `${q.from} to ${q.to}`;
+    fromQuarter.append(option);
+  }
+  const now = localToday();
+  fromQuarter.value = quartersHere.find((q) => q.from <= now && now <= q.to)?.from ?? quartersHere[0]?.from ?? "";
   const input = document.createElement("input");
   input.type = "number";
   input.min = "0";
   input.max = "100";
   input.step = "0.01";
-  input.value = withRate ? String(rate) : "";
   input.placeholder = "e.g. 4.5";
-  input.addEventListener("change", () => {
-    try {
-      if (input.value.trim() === "") localStorage.removeItem(rateKey);
-      else localStorage.setItem(rateKey, input.value.trim());
-    } catch {
-      // Without storage the rate is simply asked again.
+  const show = (): void => {
+    const rate = rateFor(fromQuarter.value as IsoDate);
+    input.value = rate === null ? "" : String(rate);
+  };
+  fromQuarter.addEventListener("change", show);
+  show();
+  const save = document.createElement("button");
+  save.type = "button";
+  save.textContent = "Save the rate";
+  save.disabled = booksReadOnly();
+  const said = document.createElement("p");
+  said.className = "feed-said";
+  save.addEventListener("click", () => {
+    const typed = input.value.trim();
+    const rate = typed === "" ? null : Number(typed);
+    if (input.validity.badInput || (rate !== null && !(rate >= 0 && rate <= 100))) {
+      said.textContent = "Give the rate as a percentage from 0 to 100.";
+      return;
     }
-    // Drawn again the way the report list draws it.
-    document.getElementById("report-kind")?.dispatchEvent(new Event("change", { bubbles: true }));
+    const model = state.ledger.entities ?? emptyEntityModel();
+    const next = withInstalmentRate(rates, fromQuarter.value as IsoDate, rate);
+    save.disabled = true;
+    void saveEntities(
+      { ...model, entities: model.entities.map((e) => (e.id === payer.id ? { ...e, instalmentRates: next } : e)) },
+      rate === null ? `${payer.name}: PAYG instalment rate from ${fromQuarter.value} removed` : `${payer.name}: PAYG instalment rate ${rate}% from ${fromQuarter.value}`,
+      { quiet: true },
+    ).then(() => {
+      // Drawn again the way the report list draws it.
+      document.getElementById("report-kind")?.dispatchEvent(new Event("change", { bubbles: true }));
+    }, (error: unknown) => {
+      save.disabled = booksReadOnly();
+      throw error;
+    });
   });
-  const hint = document.createElement("small");
-  hint.textContent =
-    "Kept in this browser. With it, T11 shows the instalment: T1 times the rate. Notified an amount (T7) instead? Pay that.";
-  label.append(caption, input, hint);
-  body.append(label);
+  const field = (words: string, control: HTMLElement): HTMLLabelElement => {
+    const label = document.createElement("label");
+    label.className = "account-add-field";
+    const caption = document.createElement("span");
+    caption.textContent = words;
+    label.append(caption, control);
+    return label;
+  };
+  row.append(field("Instalment rate the ATO notified (T2), %", input), field("From the quarter", fromQuarter), save);
+  const hint = note(
+    (browserRate > 0 ? "This rate is in this browser only. Save it to keep it with the books. " : "Kept with the books, from the quarter chosen until a later rate. ") +
+      "T11 is T1 times the rate. Notified an amount (T7) instead? Pay that.",
+  );
+  body.append(row, hint, said);
 }
 
 /**
@@ -1118,6 +1176,25 @@ export function syncPlanningReports(): void {
 if (typeof window !== "undefined") window.addEventListener("nzosa:modules-changed", () => syncPlanningReports());
 
 /**
+ * Schedule C is a sole proprietor's: left out of the menu and the list in
+ * books whose only businesses are corporations, which have the tax estimate.
+ */
+export function offersScheduleC(list: readonly Pick<Entity, "kind" | "structure">[]): boolean {
+  const businesses = list.filter((e) => (e.kind ?? "business") === "business");
+  return businesses.length === 0 || businesses.some((e) => e.structure !== "company");
+}
+
+function syncScheduleC(): void {
+  if (booksCountry().id !== "us") return;
+  const hidden = !offersScheduleC(entities());
+  for (const item of document.querySelectorAll<HTMLElement>('.sidebar-nav button[data-report="schedulec"], #report-kind option[value="schedulec"]')) {
+    item.hidden = hidden;
+  }
+}
+
+if (typeof window !== "undefined") window.addEventListener("nzosa:modules-changed", () => syncScheduleC());
+
+/**
  * The country's reports as the accountant's workbook carries them: a sheet
  * each, drawn by the same code as the Reports page.
  */
@@ -1163,6 +1240,7 @@ export function addCountryReports(country: string): void {
   const analytics = select.querySelector('optgroup[label="Analytics"]');
   if (analytics !== null) select.insertBefore(group, analytics);
   else select.append(group);
+  syncScheduleC();
 }
 
 /**
@@ -1392,8 +1470,8 @@ export function renderAuTax(body: HTMLElement, year: number): void {
         "A base rate entity has aggregated turnover under $50 million and no more than 80% of its income " +
           "passive (rent, interest, dividends). On the books' profit as it stands: the return's adjustments " +
           "(entertainment, depreciation as the tax rules work it, a loss carried forward) are not here, and " +
-          "the PAYG instalments paid during the year come off what is due. Dividends paid carry franking " +
-          "credits at the same rate.",
+          "the PAYG instalments paid during the year come off what is due. Dividends are franked at the rate " +
+          "worked out on last year's turnover and passive income, which can differ from this year's.",
       ),
     );
   }

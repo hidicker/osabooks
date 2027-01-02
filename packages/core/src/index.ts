@@ -177,7 +177,7 @@ export {
   gstFilers,
   BUSINESS_STRUCTURES,
 } from "./entities.js";
-export type { Owner, EarlierOwners, EntityKind, BusinessStructure, GstFiler } from "./entities.js";
+export type { Owner, EarlierOwners, EntityKind, BusinessStructure, GstFiler, InstalmentRate } from "./entities.js";
 
 export {
   accountEntityKey,

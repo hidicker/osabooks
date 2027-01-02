@@ -769,6 +769,13 @@ export function ir3Return(options: Ir3ReturnOptions): Ir3Return {
     );
   }
 
+  if (residential.properties.length > 1) {
+    notes.push(
+      "The residential rentals are taken together, as one portfolio: the usual way. Where the property-by-property basis was " +
+        "chosen on a return, that is not worked out here.",
+    );
+  }
+
   const eligible = options.ietcEligible !== false;
   const monthsOut = Math.min(12, Math.max(0, Math.round(options.ietcMonthsOut ?? 0)));
   const fullYear = eligible && taxOnIncome !== null ? ietcOn(taxableIncome, year) : 0;

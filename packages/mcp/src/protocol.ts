@@ -60,17 +60,30 @@ interface Listed {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations?: Record<string, boolean>;
 }
+
+/**
+ * What an AI app may be told of a tool, so it need not ask before each read.
+ * Nothing here posts or changes the books: the suggesting tools, and showing a
+ * page, only leave something for the person to use or decline (P11).
+ */
+const annotationsOf = (name: string): Record<string, boolean> =>
+  namesItsBooks(name)
+    ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
+    : { readOnlyHint: true, openWorldHint: false };
 
 /** A tool as listed: its description names the books, and a suggesting tool asks for them. */
 function listed(tool: Listed, books: string): Listed {
-  if (books === "") return { name: tool.name, description: tool.description, inputSchema: tool.inputSchema };
+  const annotations = annotationsOf(tool.name);
+  if (books === "") return { name: tool.name, description: tool.description, inputSchema: tool.inputSchema, annotations };
   const description = `${tool.description} Books: ${books}.`;
-  if (!namesItsBooks(tool.name)) return { name: tool.name, description, inputSchema: tool.inputSchema };
+  if (!namesItsBooks(tool.name)) return { name: tool.name, description, inputSchema: tool.inputSchema, annotations };
   const schema = tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] };
   return {
     name: tool.name,
     description,
+    annotations,
     inputSchema: {
       ...schema,
       properties: {
