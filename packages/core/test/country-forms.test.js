@@ -155,10 +155,13 @@ test("Australian resident tax at each threshold", () => {
   assert.equal(medicareLevy(10_000_000), 200_000);
 });
 
-test("US estimated tax dates move off weekends", () => {
-  // 15 June 2025 was a Sunday, 15 January 2028 a Saturday.
+test("US estimated tax dates move off weekends and federal holidays", () => {
+  // 15 June 2025 was a Sunday; 15 January 2028 is a Saturday and Monday 17 January 2028 is MLK Jr. Day -> 18 January 2028.
   assert.deepEqual(estimatedTaxDates(2025), ["2025-04-15", "2025-06-16", "2025-09-15", "2026-01-15"]);
-  assert.deepEqual(estimatedTaxDates(2027), ["2027-04-15", "2027-06-15", "2027-09-15", "2028-01-17"]);
+  assert.deepEqual(estimatedTaxDates(2026), ["2026-04-15", "2026-06-15", "2026-09-15", "2027-01-15"]);
+  assert.deepEqual(estimatedTaxDates(2027), ["2027-04-15", "2027-06-15", "2027-09-15", "2028-01-18"]);
+  // 15 April 2028 is a Saturday and 16 April (Emancipation Day) is observed Monday 17 April -> 18 April 2028.
+  assert.equal(estimatedTaxDates(2028)[0], "2028-04-18");
   // F38: a calendar-year corporation pays the fourth on 15 December (Form 1120-W).
   assert.deepEqual(estimatedTaxDates(2026, "corporation"), ["2026-04-15", "2026-06-15", "2026-09-15", "2026-12-15"]);
   assert.deepEqual(estimatedTaxDates(2027, "corporation"), ["2027-04-15", "2027-06-15", "2027-09-15", "2027-12-15"]);
@@ -167,6 +170,7 @@ test("US estimated tax dates move off weekends", () => {
 test("1099-NEC: who was paid over the year's threshold", () => {
   assert.equal(nec1099Threshold(2025), 60_000);
   assert.equal(nec1099Threshold(2026), 200_000);
+  assert.equal(nec1099Threshold(2027), 210_000);
   const totals = contractorTotals(
     [
       { payee: "Ana Plumbing", date: "2026-03-01", amount: 150_000 },
@@ -181,6 +185,21 @@ test("1099-NEC: who was paid over the year's threshold", () => {
     [
       ["Ana Plumbing", 210_000, true],
       ["Bo Painting", 90_000, false],
+    ],
+  );
+  // 2027 inflation-adjusted threshold is $2,100: $2,050 is not due, $2,100 is due.
+  const totals2027 = contractorTotals(
+    [
+      { payee: "Ana Plumbing", date: "2027-04-01", amount: 210_000 },
+      { payee: "Bo Painting", date: "2027-04-01", amount: 205_000 },
+    ],
+    2027,
+  );
+  assert.deepEqual(
+    totals2027.map((t) => [t.payee, t.total, t.due]),
+    [
+      ["Ana Plumbing", 210_000, true],
+      ["Bo Painting", 205_000, false],
     ],
   );
 });
