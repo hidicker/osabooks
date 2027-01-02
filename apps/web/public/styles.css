@@ -207,11 +207,11 @@
   font-weight: 700;
   letter-spacing: 0.01em;
   color: var(--on-navy);
+  --kiwi-crease: var(--navy);
 }
-/* The logo's own colours for the sidebar it sits on: the light-background
-   ring and tick on the light sidebar, the bright ones on the dark. */
-.wordmark .wordmark-o circle { stroke: var(--mark-ring); }
-.wordmark .wordmark-o path { stroke: var(--mark-tick); }
+.loading-brand {
+  --kiwi-crease: var(--bg);
+}
 
 .sidebar-nav {
   display: flex;
@@ -4737,16 +4737,16 @@ details.rental-year[open] > summary::before { content: "▾"; }
 .donate-link svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 
-/* The wordmark's O is a ticked circle: books that check their own work. */
+/* Origami kiwi mark beside the OsaBooks wordmark. */
 .wordmark,
 .wordmark-lockup {
   display: inline-flex;
   align-items: center;
 }
-.wordmark-o {
-  width: 0.95em;
-  height: 0.95em;
-  margin: 0 0.12em 0 0.02em;
+.wordmark-mark {
+  width: 1.55em;
+  height: 1.5em;
+  margin-right: 0.24em;
   flex: none;
 }
 
