@@ -909,7 +909,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     id: "au-company-tax",
     title: "A company: pay runs and company tax",
-    summary: "A director and an apprentice on fortnightly pay, super each quarter, and the company's own tax on its profit.",
+    summary: "A director and an apprentice on fortnightly pay (FY2025-26 demo, before Payday Super), quarterly super, and the company's own tax on its profit.",
     minutes: 3,
     books: ["au-company"],
     steps: [

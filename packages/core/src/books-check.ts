@@ -119,20 +119,27 @@ const MAX_ITEMS = 10;
 /** Low-value asset threshold (ex-GST) by jurisdiction, in cents. */
 const ASSET_THRESHOLD_BY_JURISDICTION: Readonly<Record<JurisdictionId, Cents>> = {
   nz: 100_000, // $1,000 NZD ex-GST (IRD low-value asset threshold)
-  au: 30_000,  // $300 AUD immediate deduction threshold (non-SBE)
+  au: 30_000,  // $300 AUD immediate deduction threshold (non-business / pre-1 Jul 2026 fallback)
   us: 250_000, // $2,500 USD de minimis safe harbor
   kr: 100_000, // 1,000,000 KRW (minor unit 1) — conservative fallback
   generic: 100_000,
 };
 
+/** Australian permanent instant asset write-off threshold (ex-GST) for business entities from 1 July 2026. */
+const AU_INSTANT_WRITE_OFF_THRESHOLD: Cents = 2_000_000; // $20,000 AUD
+const AU_INSTANT_WRITE_OFF_FROM: IsoDate = "2026-07-01";
+
 /** Mandatory GST/VAT registration threshold by jurisdiction, in cents (null when N/A). */
 const GST_THRESHOLD_BY_JURISDICTION: Readonly<Record<JurisdictionId, Cents | null>> = {
   nz: 6_000_000, // $60,000 NZD
-  au: 7_500_000, // $75,000 AUD
+  au: 7_500_000, // $75,000 AUD (general; $150,000 for non-profit bodies)
   us: null,
   kr: null,
   generic: null,
 };
+
+/** Australian GST registration threshold for non-profit organisations ($150,000 AUD). */
+const AU_NONPROFIT_GST_THRESHOLD: Cents = 15_000_000;
 
 /**
  * Operating expense names that are legitimately large and recurring, so
@@ -277,17 +284,32 @@ export function booksCheck(options: BooksCheckOptions): BooksCheckResult {
   }
 
   // 1. Large purchases coded to operating expenses instead of Fixed Assets.
+  const entityById = new Map((options.entities?.entities ?? []).map((e) => [e.id, e]));
+  const assetThresholdFor = (account: Account | undefined, date: IsoDate): Cents => {
+    if (options.assetThreshold !== undefined) return options.assetThreshold;
+    if (jurisdiction === "au" && date >= AU_INSTANT_WRITE_OFF_FROM) {
+      const entId = account === undefined ? undefined : entityForAccount(account, options.entities);
+      const ent = entId === undefined ? undefined : entityById.get(entId);
+      if (ent === undefined || (ent.kind !== "personal" && ent.kind !== "residential")) {
+        return AU_INSTANT_WRITE_OFF_THRESHOLD;
+      }
+    }
+    return assetThreshold;
+  };
   const assetItems: BooksCheckItem[] = [];
   let assetTotalCount = 0;
+  const triggeredAssetThresholds = new Set<Cents>();
   for (const journal of options.journals) {
     if (journal.source !== "bank" && journal.source !== "bill") continue;
     for (const line of journal.lines) {
-      if (line.amount < assetThreshold) continue;
       const acct = byCode.get(line.accountCode.trim());
       if (!isExpenseType(acct) || !inEntityScope(acct)) continue;
+      const lineLimit = assetThresholdFor(acct, journal.date);
+      if (line.amount < lineLimit) continue;
       const acctName = acct?.name ?? line.accountName;
       if (RECURRING_EXPENSE_PATTERN.test(acctName)) continue;
       assetTotalCount += 1;
+      triggeredAssetThresholds.add(lineLimit);
       if (assetItems.length < MAX_ITEMS) {
         const tx = txById.get(journal.transactionId);
         assetItems.push({
@@ -302,13 +324,15 @@ export function booksCheck(options: BooksCheckOptions): BooksCheckResult {
     }
   }
   if (assetTotalCount > 0) {
+    const shownThreshold =
+      triggeredAssetThresholds.size === 1 ? [...triggeredAssetThresholds][0]! : Math.min(...triggeredAssetThresholds);
     findings.push({
       kind: "asset-as-expense",
       severity: "warn",
-      title: `${assetTotalCount} large expense${assetTotalCount === 1 ? "" : "s"} over ${formatAmount(assetThreshold)} may be fixed assets`,
+      title: `${assetTotalCount} large expense${assetTotalCount === 1 ? "" : "s"} over ${formatAmount(shownThreshold)} may be fixed assets`,
       detail:
-        `Single purchases of ${formatAmount(assetThreshold)} or more (ex-GST) coded to an operating expense account. ` +
-        "Equipment, vehicles, or computers above the low-value asset threshold usually belong on the Fixed Assets register and are depreciated rather than expensed in full.",
+        `Single purchases of ${formatAmount(shownThreshold)} or more (ex-GST) coded to an operating expense account. ` +
+        "Equipment, vehicles, or computers above the immediate write-off threshold usually belong on the Fixed Assets register and are depreciated rather than expensed in full.",
       count: assetTotalCount,
       items: assetItems,
     });
@@ -476,33 +500,39 @@ export function booksCheck(options: BooksCheckOptions): BooksCheckResult {
       }
 
       for (const ent of candidateEntities) {
+        const entGstLimit =
+          jurisdiction === "au" && ent.kind === "nonprofit" ? AU_NONPROFIT_GST_THRESHOLD : gstLimit;
         const last12 = Math.max(0, turnover12.get(ent.id) ?? 0);
         const projected12 = Math.max(0, (turnover3.get(ent.id) ?? 0) * 4);
         const peak = Math.max(last12, projected12);
-        const percent = Math.round((peak / gstLimit) * 100);
+        const percent = Math.round((peak / entGstLimit) * 100);
         const status: GstThresholdStatus["status"] =
-          peak >= gstLimit ? "over" : peak >= Math.round(gstLimit * 0.8) ? "approaching" : "ok";
+          peak >= entGstLimit ? "over" : peak >= Math.round(entGstLimit * 0.8) ? "approaching" : "ok";
         gstThresholds.push({
           entityId: ent.id,
           entityName: ent.name,
-          threshold: gstLimit,
+          threshold: entGstLimit,
           last12Months: last12,
           projected12Months: projected12,
           percent,
           status,
         });
         if (status !== "ok") {
+          const ruleText =
+            jurisdiction === "au" && ent.kind === "nonprofit"
+              ? `In Australia, non-profit organisations must register for GST once taxable turnover reaches ${formatAmount(entGstLimit)} in any 12-month period.`
+              : `In ${jurisdiction === "au" ? "Australia" : "New Zealand"}, you must register for GST once taxable turnover exceeds ${formatAmount(entGstLimit)} in any 12-month period.`;
           findings.push({
             kind: "gst-threshold",
             severity: status === "over" ? "warn" : "info",
             entityId: ent.id,
             title:
               status === "over"
-                ? `${ent.name}: turnover is over the ${formatAmount(gstLimit)} GST registration threshold`
-                : `${ent.name}: turnover is approaching the ${formatAmount(gstLimit)} GST threshold (${percent}%)`,
+                ? `${ent.name}: turnover is over the ${formatAmount(entGstLimit)} GST registration threshold`
+                : `${ent.name}: turnover is approaching the ${formatAmount(entGstLimit)} GST threshold (${percent}%)`,
             detail:
               `Last 12 months: ${formatAmount(last12)} · Projected next 12 months (last 3 months × 4): ${formatAmount(projected12)}. ` +
-              `In ${jurisdiction === "au" ? "Australia" : "New Zealand"}, you must register for GST once taxable turnover exceeds ${formatAmount(gstLimit)} in any 12-month period.`,
+              ruleText,
             count: 1,
             items: [],
           });

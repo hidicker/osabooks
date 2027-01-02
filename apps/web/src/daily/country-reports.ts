@@ -1445,7 +1445,7 @@ export function renderAuTax(body: HTMLElement, year: number): void {
         "assumes the business's aggregated turnover is under $5 million, and is worked on the business's " +
         "profit with accounting fees and donations added back, as the ATO's net small business income is. A net rental loss " +
         "reduces other income; from 1 July 2027 only for a new build or a property held at 7:30 pm AEST " +
-        "on 12 May 2026. Rates for 2025-26 to 2027-28: " +
+        "on 12 May 2026. Rates for 2024-25 to 2027-28: " +
         "confirm them with the ATO.",
     ),
   );
