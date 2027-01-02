@@ -52,3 +52,17 @@ export function isHostedVisitor(f: VisitorFacts): boolean {
 export function sendToHomePage(f: VisitorFacts): boolean {
   return isHostedVisitor(f) && f.search === "" && (f.hash === "" || f.hash === "#");
 }
+
+/**
+ * Whether an empty browser here may be filled with the invented demo books.
+ *
+ * Not on somebody's own hosted copy: a site with sign-in, at an address of its
+ * own, holds real books, and every signed-out browser opened on a coffee
+ * roastery nobody there had heard of. The demo site, a copy on this computer
+ * and a copy with no sign-in (plain files, which can only be a demonstration)
+ * are filled as before.
+ */
+export function mayShowDemoBooks(f: Pick<VisitorFacts, "hostname" | "demo" | "cloudConfigured">): boolean {
+  if (f.demo || !f.cloudConfigured) return true;
+  return f.hostname === "" || /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/i.test(f.hostname);
+}

@@ -310,3 +310,35 @@ export function manualJournalsIn(journals: readonly Journal[]): ManualJournal[] 
   }
   return out;
 }
+
+/**
+ * Why a journal report offered no manual journals, in words, or null where
+ * there are some to offer. Said because nothing was: a report with none, one
+ * wholly before the books start and one taken already all looked the same as
+ * the file not having been read.
+ */
+export function noManualJournalsSaid(found: {
+  /** Manual journals in the report. */
+  manual: number;
+  /** Those to offer: from the books' start, and not held yet. */
+  fresh: number;
+  /** Those not held, from before the books start. */
+  earlier: number;
+  start: string;
+}): string | null {
+  const { manual, fresh, earlier, start } = found;
+  if (fresh > 0) return null;
+  if (manual === 0) {
+    return (
+      "no manual journals found in it. Manual journals are the ones whose narration " +
+      'ends " - Manual", as Xero writes them, and that were not reversed.'
+    );
+  }
+  if (earlier === 0) return "its manual journals are in your books already.";
+  const one = earlier === 1;
+  return (
+    `${earlier} manual journal${one ? "" : "s"} in it ${one ? "is" : "are"} dated before these books start (${start}), ` +
+    `so the opening balances already include ${one ? "it" : "them"}, and ${one ? "it was" : "they were"} left out.` +
+    (earlier < manual ? " The rest are in your books already." : "")
+  );
+}

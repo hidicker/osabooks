@@ -1,7 +1,7 @@
 import { isProfitAndLossType } from "@nzosa/core";
 import { moduleOn } from "./modules.js";
 import { bookYears, confirmedVarianceInput, gstBasis, postedJournals } from "./books.js";
-import { ir3For, manualJournalEvents, postedOf, rentalSchedulesFor, reportLookups } from "./daily/reports.js";
+import { ir3For, manualJournalEvents, postedOf, postedSaid, rentalSchedulesFor, reportLookups } from "./daily/reports.js";
 import { state } from "./state.js";
 import { note } from "./ui.js";
 import { computeOurReturns } from "./variance.js";
@@ -778,7 +778,7 @@ function manualJournalsBlock(period: Period): string[] {
       `- ${journal.date}: ${journal.narration}` +
         (journal.adjusting === true ? " [adjusting]" : "") +
         (journal.reverses !== undefined ? " [a reversal]" : "") +
-        (posted !== null ? ` (posted in Xero by ${posted.by} on ${posted.date})` : ""),
+        (posted !== null ? ` (${postedSaid(posted)})` : ""),
     );
     for (const line of journal.lines.filter((l) => l.amount !== 0)) {
       const said = (line.description ?? "").trim();

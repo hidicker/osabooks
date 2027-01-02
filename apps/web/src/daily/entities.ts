@@ -5,6 +5,7 @@ import { needsAttentionSection } from "./needs-attention.js";
 import { isIncomeType, isProfitAndLossType, placeOfType } from "@nzosa/core";
 import { moduleOn } from "../modules.js";
 import { bankWithId } from "./balance-sheet-label.js";
+import { isUnusedStarterChart } from "../new-books-country.js";
 import { openMoveLines } from "./move-lines-ui.js";
 import { redraw, showPage } from "../app.js";
 import {
@@ -47,6 +48,7 @@ import {
   applyChartPlan,
   formatChartOfAccounts,
   chartImportPlan,
+  notInChartFile,
   readChartFile,
   entityCoverage,
   entityId,
@@ -2748,7 +2750,25 @@ async function mergeChartAccount(
  * A dry run of bringing accounts in from a file: what would be added, what
  * would change, and what the file names differently, before anything does.
  */
-function openChartImport(fileName: string, text: string): void {
+/**
+ * Load chart, at the top of the page. A chart still to be made is taken from
+ * the file as it is; one already there is shown what the file would do first,
+ * and replaced only when that is what is pressed. It used to be replaced the
+ * moment the file was chosen, and a file of two new accounts left a chart of two.
+ */
+export async function loadChartFile(file: File): Promise<void> {
+  const replace = async (): Promise<void> => {
+    const { loadCheckFiles } = await import("../migrate/coding-reconciliation.js");
+    await loadCheckFiles([file]);
+  };
+  if (state.chart.length === 0) {
+    await replace();
+    return;
+  }
+  openChartImport(file.name, await file.text(), replace);
+}
+
+function openChartImport(fileName: string, text: string, replace?: () => Promise<void>): void {
   const read = readChartFile(text);
   if (read.accounts.length === 0) {
     void tellOnPage(`${fileName}: ${read.problems[0] ?? "no accounts could be read from it."}`);
@@ -2817,6 +2837,21 @@ function openChartImport(fileName: string, text: string): void {
     "Named differently in the file, kept as they are (rename on the chart to carry the coding with it)",
     plan.named.map((n) => `${n.account.code ? `${n.account.code} ` : ""}${n.account.name}: the file says ${n.fileName}`),
   );
+  const gone = replace === undefined ? [] : notInChartFile(state.chart, read.accounts);
+  const goneInUse = gone.filter((a) => !free.has(a)).length;
+  if (replace !== undefined) {
+    list(
+      "Not in the file: kept, unless you replace the chart",
+      gone.map((a) => `${a.code ? `${a.code} ` : ""}${a.name}${free.has(a) ? "" : " · in use or needed"}`),
+    );
+    box.append(
+      note(
+        "Replacing the chart makes it exactly what the file holds, with the file's names, entities and GST treatments. " +
+          "Use it for a chart exported from here and edited" +
+          (isUnusedStarterChart() ? ", or for your own full chart: nothing uses the standard one yet." : "."),
+      ),
+    );
+  }
   for (const problem of read.problems.slice(0, 5)) box.append(note(problem));
   const actions = document.createElement("div");
   actions.className = "ask-on-page-actions";
@@ -2832,7 +2867,30 @@ function openChartImport(fileName: string, text: string): void {
       ? "Nothing to do"
       : `Add ${plan.added.length}, change ${plan.changed.length}` + (plan.renamed.length > 0 ? `, rename ${plan.renamed.length}` : "");
   go.disabled = doing === 0;
-  actions.append(cancel, go);
+  actions.append(cancel);
+  if (replace !== undefined) {
+    const swap = document.createElement("button");
+    swap.type = "button";
+    swap.textContent = "Replace the whole chart…";
+    swap.addEventListener("click", () => {
+      void (async () => {
+        const ok = await askOnPage(
+          `Replace the chart's ${state.chart.length} accounts with the ${read.accounts.length} in ${fileName}?` +
+            (gone.length > 0
+              ? `\n\n${gone.length} would be taken out` +
+                (goneInUse > 0 ? `, ${goneInUse} of them in use or needed. What is coded to those keeps their name, but they leave the chart.` : ".")
+              : ""),
+          "Replace the chart",
+          "Cancel",
+        );
+        if (!ok) return;
+        finish();
+        await replace();
+      })();
+    });
+    actions.append(swap);
+  }
+  actions.append(go);
   box.append(actions);
   const finish = (): void => {
     box.close();
@@ -2866,6 +2924,12 @@ function openChartImport(fileName: string, text: string): void {
         before,
         chart,
       );
+      // The new accounts given their entity and GST treatment, as a chart's are
+      // when it is loaded: left out, the entity's count was short by them.
+      if (plan.added.length > 0) {
+        const { applyChartColumns } = await import("../migrate/coding-reconciliation.js");
+        await applyChartColumns(plan.added);
+      }
       finish();
       redraw("entities");
     })();

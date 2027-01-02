@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyChartPlan, chartImportPlan, parseHledgerAccounts, readChartFile } from "../dist/index.js";
+import { applyChartPlan, chartImportPlan, notInChartFile, parseHledgerAccounts, readChartFile } from "../dist/index.js";
 
 const account = (code, name, type, over = {}) => ({ code, name, type, taxCode: "", description: "", ...over });
 
@@ -91,4 +91,14 @@ test("a code the file gives to another account: renamed where nothing uses it, a
   const careful = chartImportPlan(current, incoming);
   assert.equal(careful.renamed.length, 0);
   assert.equal(careful.clashes.length, 3);
+});
+
+test("the accounts a file does not hold are named, by code or by name, before a chart is replaced (issue 164)", () => {
+  const current = [account("200", "Sales", "Revenue"), account("429", "General Expenses", "Expense"), account("", "Petty cash", "Bank"), account("", "Till", "Bank")];
+  const file = [account("200", "Income", "Revenue"), account("095", "petty cash", "Bank"), account("096", "Savings", "Bank")];
+  assert.deepEqual(notInChartFile(current, file).map((a) => a.name), ["General Expenses", "Till"]);
+  // Brought in without replacing, none of them goes.
+  const after = applyChartPlan(current, chartImportPlan(current, file));
+  for (const a of current) assert.ok(after.some((b) => b.name === a.name), a.name);
+  assert.ok(after.some((b) => b.name === "Savings"));
 });

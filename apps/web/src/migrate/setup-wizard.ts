@@ -72,6 +72,8 @@ import { societyFiguresEntered } from "../daily/society-report-page.js";
 import { taxYearEndSaid, taxYearOf, taxYearStart } from "../tax-year.js";
 import { DEMO_SEEDED, ensureBetweenAccounts, markDemoSeeded, persistRules, record } from "../books.js";
 import { isDemoBuild } from "../ai-consent.js";
+import { cloudConfigured } from "../cloud-config.js";
+import { mayShowDemoBooks } from "../visitor.js";
 import { savePart } from "../store.js";
 import { anyModuleOn, applyModules, moduleOn, modulesHere, modulesPanel, previousSystem } from "../modules.js";
 import { booksStartDate, chosenStartDate, forgetOnboarding, onboarding, rememberSource, sourceForTheseBooks } from "./onboarding-state.js";
@@ -2295,6 +2297,8 @@ export async function seedBrowser(): Promise<void> {
     }
   }
   if (state.ledger.transactions.length > 0) return;
+  // Somebody's own hosted copy: its own `data/` above, but no invented books.
+  if (!mayShowDemoBooks({ hostname: location.hostname, demo: isDemoBuild(), cloudConfigured: cloudConfigured() })) return;
 
   let already = true;
   try {
