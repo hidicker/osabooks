@@ -29,7 +29,7 @@ import { needsAttentionSection } from "./needs-attention.js";
 import { booksCheckSection } from "./books-check-ui.js";
 import { openMyirCopyView, type MyirCopyRow } from "./myir-copy-ui.js";
 import { isPersistedGl } from "../posted-gl.js";
-import { activeEntries, cashBasisFromPosted, formatJournalNumber } from "@nzosa/core";
+import { activeEntries, cashBasisFromPosted, formatJournalNumber, withChartNames } from "@nzosa/core";
 import {
   recordFiledReturn,
   saveEntities,
@@ -571,8 +571,9 @@ function ourCashPostings(): PostedJournal[] | null {
     assignments: invoiceAssignments(),
     ...(state.ledger.creditNotes ? { creditNotes: state.ledger.creditNotes } : {}),
   });
+  const journals = withChartNames(res.journals, state.chart);
   // As the accrual reports do (reportPostings): before adjusting entries, without them.
-  return beforeAdjusting() ? res.journals.filter((j) => j.adjusting !== true) : res.journals;
+  return beforeAdjusting() ? journals.filter((j) => j.adjusting !== true) : journals;
 }
 
 function ourCashJournals(): Journal[] | null {

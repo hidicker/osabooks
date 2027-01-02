@@ -64,3 +64,14 @@ test("an edit that changes only the primary keeps it in its companion's group", 
   const reversedIds = undone.reversals.map((r) => r.reversesId).sort();
   assert.deepEqual(reversedIds, [edited.created[0].id, loanEntry.id].sort());
 });
+
+test("syncing after an account is renamed leaves the ledger as it was (issue 172)", () => {
+  const start = { transactions: [], posted: { ...emptyPostedPart("2026-01-01T00:00:00Z"), migratedAt: "2026-01-01T00:00:00Z" } };
+  const first = syncSourceToPosted(start, "tx:t1", [repair("Gutter clean")]);
+  const renamed = repair("Gutter clean");
+  renamed.lines[1].accountName = "Repairs and Maintenance";
+  const again = syncSourceToPosted(first.ledger, "tx:t1", [renamed]);
+  assert.equal(again.created.length, 0);
+  assert.equal(again.reversals.length, 0);
+  assert.equal(again.ledger, first.ledger);
+});

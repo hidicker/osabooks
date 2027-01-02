@@ -59,6 +59,7 @@ import {
   agentStatementJournal,
   agentStatementProblems,
   assertFxRatesPresent,
+  withChartNames,
   DEFAULT_ENTITY_NAME,
   chartTreatments,
   codingCounts,
@@ -3444,9 +3445,13 @@ export function postedJournals(options?: { includeReversals?: boolean; includePr
   // `state.ledger.posted` (O(N)), optionally overlaying live-derived journals
   // ONLY for unconfirmed bank lines that have not yet been committed.
   if (state.ledger.posted?.migratedAt !== undefined) {
-    const frozen = postedPartToJournals(state.ledger.posted, {
-      ...(options?.includeReversals !== undefined ? { includeReversals: options.includeReversals } : {}),
-    });
+    // Under the chart's names now: an account renamed since is one account.
+    const frozen = withChartNames(
+      postedPartToJournals(state.ledger.posted, {
+        ...(options?.includeReversals !== undefined ? { includeReversals: options.includeReversals } : {}),
+      }),
+      state.chart,
+    );
     if (options?.includeProvisional === false) return frozen;
     const engine = reportEngine();
     if (engine === null) return frozen;
