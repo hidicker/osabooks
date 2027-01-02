@@ -268,7 +268,9 @@ export function auPayslip(options: {
   const { run, employeeId } = options;
   const line: AuPayLine | undefined = run.lines.find((l) => l.employeeId === employeeId);
   if (line === undefined) return null;
-  const earnings: PayslipRow[] = [{ label: "Ordinary time earnings", amount: line.gross }];
+  const earnings: PayslipRow[] = [
+    { label: run.payDate >= "2026-07-01" ? "Qualifying earnings" : "Ordinary time earnings", amount: line.gross },
+  ];
   const deductions: PayslipRow[] = [
     { label: "PAYG withholding", ...(line.paygEstimated ? { detail: "worked out from the ATO's tables" } : {}), amount: line.payg },
   ];

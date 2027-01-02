@@ -11,6 +11,7 @@ import {
   fullBas,
   stpYearToDate,
   superDueDate,
+  superNotHeld,
   studyLoanRepayment,
   superGuarantee,
 } from "../dist/index.js";
@@ -39,21 +40,46 @@ test("PAYG: the ATO's Schedule 1 formula, on the ATO's own worked examples", () 
   assert.equal(auSchedule1(100_000, "weekly", 2, "2024-06-30"), null);
 });
 
-test("PAYG estimate: no TFN is 47% from the first dollar; no tax-free threshold taxes from the first dollar", () => {
+test("PAYG estimate: no TFN is 47% (45% foreign) ignoring cents per NAT 1004 Scale 4; no tax-free threshold taxes from the first dollar", () => {
   assert.equal(auPaygEstimate(100_000, employee({ tfnProvided: false }), "2026-08-31"), 47_000);
+  assert.equal(auPaygEstimate(100_000, employee({ tfnProvided: false, foreignResident: true }), "2026-08-31"), 45_000);
+  // Scale 4 ignores cents in earnings first, then ignores cents in the result:
+  // $102.99 -> floor(102 * 0.47) = $47 (not floor(102.99 * 0.47) = $48); foreign: floor(102 * 0.45) = $45 (not $46).
+  assert.equal(auPaygEstimate(10_299, employee({ tfnProvided: false }), "2026-08-31"), 4_700);
+  assert.equal(auPaygEstimate(10_299, employee({ tfnProvided: false, foreignResident: true }), "2026-08-31"), 4_500);
   const without = auPaygEstimate(200_000, employee({ payFrequency: "fortnightly", taxFreeThreshold: false }), "2026-08-31");
   const withIt = auPaygEstimate(200_000, employee({ payFrequency: "fortnightly" }), "2026-08-31");
   assert.ok(without > withIt);
 });
 
-test("study loan: the marginal repayment from 2025-26, withheld on top of the tax", () => {
-  assert.equal(studyLoanRepayment(6_700_000, "2026-08-31"), 0);
-  // $85,000: 15c in the dollar over $67,000.
-  assert.equal(studyLoanRepayment(8_500_000, "2026-08-31"), 270_000);
-  assert.equal(studyLoanRepayment(12_500_000, "2026-08-31"), 870_000);
-  assert.equal(studyLoanRepayment(15_000_000, "2026-08-31"), 870_000 + 425_000);
-  // From $179,286, 10% of the whole income.
+test("study loan: marginal repayments for 2025-26 and 2026-27, plus Schedule 8 withholding", () => {
+  // 2025-26 thresholds ($67,000 / $125,000 / $179,285; $8,700 base).
+  assert.equal(studyLoanRepayment(6_700_000, "2026-03-01"), 0);
+  assert.equal(studyLoanRepayment(8_500_000, "2026-03-01"), 270_000);
+  assert.equal(studyLoanRepayment(12_500_000, "2026-03-01"), 870_000);
+  assert.equal(studyLoanRepayment(15_000_000, "2026-03-01"), 870_000 + 425_000);
+  assert.equal(studyLoanRepayment(17_928_500, "2026-03-01"), 870_000 + Math.round((17_928_500 - 12_500_000) * 0.17));
+  assert.equal(studyLoanRepayment(20_000_000, "2026-03-01"), 2_000_000);
+
+  // 2026-27 thresholds ($69,528 / $129,717 / $186,050; $9,028 base).
+  assert.equal(studyLoanRepayment(6_952_800, "2026-08-31"), 0);
+  assert.equal(studyLoanRepayment(7_000_000, "2026-08-31"), 7_080); // ($70,000 - $69,528) * 0.15 = $70.80
+  assert.equal(studyLoanRepayment(12_971_700, "2026-08-31"), 902_835);
+  assert.equal(studyLoanRepayment(15_000_000, "2026-08-31"), 902_800 + Math.round((15_000_000 - 12_971_700) * 0.17));
+  assert.equal(studyLoanRepayment(18_605_000, "2026-08-31"), 902_800 + Math.round((18_605_000 - 12_971_700) * 0.17));
+  assert.equal(studyLoanRepayment(18_605_100, "2026-08-31"), 1_860_510);
   assert.equal(studyLoanRepayment(20_000_000, "2026-08-31"), 2_000_000);
+
+  // Outside held years (before 1 July 2025 or from 1 July 2027): null.
+  assert.equal(studyLoanRepayment(8_500_000, "2025-06-30"), null);
+  assert.equal(studyLoanRepayment(8_500_000, "2027-07-01"), null);
+
+  // Fallback between 2025-07-01 and 2025-09-23 (before Schedule 8 starts): foreign resident does not shift threshold down by $18,200.
+  assert.equal(
+    auPaygEstimate(500_000, employee({ foreignResident: true, taxFreeThreshold: false, studyLoan: true }), "2025-08-15"),
+    auPaygEstimate(500_000, employee({ foreignResident: true, taxFreeThreshold: false }), "2025-08-15"),
+  );
+
   // Schedule 8 from 1 July 2026: x = 1,634.99, 0.15x - 200.5615 = $45 a week, $195 a month, on top of $1,478.
   assert.equal(auSchedule8(708_333, "monthly", true, "2026-08-31"), 19_500);
   assert.equal(auPaygEstimate(708_333, employee({ studyLoan: true }), "2026-08-31"), 167_300);
@@ -74,6 +100,25 @@ test("study loan: the marginal repayment from 2025-26, withheld on top of the ta
     auPaygEstimate(500_000, employee({ studyLoan: true, taxFreeThreshold: false }), "2026-08-31") >
       auPaygEstimate(500_000, employee({ taxFreeThreshold: false }), "2026-08-31"),
   );
+});
+
+test("FY2027-28 upper-date guard: dates from 1 July 2027 return null / refuse super until 2027-28 tables are added", () => {
+  // Last day of FY2026-27 still works.
+  assert.equal(auSchedule1(133_345, "weekly", 2, "2027-06-30"), 24_500);
+  assert.equal(auSchedule8(708_333, "monthly", true, "2027-06-30"), 19_500);
+  assert.equal(superNotHeld("2027-06-30"), null);
+  assert.equal(superGuarantee(100_000, 0, "2027-06-30"), 12_000);
+
+  // First day of FY2027-28 (when 14% resident tax cut takes effect): no silent fallback to 2026-27 tables.
+  assert.equal(auSchedule1(133_345, "weekly", 2, "2027-07-01"), null);
+  assert.equal(auSchedule8(708_333, "monthly", true, "2027-07-01"), null);
+  assert.equal(auPaygEstimate(708_333, employee(), "2027-07-01"), null);
+  assert.equal(auPaygEstimate(708_333, employee({ taxFreeThreshold: false }), "2027-07-01"), null);
+  assert.equal(auPaygEstimate(708_333, employee({ foreignResident: true }), "2027-07-01"), null);
+  assert.equal(auPaygEstimate(708_333, employee({ tfnProvided: false }), "2027-07-01"), null);
+  assert.match(superNotHeld("2027-07-01"), /1 July 2027/);
+  assert.throws(() => superGuarantee(100_000, 0, "2027-07-01"), RangeError);
+  assert.throws(() => auPayLine(employee(), 100_000, "2027-07-01", 0), RangeError);
 });
 
 test("super guarantee: 12%, with the annual maximum contribution base from 1 July 2026 (au-super-guarantee tests 1 and 2)", () => {

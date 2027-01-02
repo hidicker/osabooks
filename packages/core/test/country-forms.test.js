@@ -129,6 +129,13 @@ test("simpler BAS from a GST return's boxes", () => {
     b1: 32_000,
     net: 68_000,
   });
+  // Uses box10 (box8 + box9 adjustments) and box14 (box12 + box13) when present, matching fullBas.
+  assert.deepEqual(simplerBas({ box5: 1_100_000, box8: 100_000, box9: 5_000, box10: 105_000, box12: 30_000, box13: 2_000, box14: 32_000 }), {
+    g1: 1_100_000,
+    a1: 105_000,
+    b1: 32_000,
+    net: 73_000,
+  });
 });
 
 test("BAS quarters and due dates, lodging yourself", () => {

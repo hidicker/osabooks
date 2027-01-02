@@ -12,10 +12,12 @@ import { auLowIncomeOffset, auResidentTax, medicareLevy } from "./au-tax.js";
  * From the OpenAccountants guides `australia-payroll` and `au-super-guarantee`
  * (source-cited drafts, checked 16 October 2026).
  *
- * PAYG withholding uses the ATO Schedule 1 coefficients (1 July 2024 and
- * 1 July 2026 tables) and Schedule 8 marginal HELP/study-loan tables for pay
- * dates from 1 July 2024 onward, falling back to an annualised estimate only
- * for earlier dates. Every figure remains editable before the pay goes out.
+ * PAYG withholding uses the ATO Schedule 1 coefficients (1 July 2024 to
+ * 30 June 2027 tables) and Schedule 8 marginal HELP/study-loan tables (24
+ * September 2025 to 30 June 2027), returning null for dates from 1 July 2027
+ * until 2027-28 tables are published, and falling back to an annualised
+ * estimate only for dates before 1 July 2024. Every figure remains editable
+ * before the pay goes out.
  */
 
 export type AuPayFrequency = "weekly" | "fortnightly" | "monthly";
@@ -45,7 +47,7 @@ export interface AuEmployee {
 
 export interface AuPayLine {
   employeeId: string;
-  /** Gross pay, all ordinary time earnings here. */
+  /** Gross pay, treated as qualifying earnings from 1 July 2026 (ordinary time earnings before then). */
   gross: Cents;
   /** PAYG withheld. */
   payg: Cents;
@@ -102,15 +104,17 @@ function foreignResidentTax(annual: Cents): Cents {
  * threshold, scale 2 claims it, scale 3 is a foreign resident.
  */
 type Coefficients = readonly (readonly [number, number, number])[];
-const SCHEDULE_1: readonly { from: IsoDate; scale1: Coefficients; scale2: Coefficients; scale3: Coefficients }[] = [
+const SCHEDULE_1: readonly { from: IsoDate; to: IsoDate; scale1: Coefficients; scale2: Coefficients; scale3: Coefficients }[] = [
   {
     from: "2026-07-01",
+    to: "2027-06-30",
     scale1: [[188, 0.15, 0.15], [371, 0.2084, 11.0185], [515, 0.179, 0.1066], [932, 0.3227, 74.1674], [2246, 0.32, 71.6508], [3303, 0.39, 228.8816], [Infinity, 0.47, 493.1893]],
     scale2: [[362, 0, 0], [538, 0.15, 54.3462], [673, 0.25, 108.2135], [721, 0.17, 54.3473], [865, 0.179, 60.8377], [1282, 0.3227, 185.1935], [2596, 0.32, 181.7319], [3653, 0.39, 363.4627], [Infinity, 0.47, 655.7704]],
     scale3: [[2596, 0.3, 0.3], [3653, 0.37, 181.7308], [Infinity, 0.45, 474.0385]],
   },
   {
     from: "2024-07-01",
+    to: "2026-06-30",
     scale1: [[150, 0.16, 0.16], [371, 0.2117, 7.755], [515, 0.189, -0.6702], [932, 0.3227, 68.2367], [2246, 0.32, 65.7202], [3303, 0.39, 222.951], [Infinity, 0.47, 487.2587]],
     scale2: [[361, 0, 0], [500, 0.16, 57.8462], [625, 0.26, 107.8462], [721, 0.18, 57.8462], [865, 0.189, 64.3365], [1282, 0.3227, 180.0385], [2596, 0.32, 176.5769], [3653, 0.39, 358.3077], [Infinity, 0.47, 650.6154]],
     scale3: [[2596, 0.3, 0.3], [3653, 0.37, 181.7308], [Infinity, 0.45, 474.0385]],
@@ -120,18 +124,21 @@ const SCHEDULE_1: readonly { from: IsoDate; scale1: Coefficients; scale2: Coeffi
 /**
  * The ATO's Schedule 8 coefficients: the study and training support loans
  * component, worked on the same weekly earnings as Schedule 1. From 24
- * September 2025 (the marginal system) and from 1 July 2026 (published 17
- * June 2026). One table where the tax-free threshold is claimed or the payee
- * is a foreign resident, the other where it is not.
+ * September 2025 to 30 June 2026 (the marginal system) and 1 July 2026 to
+ * 30 June 2027 (published 17 June 2026). One table where the tax-free
+ * threshold is claimed or the payee is a foreign resident, the other where it
+ * is not.
  */
-const SCHEDULE_8: readonly { from: IsoDate; claimed: Coefficients; notClaimed: Coefficients }[] = [
+const SCHEDULE_8: readonly { from: IsoDate; to: IsoDate; claimed: Coefficients; notClaimed: Coefficients }[] = [
   {
     from: "2026-07-01",
+    to: "2027-06-30",
     claimed: [[1337, 0, 0], [2494, 0.15, 200.5615], [3577, 0.17, 250.4527], [Infinity, 0.1, 0]],
     notClaimed: [[987, 0, 0], [2144, 0.15, 148.0615], [2727, 0.17, 190.9527], [Infinity, 0.1, 0]],
   },
   {
     from: "2025-09-24",
+    to: "2026-06-30",
     claimed: [[1288, 0, 0], [2403, 0.15, 193.2692], [3447, 0.17, 241.3462], [Infinity, 0.1, 0]],
     notClaimed: [[938, 0, 0], [2053, 0.15, 140.7692], [2597, 0.17, 181.8462], [Infinity, 0.1, 0]],
   },
@@ -160,10 +167,10 @@ function formula(rows: Coefficients, x: number): number {
 /**
  * The study and training support loans component for one pay by the ATO's
  * Schedule 8, in whole dollars (as cents), added to the Schedule 1 amount.
- * Null before 24 September 2025, whose coefficients are not held.
+ * Null outside 24 September 2025 to 30 June 2027, whose coefficients are not held.
  */
 export function auSchedule8(gross: Cents, frequency: AuPayFrequency, thresholdClaimed: boolean, payDate: IsoDate): Cents | null {
-  const table = SCHEDULE_8.find((t) => payDate >= t.from);
+  const table = SCHEDULE_8.find((t) => payDate >= t.from && payDate <= t.to);
   if (table === undefined) return null;
   if (gross <= 0) return 0;
   return perPay(formula(thresholdClaimed ? table.claimed : table.notClaimed, weeklyEarnings(gross, frequency)), frequency);
@@ -175,10 +182,10 @@ export function auSchedule8(gross: Cents, frequency: AuPayFrequency, thresholdCl
  * fortnight's, three thirteenths of a month's (33 cents made 34), a
  * thirteenth of a quarter's, cents ignored and 99 cents added -- the week's
  * withholding rounded to the dollar, then taken back to the pay's period.
- * Null before 1 July 2024, whose coefficients are not held.
+ * Null outside 1 July 2024 to 30 June 2027, whose coefficients are not held.
  */
 export function auSchedule1(gross: Cents, frequency: AuPayFrequency, scale: 1 | 2 | 3, payDate: IsoDate): Cents | null {
-  const table = SCHEDULE_1.find((t) => payDate >= t.from);
+  const table = SCHEDULE_1.find((t) => payDate >= t.from && payDate <= t.to);
   if (table === undefined) return null;
   if (gross <= 0) return 0;
   const rows = scale === 1 ? table.scale1 : scale === 2 ? table.scale2 : table.scale3;
@@ -187,23 +194,31 @@ export function auSchedule1(gross: Cents, frequency: AuPayFrequency, scale: 1 | 
 
 /**
  * The PAYG to withhold from one pay, in whole dollars as the ATO's tables
- * give it: the ATO's Schedule 1 formula from 1 July 2024, OsaBooks's estimate
- * from the year's rates before then. Null for a year whose rates are not held.
+ * give it: the ATO's Schedule 1 formula from 1 July 2024 to 30 June 2027,
+ * OsaBooks's estimate from the year's rates before 1 July 2024. Null for a
+ * year whose rates or withholding tables are not held (including 2027-28+).
  */
 export function auPaygEstimate(gross: Cents, employee: AuEmployee, payDate: IsoDate): Cents | null {
   if (gross <= 0) return 0;
-  // No TFN: 47%, or 45% for a foreign resident, of the pay ignoring cents.
-  if (!employee.tfnProvided) return Math.floor((gross * (employee.foreignResident === true ? 0.45 : 0.47)) / 100) * 100;
+  // 2027-28+ ATO withholding tables are not held yet (14% resident bracket takes effect 1 July 2027).
+  if (payDate > "2027-06-30") return null;
+  // No TFN (Schedule 1, Scale 4): 47%, or 45% for a foreign resident, ignoring cents in both earnings and result.
+  if (!employee.tfnProvided) {
+    return Math.floor((Math.floor(gross / 100) * (employee.foreignResident === true ? 45 : 47)) / 100) * 100;
+  }
   const scale = employee.foreignResident === true ? 3 : employee.taxFreeThreshold ? 2 : 1;
   const formula = auSchedule1(gross, employee.payFrequency, scale, payDate);
   if (formula !== null) {
     if (employee.studyLoan !== true) return formula;
-    const component = auSchedule8(gross, employee.payFrequency, employee.taxFreeThreshold || employee.foreignResident === true, payDate);
+    const thresholdClaimed = employee.taxFreeThreshold || employee.foreignResident === true;
+    const component = auSchedule8(gross, employee.payFrequency, thresholdClaimed, payDate);
     if (component !== null) return formula + component;
     const periods = AU_PERIODS[employee.payFrequency];
-    const loan = studyLoanRepayment(gross * periods + (employee.taxFreeThreshold ? 0 : 1_820_000), payDate);
-    return formula + Math.round(loan / periods / 100) * 100;
+    const loan = studyLoanRepayment(gross * periods + (thresholdClaimed ? 0 : 1_820_000), payDate);
+    return formula + Math.round((loan ?? 0) / periods / 100) * 100;
   }
+  // Dates from 1 July 2024 onward require Schedule 1 tables rather than an annualised fallback.
+  if (payDate >= "2024-07-01") return null;
   const periods = AU_PERIODS[employee.payFrequency];
   const annual = gross * periods;
   const year = auFinancialYear(payDate);
@@ -228,45 +243,62 @@ export function auPaygEstimate(gross: Cents, employee: AuEmployee, payDate: IsoD
   // pay, withheld as it is earned. Without the tax-free threshold from this
   // employer the thresholds come down by it, as Schedule 8's own columns do.
   if (employee.studyLoan === true) {
-    tax += studyLoanRepayment(annual + (employee.taxFreeThreshold ? 0 : 1_820_000), payDate);
+    const thresholdClaimed = employee.taxFreeThreshold || employee.foreignResident === true;
+    tax += studyLoanRepayment(annual + (thresholdClaimed ? 0 : 1_820_000), payDate) ?? 0;
   }
   return Math.round(tax / periods / 100) * 100;
 }
 
 /**
- * The year's compulsory study and training support loan repayment on a
- * repayment income, by the marginal system from 2025-26: nothing to $67,000,
- * 15c in the dollar above it to $125,000, 17c above that, and from $179,286 a
- * flat 10% of the whole income. Nothing for a pay before 1 July 2025, whose
- * thresholds are not held.
+ * Compulsory study and training support loan marginal repayment thresholds by
+ * financial year (ATO Study and training support loans repayment thresholds):
+ * - 2025-26: $0–$67,000 nil; 15c/$ over $67,000 to $125,000; $8,700 + 17c/$ to $179,285; 10% flat from $179,286.
+ * - 2026-27: $0–$69,528 nil; 15c/$ over $69,528 to $129,717; $9,028 + 17c/$ to $186,050; 10% flat from $186,051.
  */
-export function studyLoanRepayment(income: Cents, payDate: IsoDate): Cents {
-  if (payDate < "2025-07-01" || income <= 6_700_000) return 0;
-  if (income > 17_928_500) return Math.round(income * 0.1);
-  if (income > 12_500_000) return 870_000 + Math.round((income - 12_500_000) * 0.17);
-  return Math.round((income - 6_700_000) * 0.15);
+const STUDY_LOAN_BY_YEAR: readonly { from: IsoDate; to: IsoDate; t1: Cents; t2: Cents; base2: Cents; t3: Cents }[] = [
+  { from: "2026-07-01", to: "2027-06-30", t1: 6_952_800, t2: 12_971_700, base2: 902_800, t3: 18_605_000 },
+  { from: "2025-07-01", to: "2026-06-30", t1: 6_700_000, t2: 12_500_000, base2: 870_000, t3: 17_928_500 },
+];
+
+/**
+ * The year's compulsory study and training support loan repayment on a
+ * repayment income, by the marginal system for 2025-26 and 2026-27.
+ * Null outside 1 July 2025 to 30 June 2027, whose thresholds are not held.
+ */
+export function studyLoanRepayment(income: Cents, payDate: IsoDate): Cents | null {
+  const table = STUDY_LOAN_BY_YEAR.find((t) => payDate >= t.from && payDate <= t.to);
+  if (table === undefined) return null;
+  if (income <= table.t1) return 0;
+  if (income > table.t3) return Math.round(income * 0.1);
+  if (income > table.t2) return table.base2 + Math.round((income - table.t2) * 0.17);
+  return Math.round((income - table.t1) * 0.15);
 }
 
 /**
  * The super guarantee by financial year: the rate, and the most earnings it is
  * owed on -- a quarter's until 2025-26, a year's from 2026-27. The rate stays
- * at 12% from 2025-26 by law.
+ * at 12% from 2025-26 by law; 2027-28 maximum contribution base is pending
+ * ATO indexation and not yet held.
  */
-const SUPER_BY_YEAR: readonly { from: IsoDate; rate: number; most: Cents }[] = [
-  { from: "2026-07-01", rate: 0.12, most: 27_083_000 },
-  { from: "2025-07-01", rate: 0.12, most: 6_250_000 },
-  { from: "2024-07-01", rate: 0.115, most: 6_507_000 },
-  { from: "2023-07-01", rate: 0.11, most: 6_227_000 },
+const SUPER_BY_YEAR: readonly { from: IsoDate; to: IsoDate; rate: number; most: Cents }[] = [
+  { from: "2026-07-01", to: "2027-06-30", rate: 0.12, most: 27_083_000 },
+  { from: "2025-07-01", to: "2026-06-30", rate: 0.12, most: 6_250_000 },
+  { from: "2024-07-01", to: "2025-06-30", rate: 0.115, most: 6_507_000 },
+  { from: "2023-07-01", to: "2024-06-30", rate: 0.11, most: 6_227_000 },
 ];
 const superYear = (payDate: IsoDate): { rate: number; most: Cents } => {
-  const held = SUPER_BY_YEAR.find((y) => payDate >= y.from);
+  const held = SUPER_BY_YEAR.find((y) => payDate >= y.from && payDate <= y.to);
   if (held === undefined) throw new RangeError(superNotHeld(payDate) ?? "");
   return held;
 };
 
 /** Why a pay on this date cannot have its super worked out, or null. Asked before `auPayLine`, which refuses such a date. */
 export function superNotHeld(payDate: IsoDate): string | null {
-  return payDate >= "2023-07-01" ? null : "Super is worked out for paydays from 1 July 2023. Give a later payday.";
+  if (payDate < "2023-07-01") return "Super is worked out for paydays from 1 July 2023. Give a later payday.";
+  if (payDate > "2027-06-30") {
+    return "The tax tables and super contribution base for paydays from 1 July 2027 are not held here yet.";
+  }
+  return null;
 }
 
 /** The super guarantee rate for a payday. */

@@ -232,7 +232,7 @@ function employeesSection(body: HTMLElement): void {
           e.payFrequency,
           e.usualGross === undefined ? "" : money(e.usualGross),
           [
-            e.tfnProvided ? "" : "no TFN: 47%",
+            e.tfnProvided ? "" : `no TFN: ${e.foreignResident === true ? "45%" : "47%"}`,
             e.foreignResident === true ? "foreign resident" : e.taxFreeThreshold ? "tax-free threshold" : "no tax-free threshold",
             e.studyLoan === true ? "study loan" : "",
           ]
@@ -522,9 +522,9 @@ export function renderAuPayroll(): void {
   payRunsSection(body);
   body.append(
     note(
-      `Super guarantee is 12% of ordinary time earnings, and from 1 July 2026 it must be received by the fund within 7 business ` +
-        "days of each payday; earnings paid before then kept the quarterly dates. Payroll tax is the state's, above its " +
-        "threshold, and is not worked out here.",
+      "Super guarantee is 12% of qualifying earnings from 1 July 2026 (ordinary time earnings before then), and from 1 July 2026 " +
+        "it must be received by the fund within 7 business days of each payday (20 for a first contribution); earnings paid before " +
+        "then kept the quarterly dates. Payroll tax is the state's, above its threshold, and is not worked out here.",
     ),
   );
 }
