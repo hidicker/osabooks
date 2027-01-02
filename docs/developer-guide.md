@@ -131,6 +131,15 @@ while it runs and the command line refuses -- but this is the seam a shared
 ledger would need, and it is far cheaper carried unused than retrofitted once
 two people share a ledger.
 
+**Every request names its books.** The server has one set open at a time, and a
+tab can be left on one while another opens a second. Each request about a set
+of books carries the folder its page loaded, in `x-osabooks-book`
+(`folderFetch` in `store.ts`), and one for other books is answered 412 before
+anything is read or written, with no version to take up. A browser page that
+names none, left open from before an update, may read but not write (428); a
+script that names none means the books that are open. A new route about the
+books uses `book`, never `current`, and `readBookJson` for its body.
+
 **The command line reads that folder.** `loadLedger` in `packages/cli` takes a
 directory as well as a file: each part read from its own `{ version, data }`
 file, `decisions` spread out flat the way the app holds it in memory. It also

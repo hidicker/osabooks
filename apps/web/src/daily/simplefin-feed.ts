@@ -2,7 +2,7 @@ import { autoLinkBankRows } from "./entities.js";
 import { addTransactions } from "./bank-import.js";
 import { state } from "../state.js";
 import { feedIsHosted } from "../feed-route.js";
-import { backendKind } from "../store.js";
+import { backendKind, folderFetch } from "../store.js";
 import { askOnPage, note } from "../ui.js";
 import { chosenStartDate } from "../migrate/onboarding-state.js";
 import { feedRequestFrom, fromSimpleFin, onOrAfter, simpleFinAccountId } from "@nzosa/core";
@@ -37,7 +37,7 @@ interface SimpleFinRow {
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/simplefin${path}`, init);
+  const response = await folderFetch(`/api/simplefin${path}`, init);
   const body = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) throw new Error(body.error ?? `the app said ${response.status}`);
   return body as T;

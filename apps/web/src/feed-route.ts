@@ -1,5 +1,5 @@
 import { callFunction } from "./cloud.js";
-import { backendKind, openCloudBookId } from "./store.js";
+import { backendKind, folderFetch, openCloudBookId } from "./store.js";
 import type { AkahuAccount, AkahuTransaction } from "@nzosa/core";
 
 /**
@@ -53,7 +53,7 @@ export function feedIsHosted(): boolean {
 }
 
 async function here<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/feed${path}`, init);
+  const response = await folderFetch(`/api/feed${path}`, init);
   const body = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) throw new Error(body.error ?? `the app said ${response.status}`);
   return body as T;

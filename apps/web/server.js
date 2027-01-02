@@ -404,6 +404,33 @@ function isLedgerName(id) {
   return id !== "." && id !== "..";
 }
 
+/** Requests about this OsaBooks itself, or about opening books: true whichever set is open. */
+const ANY_BOOKS = new Set([
+  "/api/status",
+  "/api/server/stop",
+  "/api/server/restart",
+  "/api/nightly/schedule",
+  "/api/ledger/switch",
+]);
+
+/** A request for one set of books, when another is open here. */
+class OtherBooks extends Error {
+  constructor() {
+    super("Another set of books is open in OsaBooks now. Nothing was read or changed. Reload the page.");
+  }
+}
+
+/** The books a request says it is for (see `folderFetch` in src/store.ts), or null when it does not say. */
+function booksNamed(request) {
+  const given = request.headers["x-osabooks-book"];
+  if (given === undefined) return null;
+  try {
+    return decodeURIComponent(given);
+  } catch {
+    throw new BadRequest("the books named are not readable");
+  }
+}
+
 /** Serve a built file, refusing anything that tries to climb out of dist. */
 function sendFile(response, urlPath) {
   const wanted = urlPath === "/" ? "/index.html" : urlPath;
@@ -1148,6 +1175,44 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
         }
       }
 
+      // The books this request is about. One set is open at a time, and a tab
+      // can be left on A while another opens B: saved into whatever was open,
+      // A's parts replaced B's wherever their versions matched. So each
+      // request names the books its page loaded, and one for other books is
+      // refused before anything is read or written -- with no version in the
+      // answer, which the page would take up and succeed with next time.
+      //
+      // Held for the whole request, never read from `current` again: a fetch
+      // from a bank can outlast a switch, and belongs to the books it was for.
+      const book = current;
+      if (!ANY_BOOKS.has(path)) {
+        const named = booksNamed(request);
+        if (named !== null && named !== book) throw new OtherBooks();
+        // A page from before this, still open since an update, cannot say
+        // which books it holds, so nothing it sends is written. It may read.
+        // Only a browser sends either of these headers: a script that names no
+        // books means the open ones, as it always has.
+        if (
+          named === null &&
+          (request.headers.origin !== undefined || fetchSite !== undefined) &&
+          request.method !== "GET" &&
+          request.method !== "HEAD"
+        ) {
+          send(response, 428, { error: "OsaBooks was updated since this page was opened. Nothing was changed. Reload the page." });
+          return;
+        }
+      }
+      // Asked again once a body has arrived, which books may have been
+      // switched during: what follows it to the write runs without a pause.
+      const stillOpen = () => {
+        if (current !== book) throw new OtherBooks();
+      };
+      const readBookJson = async (empty) => {
+        const body = await readJson(request, empty);
+        stillOpen();
+        return body;
+      };
+
       // What the page asks first: is there a folder behind this at all? A no
       // is a real answer -- the hosted copy has no server, and the app falls
       // back to keeping everything in the browser.
@@ -1248,7 +1313,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       if (path === "/api/suggested" && request.method === "GET") {
         let held = {};
         try {
-          held = JSON.parse(readFileSync(join(folderOf(current), "suggested.json"), "utf8"));
+          held = JSON.parse(readFileSync(join(folderOf(book), "suggested.json"), "utf8"));
         } catch {
           held = {};
         }
@@ -1257,7 +1322,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       }
 
       if (path === "/api/nightly" && request.method === "GET") {
-        send(response, 200, readNightly(folderOf(current)));
+        send(response, 200, readNightly(folderOf(book)));
         return;
       }
 
@@ -1266,12 +1331,12 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         if (body === null || typeof body !== "object" || Array.isArray(body)) {
           send(response, 400, { error: "expected an object" });
           return;
         }
-        writeNightly(folderOf(current), body);
+        writeNightly(folderOf(book), body);
         send(response, 200, { ok: true });
         return;
       }
@@ -1316,7 +1381,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // name, type and what each belongs to are in the books themselves.
       const attachmentMatch = /^\/api\/attachments\/([a-z0-9-]{8,64})$/.exec(path);
       if (attachmentMatch) {
-        const folder = join(folderOf(current), "attachments");
+        const folder = join(folderOf(book), "attachments");
         const file = join(folder, attachmentMatch[1]);
         if (request.method === "PUT") {
           const chunks = [];
@@ -1331,6 +1396,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
             send(response, 413, { error: "a file of 10 MB or less" });
             return;
           }
+          stillOpen();
           mkdirSync(folder, { recursive: true });
           writeFileSync(file, Buffer.concat(chunks));
           process.stdout.write(`attached ${attachmentMatch[1]} (${size} bytes)
@@ -1355,20 +1421,20 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       }
 
       if (path === "/api/ledger" && request.method === "GET") {
-        send(response, 200, readLedger(folderOf(current)));
+        send(response, 200, readLedger(folderOf(book)));
         return;
       }
 
       // Several parts of one change, all written or none.
       if (path === "/api/ledger/parts" && request.method === "PUT") {
-        const body = await readJson(request);
+        const body = await readBookJson();
         const writes = Array.isArray(body.parts) ? body.parts : [];
         const strange = writes.find((w) => !PARTS.includes(w?.part));
         if (writes.length === 0 || strange !== undefined) {
           send(response, 400, { error: writes.length === 0 ? "no parts to write" : `no such part: ${strange?.part}` });
           return;
         }
-        const result = writeParts(folderOf(current), writes);
+        const result = writeParts(folderOf(book), writes);
         if (!result.ok) {
           const error = result.locked ?? (result.refusedEmpty ? `refused to empty ${result.part}: it holds something and the write did not` : "version conflict");
           const held = result.conflict ?? result.current;
@@ -1387,9 +1453,9 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 404, { error: `no such part: ${part}` });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const result = writePart(
-          folderOf(current),
+          folderOf(book),
           part,
           body.data,
           body.version,
@@ -1432,19 +1498,19 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // books, then all of them put in place at once.
       const restoring = /^\/api\/ledger\/restoring\/([a-z0-9-]{8,64})(?:\/([a-z]+))?$/.exec(path);
       if (restoring && request.method === "PUT" && PARTS.includes(restoring[2])) {
-        const body = await readJson(request);
-        stagePart(folderOf(current), restoring[1], restoring[2], body.data);
+        const body = await readBookJson();
+        stagePart(folderOf(book), restoring[1], restoring[2], body.data);
         send(response, 200, { staged: restoring[2] });
         return;
       }
       if (restoring && restoring[2] === undefined && request.method === "DELETE") {
-        dropStaged(folderOf(current), restoring[1]);
+        dropStaged(folderOf(book), restoring[1]);
         send(response, 200, {});
         return;
       }
       if (restoring && restoring[2] === undefined && request.method === "POST") {
-        const body = await readJson(request);
-        const result = commitRestore(folderOf(current), restoring[1], Array.isArray(body.parts) ? body.parts : []);
+        const body = await readBookJson();
+        const result = commitRestore(folderOf(book), restoring[1], Array.isArray(body.parts) ? body.parts : []);
         if (result.ok) process.stdout.write(`restored ${body.parts.length} parts; the books before are in ${result.saved}\n`);
         send(response, result.ok ? 200 : 400, result);
         return;
@@ -1456,14 +1522,14 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
         // and refused if another OsaBooks has them: clearing a folder somebody
         // else is writing to is how two processes disagree about what the
         // books are.
-        const body = await readJson(request, "{}");
+        const body = await readBookJson("{}");
         const named = String(body.ledger ?? "").trim();
-        const target = named === "" ? current : named;
+        const target = named === "" ? book : named;
         if (!isLedgerName(target)) {
           send(response, 400, { error: "not a ledger name" });
           return;
         }
-        if (target !== current) {
+        if (target !== book) {
           const busy = heldBy(folderOf(target));
           if (busy !== null) {
             send(response, 409, {
@@ -1483,7 +1549,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // exists and nothing more, so a token cannot be read back out of the
       // screen, out of browser storage, or out of a page somebody else opened.
       if (path === "/api/feed" && request.method === "GET") {
-        const feed = readFeed(ledgerRoot, current);
+        const feed = readFeed(ledgerRoot, book);
         send(response, 200, {
           configured: feed !== null,
           appToken: feed ? `${feed.appToken.slice(0, 14)}…` : "",
@@ -1506,7 +1572,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const appToken = String(body.appToken ?? "").trim();
         const userToken = String(body.userToken ?? "").trim();
         if (!appToken.startsWith("app_token_") || !userToken.startsWith("user_token_")) {
@@ -1515,8 +1581,8 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           });
           return;
         }
-        const existing = readFeed(ledgerRoot, current);
-        writeFeed(ledgerRoot, current, { appToken, userToken, accounts: existing?.accounts ?? {} });
+        const existing = readFeed(ledgerRoot, book);
+        writeFeed(ledgerRoot, book, { appToken, userToken, accounts: existing?.accounts ?? {} });
         send(response, 200, { configured: true });
         return;
       }
@@ -1524,13 +1590,13 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       if (path === "/api/feed" && request.method === "DELETE") {
         // Only this ledger's connection: another set of books may have its
         // own, and disconnecting here is not disconnecting there.
-        forgetFeed(ledgerRoot, current);
+        forgetFeed(ledgerRoot, book);
         send(response, 200, { configured: false });
         return;
       }
 
       if (path === "/api/feed/accounts" && request.method === "GET") {
-        const feed = readFeed(ledgerRoot, current);
+        const feed = readFeed(ledgerRoot, book);
         if (feed === null) {
           send(response, 400, { error: "no bank feed is connected" });
           return;
@@ -1552,13 +1618,13 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const feed = readFeed(ledgerRoot, current);
+        const feed = readFeed(ledgerRoot, book);
         if (feed === null) {
           send(response, 400, { error: "no bank feed is connected" });
           return;
         }
-        const body = await readJson(request);
-        writeFeed(ledgerRoot, current, { ...feed, accounts: body.accounts ?? {} });
+        const body = await readBookJson();
+        writeFeed(ledgerRoot, book, { ...feed, accounts: body.accounts ?? {} });
         send(response, 200, { accounts: body.accounts ?? {} });
         return;
       }
@@ -1568,19 +1634,19 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const feed = readFeed(ledgerRoot, current);
+        const feed = readFeed(ledgerRoot, book);
         if (feed === null) {
           send(response, 400, { error: "no bank feed is connected" });
           return;
         }
-        const body = await readJson(request);
-        writeFeed(ledgerRoot, current, { ...feed, autoFetch: body.autoFetch !== false });
+        const body = await readBookJson();
+        writeFeed(ledgerRoot, book, { ...feed, autoFetch: body.autoFetch !== false });
         send(response, 200, { autoFetch: body.autoFetch !== false });
         return;
       }
 
       if (path === "/api/feed/transactions" && request.method === "GET") {
-        const feed = readFeed(ledgerRoot, current);
+        const feed = readFeed(ledgerRoot, book);
         if (feed === null) {
           send(response, 400, { error: "no bank feed is connected" });
           return;
@@ -1656,7 +1722,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           // settings read when it began were written back whole at the end --
           // so an account set to "do not import" in the meantime came back
           // linked, and its lines with it on the next fetch.
-          const latest = readFeed(ledgerRoot, current) ?? feed;
+          const latest = readFeed(ledgerRoot, book) ?? feed;
           const balances =
             taken === null
               ? (latest.balances ?? [])
@@ -1680,7 +1746,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
             updatedAt: p.updated_at,
           }));
 
-          writeFeed(ledgerRoot, current, {
+          writeFeed(ledgerRoot, book, {
             ...latest,
             lastFetch: new Date().toISOString(),
             balances,
@@ -1699,14 +1765,14 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // the keys stay here, and the page asks by action, as it asks the
       // hosted function.
       if (path === "/api/stripe" && request.method === "POST") {
-        const body = await readJson(request);
+        const body = await readBookJson();
         const action = String(body.action ?? "");
         if (!action.startsWith("feed")) {
           send(response, 400, { error: "Card payment links need books kept online." });
           return;
         }
         try {
-          send(response, 200, await stripeFeedAction(ledgerRoot, current, action, body));
+          send(response, 200, await stripeFeedAction(ledgerRoot, book, action, body));
         } catch (error) {
           send(response, 400, { error: String(error.message ?? error) });
         }
@@ -1718,7 +1784,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // The token stays here, as the bank feed's do: the page is told there
       // is one and which balances go where, and never the token itself.
       if (path === "/api/wise" && request.method === "GET") {
-        const held = readWise(ledgerRoot, current);
+        const held = readWise(ledgerRoot, book);
         send(response, 200, {
           configured: held !== null,
           token: held ? `${held.token.slice(0, 4)}\u2026${held.token.slice(-4)}` : "",
@@ -1734,7 +1800,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const token = String(body.token ?? "").trim();
         if (token.length < 20) {
           send(response, 400, { error: "that does not look like a Wise API token" });
@@ -1747,21 +1813,21 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 400, { error: `Wise said: ${error.message}` });
           return;
         }
-        const existing = readWise(ledgerRoot, current);
-        writeWise(ledgerRoot, current, { token, accounts: existing?.accounts ?? {} });
+        const existing = readWise(ledgerRoot, book);
+        writeWise(ledgerRoot, book, { token, accounts: existing?.accounts ?? {} });
         send(response, 200, { configured: true });
         return;
       }
 
       if (path === "/api/wise" && request.method === "DELETE") {
-        writeWise(ledgerRoot, current, null);
+        writeWise(ledgerRoot, book, null);
         send(response, 200, { configured: false });
         return;
       }
 
       // Every balance on every profile the token reaches.
       if (path === "/api/wise/balances" && request.method === "GET") {
-        const held = readWise(ledgerRoot, current);
+        const held = readWise(ledgerRoot, book);
         if (held === null) {
           send(response, 400, { error: "Wise is not connected" });
           return;
@@ -1797,14 +1863,14 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const held = readWise(ledgerRoot, current);
+        const held = readWise(ledgerRoot, book);
         if (held === null) {
           send(response, 400, { error: "Wise is not connected" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const from = typeof body.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.from) ? body.from : held.from;
-        writeWise(ledgerRoot, current, {
+        writeWise(ledgerRoot, book, {
           ...held,
           accounts: body.accounts ?? held.accounts ?? {},
           ...(from ? { from } : {}),
@@ -1816,7 +1882,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // One balance's statement, FLAT so fees are lines of their own, asked
       // for in windows Wise accepts (at most 469 days each).
       if (path === "/api/wise/statement" && request.method === "GET") {
-        const held = readWise(ledgerRoot, current);
+        const held = readWise(ledgerRoot, book);
         if (held === null) {
           send(response, 400, { error: "Wise is not connected" });
           return;
@@ -1851,8 +1917,8 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
             closing = body.endOfStatementBalance ?? closing;
             at = next;
           }
-          const latest = readWise(ledgerRoot, current) ?? held;
-          writeWise(ledgerRoot, current, { ...latest, lastFetch: new Date().toISOString() });
+          const latest = readWise(ledgerRoot, book) ?? held;
+          writeWise(ledgerRoot, book, { ...latest, lastFetch: new Date().toISOString() });
           send(response, 200, { transactions: lines, closing });
         } catch (error) {
           send(response, 502, { error: `Wise said: ${error.message}` });
@@ -1865,7 +1931,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // A Setup Token is claimed here, once, for its Access URL, which stays
       // here as the bank feed's tokens do.
       if (path === "/api/simplefin" && request.method === "GET") {
-        const held = readSimpleFin(ledgerRoot, current);
+        const held = readSimpleFin(ledgerRoot, book);
         const access = held === null ? null : simpleFinAccess(held.access);
         send(response, 200, {
           configured: held !== null,
@@ -1882,7 +1948,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const given = String(body.token ?? "").trim();
         let access = simpleFinAccess(given) === null ? null : given;
         if (access === null) {
@@ -1923,21 +1989,21 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 400, { error: `SimpleFIN said: ${error.message}` });
           return;
         }
-        const existing = readSimpleFin(ledgerRoot, current);
-        writeSimpleFin(ledgerRoot, current, { access, accounts: existing?.accounts ?? {}, from: existing?.from ?? "" });
+        const existing = readSimpleFin(ledgerRoot, book);
+        writeSimpleFin(ledgerRoot, book, { access, accounts: existing?.accounts ?? {}, from: existing?.from ?? "" });
         send(response, 200, { configured: true });
         return;
       }
 
       if (path === "/api/simplefin" && request.method === "DELETE") {
-        writeSimpleFin(ledgerRoot, current, null);
+        writeSimpleFin(ledgerRoot, book, null);
         send(response, 200, { configured: false });
         return;
       }
 
       // Every account the access reaches, with its balance and no lines.
       if (path === "/api/simplefin/accounts" && request.method === "GET") {
-        const held = readSimpleFin(ledgerRoot, current);
+        const held = readSimpleFin(ledgerRoot, book);
         if (held === null) {
           send(response, 400, { error: "SimpleFIN is not connected" });
           return;
@@ -1967,15 +2033,15 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const held = readSimpleFin(ledgerRoot, current);
+        const held = readSimpleFin(ledgerRoot, book);
         if (held === null) {
           send(response, 400, { error: "SimpleFIN is not connected" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const from = typeof body.from === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.from) ? body.from : held.from;
         const accounts = body.accounts && typeof body.accounts === "object" ? body.accounts : held.accounts ?? {};
-        writeSimpleFin(ledgerRoot, current, { ...held, accounts, ...(from ? { from } : {}) });
+        writeSimpleFin(ledgerRoot, book, { ...held, accounts, ...(from ? { from } : {}) });
         send(response, 200, { accounts, from: from ?? "" });
         return;
       }
@@ -1983,7 +2049,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       // One account's lines from a day on, asked for in the windows the Bridge
       // accepts.
       if (path === "/api/simplefin/transactions" && request.method === "GET") {
-        const held = readSimpleFin(ledgerRoot, current);
+        const held = readSimpleFin(ledgerRoot, book);
         if (held === null) {
           send(response, 400, { error: "SimpleFIN is not connected" });
           return;
@@ -2023,8 +2089,8 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
             seen.add(key);
             return true;
           });
-          const latest = readSimpleFin(ledgerRoot, current) ?? held;
-          writeSimpleFin(ledgerRoot, current, { ...latest, lastFetch: new Date().toISOString() });
+          const latest = readSimpleFin(ledgerRoot, book) ?? held;
+          writeSimpleFin(ledgerRoot, book, { ...latest, lastFetch: new Date().toISOString() });
           send(response, 200, { account: { ...found, transactions: unique }, errors: [...new Set(errors)] });
         } catch (error) {
           send(response, 502, { error: `SimpleFIN said: ${error.message}` });
@@ -2033,7 +2099,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       }
 
       if (path === "/api/ai" && request.method === "GET") {
-        const ai = readAi(ledgerRoot, current);
+        const ai = readAi(ledgerRoot, book);
         send(response, 200, {
           configured: ai !== null,
           // Enough to recognise which key it is, and not enough to use it.
@@ -2051,10 +2117,10 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const key = String(body.key ?? "").trim();
         const wanted = String(body.model ?? "").trim();
-        const targetLedger = current;
+        const targetLedger = book;
         const existing = readAi(ledgerRoot, targetLedger);
 
         // Changing only which model, on a key already kept. No reason to ask
@@ -2102,7 +2168,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       }
 
       if (path === "/api/ai" && request.method === "DELETE") {
-        const targetLedger = current;
+        const targetLedger = book;
         await withAiLock(targetLedger, () => forgetAi(ledgerRoot, targetLedger));
         send(response, 200, { configured: false });
         return;
@@ -2113,7 +2179,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const targetLedger = current;
+        const targetLedger = book;
         const ai = readAi(ledgerRoot, targetLedger);
         if (ai === null) {
           send(response, 400, { error: "no key set for these books" });
@@ -2131,7 +2197,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
             if (latest !== null) writeAi(ledgerRoot, targetLedger, { ...latest, model: ai.model });
           });
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const prompt = String(body.prompt ?? "");
         const asking = Number(body.asking ?? 0);
         if (prompt === "" || !Number.isInteger(asking) || asking < 1) {
@@ -2227,7 +2293,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const targetLedger = current;
+        const targetLedger = book;
         const ai = readAi(ledgerRoot, targetLedger);
         if (ai === null) {
           send(response, 400, { error: "no key set for these books" });
@@ -2238,7 +2304,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 400, { error: "A Jev key cannot read a spreadsheet. Use a Claude, Gemini or OpenAI key." });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const prompt = String(body.prompt ?? "");
         if (prompt === "") {
           send(response, 400, { error: "nothing to ask" });
@@ -2287,7 +2353,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const targetLedger = current;
+        const targetLedger = book;
         const ai = readAi(ledgerRoot, targetLedger);
         if (ai === null) {
           send(response, 400, { error: "no key set for these books" });
@@ -2298,7 +2364,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 400, { error: "A Jev key cannot read a document. Use a Claude, Gemini or OpenAI key." });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const prompt = String(body.prompt ?? "");
         const pdf = String(body.pdf ?? "");
         const filename = String(body.filename ?? "document.pdf").slice(0, 120);
@@ -2367,13 +2433,13 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
           send(response, 415, { error: "expected application/json" });
           return;
         }
-        const targetLedger = current;
+        const targetLedger = book;
         const ai = readAi(ledgerRoot, targetLedger);
         if (ai === null) {
           send(response, 400, { error: "no key set for these books" });
           return;
         }
-        const body = await readJson(request);
+        const body = await readBookJson();
         const contents = Array.isArray(body.contents) ? body.contents : [];
         const tools = Array.isArray(body.tools) ? body.tools : [];
         if (detectProvider(ai.key) !== "gemini") {
@@ -2420,7 +2486,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
 
       if (path === "/api/ledger/archives" && request.method === "GET") {
         const named = (url.searchParams.get("ledger") ?? "").trim();
-        const target = named === "" ? current : named;
+        const target = named === "" ? book : named;
         if (!isLedgerName(target)) {
           send(response, 400, { error: "not a ledger name" });
           return;
@@ -2430,14 +2496,14 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       }
 
       if (path === "/api/ledger/restore" && request.method === "POST") {
-        const body = await readJson(request);
+        const body = await readBookJson();
         const named = String(body.ledger ?? "").trim();
-        const target = named === "" ? current : named;
+        const target = named === "" ? book : named;
         if (!isLedgerName(target)) {
           send(response, 400, { error: "not a ledger name" });
           return;
         }
-        if (target !== current) {
+        if (target !== book) {
           const busy = heldBy(folderOf(target));
           if (busy !== null) {
             send(response, 409, {
@@ -2452,8 +2518,8 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
       }
 
       if (path === "/api/ledger/copy" && request.method === "POST") {
-        const body = await readJson(request, "{}");
-        const from = String(body.from ?? "").trim() || current;
+        const body = await readBookJson("{}");
+        const from = String(body.from ?? "").trim() || book;
         const to = String(body.ledger ?? "").trim();
         const name = typeof body.name === "string" && body.name.trim() !== "" ? body.name.trim() : to;
         if (!isLedgerName(from) || !isLedgerName(to)) {
@@ -2498,7 +2564,7 @@ export function startServer({ port, ledgerRoot, ledgerId, apiToken = null, secre
 
       send(response, 404, { error: "no such endpoint" });
     } catch (error) {
-      const code = error instanceof PayloadTooLarge ? 413 : error instanceof BadRequest ? 400 : 500;
+      const code = error instanceof PayloadTooLarge ? 413 : error instanceof BadRequest ? 400 : error instanceof OtherBooks ? 412 : 500;
       send(response, code, { error: error.message });
     }
   });

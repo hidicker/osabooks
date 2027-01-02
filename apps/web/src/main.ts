@@ -145,7 +145,7 @@ import {
 import { renderMigration, wireMigration } from "./migrate/migration-page.js";
 import { autoSuggestOnOpen, renderAi, renderAiSetup } from "./daily/ai-page.js";
 import { installLockGuard, resetLockBaseline } from "./lock.js";
-import { showOtherTabs, watchOtherTabs } from "./other-tabs.js";
+import { showOtherTabs, watchOtherBooks, watchOtherTabs } from "./other-tabs.js";
 import { renderAiCheck } from "./daily/ai-check-page.js";
 import { renderConnector } from "./daily/own-ai-panel.js";
 import {
@@ -180,6 +180,7 @@ import {
   booksReadOnly,
   onSaveTrouble,
   onSavedAgain,
+  otherBooksOpened,
   hasUnsavedChanges,
   requestPersistence,
   savePart,
@@ -978,6 +979,8 @@ function wireUp(): void {
     where === "cloud" ? (openCloudBookId() === "" ? "" : `cloud:${openCloudBookId()}`) : where === "folder" ? `folder:${ledgerId()}` : "browser",
     showOtherTabs,
   );
+  // And other books opened in another tab, which this one can then not save past.
+  if (where === "folder") watchOtherBooks(ledgerId(), otherBooksOpened);
   // Said once on opening, rather than discovered on the first change refused.
   if (booksReadOnly()) {
     document.body.classList.add("read-only");
