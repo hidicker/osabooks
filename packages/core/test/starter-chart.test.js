@@ -35,6 +35,11 @@ test("the chart's treatments are found under the names codings use", () => {
   assert.deepEqual(map.get(accountLabel(sales.code, sales.name)), {
     treatment: "standard", side: "sales",
   });
+  const unregSub = chart.find((a) => a.code === "414");
+  assert.equal(unregSub.taxCode, "No GST");
+  assert.deepEqual(map.get(accountLabel(unregSub.code, unregSub.name)), {
+    treatment: "out-of-scope", side: "none",
+  });
 });
 
 test("the accounts a New Zealand return needs are in it", () => {
