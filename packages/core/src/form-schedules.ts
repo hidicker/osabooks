@@ -37,7 +37,11 @@ export interface FormDefinition {
   title: string;
   /** In the order the form prints them. */
   lines: readonly FormLineDefinition[];
-  /** Which line an account name goes on, checked in this order. */
+  /**
+   * Which line an account name goes on, checked in this order. A short word is
+   * matched whole: "rent" inside "Current" and "Parental", and "tax" inside
+   * "Taxi", put those on the wrong line (F88).
+   */
   rules: readonly (readonly [lineId: string, match: RegExp])[];
   /** Where income and expenses that match no rule go. */
   otherIncome: string;

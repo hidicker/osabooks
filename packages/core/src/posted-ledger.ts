@@ -1,3 +1,4 @@
+import { entriesNow, type PostedRecode } from "./posted-recodes.js";
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
 import type { DocumentKey } from "./document-key.js";
@@ -103,6 +104,8 @@ export interface PostedPart {
   entries: Record<string, LedgerEntry>;
   /** Append-only map of originalEntryId -> reversingEntryId (keeps entries[id] 100% write-once). */
   reversals: Record<string, string>;
+  /** Append-only: accounts given another code, or merged, since entries were posted to them. */
+  recodes?: Record<string, PostedRecode>;
   watermarks?: PostedWatermarks;
 }
 
@@ -229,6 +232,7 @@ export function commitEntries(
     ...(posted.migratedAt !== undefined ? { migratedAt: posted.migratedAt } : {}),
     entries,
     reversals: posted.reversals,
+    ...(posted.recodes !== undefined ? { recodes: posted.recodes } : {}),
     ...(meta.watermarks !== undefined
       ? { watermarks: meta.watermarks }
       : posted.watermarks !== undefined
@@ -293,8 +297,9 @@ export function reverseEntries(
   }
 
   // Deterministic order by original sequence number.
-  const targets = [...targetIds]
-    .map((id) => posted.entries[id]!)
+  // Each to the account its original is read on now, so the two still cancel.
+  const targets = entriesNow(posted)
+    .filter((e) => targetIds.has(e.id))
     .sort((a, b) => a.seq - b.seq);
 
   const entries: Record<string, LedgerEntry> = { ...posted.entries };
@@ -346,6 +351,7 @@ export function reverseEntries(
     ...(posted.migratedAt !== undefined ? { migratedAt: posted.migratedAt } : {}),
     entries,
     reversals: reversalsMap,
+    ...(posted.recodes !== undefined ? { recodes: posted.recodes } : {}),
     ...(meta.watermarks !== undefined
       ? { watermarks: meta.watermarks }
       : posted.watermarks !== undefined
@@ -392,7 +398,7 @@ export function activeEntries(
   posted: PostedPart,
   options?: { includeReversals?: boolean },
 ): LedgerEntry[] {
-  const all = Object.values(posted.entries).sort((a, b) => a.seq - b.seq);
+  const all = [...entriesNow(posted)].sort((a, b) => a.seq - b.seq);
   if (options?.includeReversals) return all;
 
   const hidden = new Set<string>();
@@ -409,7 +415,7 @@ export function activeEntries(
 
 /** Active (un-reversed, non-reversal) entries currently live for a given `sourceRef`. */
 export function entriesForSource(posted: PostedPart, sourceRef: string): LedgerEntry[] {
-  return Object.values(posted.entries)
+  return entriesNow(posted)
     .filter(
       (entry) =>
         entry.sourceRef === sourceRef &&

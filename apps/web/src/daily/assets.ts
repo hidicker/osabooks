@@ -93,7 +93,7 @@ function renderDisposals(body: HTMLElement): void {
   if (missing > 0) {
     body.append(
       note(
-        `${missing} of these have no sale proceeds recorded, so nothing is posted for them. ` +
+        `${missing} of these ${missing === 1 ? "has" : "have"} no sale proceeds recorded, so nothing is posted for them. ` +
           "Enter what each sold for, excluding GST.",
       ),
     );
@@ -1074,6 +1074,12 @@ async function saveAsset(asset: FixedAsset, replacing: string | null, proceeds: 
   else if (proceeds !== null) assetProceeds[asset.number] = proceeds;
 
   const next = { ...state.ledger, assets, assetProceeds };
+  // Saved with nothing changed: no second row in History for one sale.
+  if (JSON.stringify([assets, assetProceeds]) === JSON.stringify([before, proceedsBefore])) {
+    assetDraft = null;
+    redraw("assets");
+    return true;
+  }
   if (!(await pastYearsAgreed(next, "depreciation and any sale are worked out from the register for every year they reach"))) return false;
   state.ledger = next;
   state.persistent = await savePart(state.ledger, "assets");

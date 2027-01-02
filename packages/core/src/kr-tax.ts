@@ -57,13 +57,13 @@ export const KR_BUSINESS_STATEMENT: FormDefinition = {
     ["entertainment", /entertain|접대|업무추진|meal|restaurant/],
     ["interest", /interest|이자/],
     ["insurance", /insurance|보험/],
-    ["taxes", /tax|세금|공과|licen|dues/],
+    ["taxes", /\btax(es|ation)?\b|세금|공과|licen|\bdues\b/],
     ["depreciation", /depreciat|감가상각|amorti/],
-    ["vehicle", /vehicle|차량|fuel|주유|parking|toll|motor/],
+    ["vehicle", /vehicle|차량|fuel|주유|parking|\btolls?\b|motor/],
     ["travel", /travel|여비|교통|airfare|flight|hotel|taxi|transport/],
     ["communications", /phone|telephone|통신|internet|mobile|postage/],
-    ["utilities", /utilit|electric|전기|water|수도|gas|가스|광열|heating/],
-    ["rent", /rent|임차|lease/],
+    ["utilities", /utilit|electric|전기|water|수도|\bgas\b|가스|광열|heating/],
+    ["rent", /\brent(s|al|als)?\b|임차|\bleas(e|es|ing)\b/],
     ["repairs", /repair|수선|maintenance/],
     ["advertising", /advertis|광고|marketing/],
     ["supplies", /supplies|소모품|stationery|office/],
@@ -96,9 +96,9 @@ export const KR_RENTAL_STATEMENT: FormDefinition = {
   ],
   rules: [
     ["maintenance-income", /관리비|maintenance fee|service charge/],
-    ["rent", /rent|임대|월세|lease|tenant/],
+    ["rent", /\brent(s|al|als)?\b|임대|월세|\bleas(e|es|ing)\b|tenant/],
     ["interest", /interest|이자/],
-    ["taxes", /tax|세금|재산세|공과|rates/],
+    ["taxes", /\btax(es|ation)?\b|세금|재산세|공과|\brates\b/],
     ["insurance", /insurance|보험/],
     ["repairs", /repair|수선|maintenance/],
     ["agent", /agent|중개|commission|letting/],
@@ -132,11 +132,21 @@ export interface KrVatReturn {
   payable: Cents;
 }
 
-export function krVatReturn(boxes: { box5?: number; box6?: number; box8?: number; box12?: number; box13?: number }): KrVatReturn {
-  const outputVat = boxes.box8 ?? 0;
-  const inputVat = (boxes.box12 ?? 0) + (boxes.box13 ?? 0);
+/** Adjustments (box 9 of sales, 13 of purchases) are VAT too, so the totals with them in are used where the return has them. */
+export function krVatReturn(boxes: {
+  box5?: number;
+  box6?: number;
+  box8?: number;
+  box9?: number;
+  box10?: number;
+  box12?: number;
+  box13?: number;
+  box14?: number;
+}): KrVatReturn {
+  const outputVat = boxes.box10 ?? (boxes.box8 ?? 0) + (boxes.box9 ?? 0);
+  const inputVat = boxes.box14 ?? (boxes.box12 ?? 0) + (boxes.box13 ?? 0);
   return {
-    taxBase: (boxes.box5 ?? 0) - outputVat,
+    taxBase: (boxes.box5 ?? 0) - (boxes.box8 ?? 0),
     zeroRated: boxes.box6 ?? 0,
     outputVat,
     inputVat,

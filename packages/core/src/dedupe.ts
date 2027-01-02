@@ -1,4 +1,5 @@
 import { daysBetween } from "./dates.js";
+import { decodeEntities } from "./text.js";
 import { amountKeyText } from "./money.js";
 import type { Transaction } from "./types.js";
 import { isRegisterEntry } from "./register.js";
@@ -31,7 +32,8 @@ const SEP = "\u0000";
  *
  * Every field the bank gave us that describes what happened, including the
  * account it happened on: the same amount to the same payee on two different
- * accounts is two transactions, not one.
+ * accounts is two transactions, not one. A name kept with its "&amp;", as OFX
+ * files once came in, is the same line as one read since with an "&".
  */
 export function dedupeKey(transaction: Transaction): string {
   return [
@@ -41,10 +43,10 @@ export function dedupeKey(transaction: Transaction): string {
     transaction.currency,
     transaction.serial,
     transaction.trn,
-    transaction.particulars,
+    decodeEntities(transaction.particulars),
     transaction.code,
     transaction.reference,
-    transaction.otherParty,
+    decodeEntities(transaction.otherParty),
     String(transaction.occurrence),
   ].join(SEP);
 }
@@ -63,9 +65,9 @@ export function looseKey(transaction: Transaction): string {
     transaction.date,
     amountKeyText(transaction.amount, transaction.currency),
     transaction.currency,
-    transaction.particulars,
+    decodeEntities(transaction.particulars),
     transaction.code,
-    transaction.otherParty,
+    decodeEntities(transaction.otherParty),
     String(transaction.occurrence),
   ].join(SEP);
 }
@@ -79,9 +81,9 @@ function adjacencyKey(transaction: Transaction): string {
     transaction.account,
     amountKeyText(transaction.amount, transaction.currency),
     transaction.currency,
-    transaction.particulars,
+    decodeEntities(transaction.particulars),
     transaction.code,
-    transaction.otherParty,
+    decodeEntities(transaction.otherParty),
   ].join(SEP);
 }
 
@@ -106,7 +108,7 @@ function crossSourceKey(transaction: Transaction): string {
     transaction.account,
     amountKeyText(transaction.amount, transaction.currency),
     transaction.currency,
-    transaction.particulars,
+    decodeEntities(transaction.particulars),
     transaction.code,
     transaction.reference,
   ].join(SEP);

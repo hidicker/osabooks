@@ -1,4 +1,4 @@
-import { codingEngine, knownCodes } from "@nzosa/core";
+import { codingEngine, entriesNow, knownCodes } from "@nzosa/core";
 import type {
   Account,
   BalanceSection,
@@ -7,6 +7,7 @@ import type {
   Invoice,
   LockDates,
   Overrides,
+  PostedPart,
   RuleSet,
   SuggestionDone,
   Transaction,
@@ -87,7 +88,13 @@ export class BookShelf {
     const chart = asArray<Account>(this.part("chart.json"));
     const rules = rulesFrom(this.part("rules.json"));
     const postedPart = (this.part("posted.json") ?? {}) as { entries?: Record<string, PostedEntryHeld> | PostedEntryHeld[] };
-    const postedEntries = Array.isArray(postedPart.entries) ? postedPart.entries : Object.values(postedPart.entries ?? {});
+    const stored = {
+      ...(postedPart as object),
+      entries: Array.isArray(postedPart.entries)
+        ? Object.fromEntries(postedPart.entries.map((e) => [e.id, e]))
+        : (postedPart.entries ?? {}),
+      reversals: ((postedPart as { reversals?: Record<string, string> }).reversals ?? {}),
+    };
 
     const engine = codingEngine({
       transactions,
@@ -114,14 +121,9 @@ export class BookShelf {
       manualJournals: asArray<HeldJournal>(decisions["manualJournals"]),
       attachments: asArray<HeldAttachment>(decisions["attachments"]),
       openingBalances: decisions["openingBalances"] as Books["openingBalances"],
-      posted: postedEntries,
-      postedPart: {
-        ...(postedPart as object),
-        entries: Array.isArray(postedPart.entries)
-          ? Object.fromEntries(postedPart.entries.map((e) => [e.id, e]))
-          : (postedPart.entries ?? {}),
-        reversals: ((postedPart as { reversals?: Record<string, string> }).reversals ?? {}),
-      },
+      // Each on the account it is on now, one renamed or merged since included.
+      posted: entriesNow(stored as unknown as PostedPart) as unknown as PostedEntryHeld[],
+      postedPart: stored,
     };
   }
 }

@@ -47,7 +47,7 @@ import { clearStore, emptyLedger, partChanged, save, saveEvents, savePart, saveR
 import { takeLockedMove } from "./locked-changes.js";
 import { currentSession } from "./cloud.js";
 import { accountingDocument, accountingLines, accountingSplitParts, exchangeAccounts, fxRates, paymentInDocumentCurrency } from "./fx-books.js";
-import { accountingInvoiceAsPosted, activeEntries, controlSign, creditPayments as coreCreditPayments, documentRevaluationJournals, entriesForSource, isForeign, PostedLedgerError, postedPartToJournals, realisedFxJournals, revaluationJournals, relabelOpeningBalances } from "@nzosa/core";
+import { accountingInvoiceAsPosted, activeEntries, controlSign, creditPayments as coreCreditPayments, entriesNow, documentRevaluationJournals, entriesForSource, isForeign, PostedLedgerError, postedPartToJournals, realisedFxJournals, revaluationJournals, relabelOpeningBalances } from "@nzosa/core";
 import type { PostedWatermarks } from "@nzosa/core";
 import type { DocumentPayment } from "@nzosa/core";
 import type { StoredLedger } from "./store.js";
@@ -3100,7 +3100,7 @@ export function documentAsPosted(invoice: Invoice): Invoice {
   if (posted !== undefined) {
     if (postedTotals === null || postedTotals.of !== posted) {
       const byRef = new Map<string, LedgerEntry[]>();
-      for (const entry of Object.values(posted.entries)) {
+      for (const entry of entriesNow(posted)) {
         if (entry.reversesId !== undefined || entry.id in posted.reversals || !entry.sourceRef.startsWith("doc:")) continue;
         byRef.set(entry.sourceRef, [...(byRef.get(entry.sourceRef) ?? []), entry]);
       }

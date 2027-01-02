@@ -1,6 +1,8 @@
 import { booksCountry } from "../country.js";
 import { redraw } from "../app.js";
 import { accountsForEditing, persistRules, reclassify, record } from "../books.js";
+import type { StoredLedger } from "../store.js";
+import { carryAccount } from "../posted-gl.js";
 import { state } from "../state.js";
 import { save, savePart } from "../store.js";
 import {
@@ -8,14 +10,13 @@ import {
   accountLabel,
   emptyEntityModel,
   isSuffix,
-  recodeElsewhere,
   renameAccount,
   standardAccounts,
   starterChartFor,
   suggestSuffix,
   suffixedCode,
 } from "@nzosa/core";
-import type { Account, Cents, Entity, EntityKind, EntityModel, RenameResult, RuleSet } from "@nzosa/core";
+import type { Account, Entity, EntityKind, EntityModel, RenameResult, RuleSet } from "@nzosa/core";
 import type { RuleFileShape } from "../rules-ui.js";
 
 /**
@@ -515,7 +516,7 @@ async function suffixEntity(entity: Entity, suffix: string): Promise<void> {
 
   const entities = model.entities.map((e) => (e.id === entity.id ? { ...e, codeSuffix: suffix } : e));
   state.chart = refs.chart;
-  let nextLedger = {
+  let nextLedger: StoredLedger = {
     ...state.ledger,
     chart: refs.chart,
     overrides: refs.overrides,
@@ -524,41 +525,7 @@ async function suffixEntity(entity: Entity, suffix: string): Promise<void> {
     entities: { ...model, entities, accounts: refs.accountEntities },
   };
   for (const pair of movedPairs) {
-    const { stores, moved } = recodeElsewhere(
-      {
-        invoices: nextLedger.invoices,
-        recurring: nextLedger.recurring,
-        items: nextLedger.items,
-        contacts: nextLedger.contacts,
-        openingBalances: nextLedger.openingBalances,
-        budgets: nextLedger.budgets,
-        vehicleUse: nextLedger.vehicleUse,
-        prepayments: nextLedger.prepayments,
-        payroll: nextLedger.payroll,
-        purchaseOrders: nextLedger.purchaseOrders,
-        monthlyBudgets: nextLedger.monthlyBudgets,
-        customerPrepayments: nextLedger.customerPrepayments,
-      },
-      pair.from,
-      pair.to,
-    );
-    if (moved > 0) {
-      nextLedger = {
-        ...nextLedger,
-        ...(stores.invoices !== undefined ? { invoices: [...stores.invoices] } : {}),
-        ...(stores.recurring !== undefined ? { recurring: [...stores.recurring] } : {}),
-        ...(stores.items !== undefined ? { items: [...stores.items] } : {}),
-        ...(stores.contacts !== undefined ? { contacts: [...stores.contacts] } : {}),
-        ...(stores.openingBalances !== undefined ? { openingBalances: stores.openingBalances } : {}),
-        ...(stores.budgets !== undefined ? { budgets: stores.budgets as Record<string, Record<string, number>> } : {}),
-        ...(stores.vehicleUse !== undefined ? { vehicleUse: [...stores.vehicleUse] } : {}),
-        ...(stores.prepayments !== undefined ? { prepayments: [...stores.prepayments] } : {}),
-        ...(stores.payroll !== undefined ? { payroll: stores.payroll } : {}),
-        ...(stores.purchaseOrders !== undefined ? { purchaseOrders: [...stores.purchaseOrders] } : {}),
-        ...(stores.monthlyBudgets !== undefined ? { monthlyBudgets: stores.monthlyBudgets as Record<string, Record<string, Cents[]>> } : {}),
-        ...(stores.customerPrepayments !== undefined ? { customerPrepayments: [...stores.customerPrepayments] } : {}),
-      };
-    }
+    nextLedger = carryAccount(nextLedger, pair.from, pair.to).ledger;
   }
   state.ledger = nextLedger;
   // Saved whole, as a single rename is: the chart, the codings and the

@@ -1,5 +1,6 @@
 import type { FormDefinition } from "./form-schedules.js";
 import type { Cents } from "./money.js";
+import type { InstalmentRate } from "./entities.js";
 import type { IsoDate } from "./dates.js";
 import type { GstReturnResult } from "./gst.js";
 import type { Transaction } from "./types.js";
@@ -43,7 +44,7 @@ export const AU_RENTAL_SCHEDULE: FormDefinition = {
     { id: "sundry", title: "Sundry rental expenses", side: "expense" },
   ],
   rules: [
-    ["gross-rent", /rent|lease|tenant/],
+    ["gross-rent", /\brent(s|al|als)?\b|\bleas(e|es|ing)\b|tenant/],
     ["borrowing", /borrowing|loan establishment|mortgage (registration|fee)|lenders mortgage/],
     ["interest", /interest/],
     ["insurance", /insurance/],
@@ -60,7 +61,7 @@ export const AU_RENTAL_SCHEDULE: FormDefinition = {
     ["pest", /pest/],
     ["legal", /legal|lawyer|solicitor|conveyanc/],
     ["advertising", /advertis|marketing|listing/],
-    ["travel", /travel|vehicle|mileage|motor/],
+    ["travel", /travel|vehicle|mileage|motor|\btaxis?\b/],
     ["stationery", /stationery|phone|telephone|postage|internet/],
   ],
   otherIncome: "other-income",
@@ -197,6 +198,19 @@ export function fullBas(
     a1: ret.boxes.box10,
     b1: ret.boxes.box14,
   };
+}
+
+/** The PAYG instalment rate in force for a quarter: the latest given for it or an earlier one. Null before the first. */
+export function instalmentRateOn(rates: readonly InstalmentRate[], quarterStart: IsoDate): number | null {
+  let held: InstalmentRate | null = null;
+  for (const one of rates) if (one.from <= quarterStart && (held === null || one.from > held.from)) held = one;
+  return held?.rate ?? null;
+}
+
+/** The rates with the one from this quarter set, or with null taken out; oldest first. */
+export function withInstalmentRate(rates: readonly InstalmentRate[], from: IsoDate, rate: number | null): InstalmentRate[] {
+  const rest = rates.filter((r) => r.from !== from);
+  return [...rest, ...(rate === null ? [] : [{ from, rate }])].sort((a, b) => a.from.localeCompare(b.from));
 }
 
 /**

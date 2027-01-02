@@ -31,6 +31,12 @@ import { dayAfter, dayBefore, daysBetween } from "./dates.js";
  * need, recorded now while the knowledge is at hand.
  */
 
+/** An ATO instalment rate, in percent, and the first day of the quarter it applies from. */
+export interface InstalmentRate {
+  from: string;
+  rate: number;
+}
+
 export interface Entity {
   /** Stable key used by the mappings. Never shown. */
   id: string;
@@ -127,6 +133,12 @@ export interface Entity {
    * Australian books, whose BAS can be lodged either way.
    */
   gstBasis?: "cash" | "accruals";
+  /**
+   * The PAYG instalment rates the ATO has notified (T2 on the BAS), in
+   * percent, each from the quarter it first applied to: a new notice leaves
+   * the quarters before it as they were. Australian books only.
+   */
+  instalmentRates?: readonly InstalmentRate[];
   /**
    * The GST number, as it goes on an invoice you send somebody.
    *

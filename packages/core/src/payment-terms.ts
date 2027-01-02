@@ -35,8 +35,8 @@ export function readPaymentTerm(text: string | undefined): PaymentTerm | null {
   if (/receipt|immediate|^cash$|^cod$|cash on delivery/.test(said)) return { days: 0 };
   // Counted from the end of the month: neither of the two kinds.
   if (/\beom\b/.test(said)) return null;
-  if (/\b(end|last day) of (the )?(following|next) month\b/.test(said)) return { dayOfNextMonth: 31 };
-  const ofMonth = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:day\s+)?(?:of\s+)?(?:the\s+)?(?:following|next)\s+month\b/.exec(said) ?? /^(\d{1,2})(?:st|nd|rd|th)$/.exec(said);
+  if (/\b(end|last day) of (the )?((following|next) month|month following)\b/.test(said)) return { dayOfNextMonth: 31 };
+  const ofMonth = /\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:day\s+)?(?:of\s+)?(?:the\s+)?(?:(?:following|next)\s+month|month\s+following)\b/.exec(said) ?? /^(\d{1,2})(?:st|nd|rd|th)$/.exec(said);
   if (ofMonth !== null) {
     const day = Number(ofMonth[1]);
     return day >= 1 && day <= 31 ? { dayOfNextMonth: day } : null;

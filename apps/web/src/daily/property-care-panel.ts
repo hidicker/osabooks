@@ -149,7 +149,7 @@ export function propertyCarePanel(entityId: string, rerender: () => void): HTMLE
     due.type = "date";
     due.value = task.due ?? "";
     due.addEventListener("change", () => {
-      const { due: _old, ...rest } = task;
+      const { due: _old, day: _day, ...rest } = task;
       replace(task, due.value === "" ? rest : { ...rest, due: due.value }, `Due date: ${task.what}`);
     });
     dueCell.append(due);

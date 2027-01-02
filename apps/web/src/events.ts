@@ -513,6 +513,16 @@ export function canReverse(
     return { ok: false, why: "The move to the immutable General Ledger can't be undone: it would lose the ledger's history." };
   }
 
+  // Two accounts made one: which coding was whose is no longer known, and
+  // putting the one row back took the place of the account kept.
+  if (event.kind === "chart" && / merged into /.test(event.summary)) {
+    return { ok: false, why: "A merge can't be undone: what was in each account is now in one. Add the account again and move its lines instead." };
+  }
+  // Recorded with no before or after: undoing it marked it undone and changed nothing.
+  if (event.kind === "chart" && event.before === null && event.after === null) {
+    return { ok: false, why: "Not undone here: change the accounts on Entities & accounts instead." };
+  }
+
   // A batch has no single target: it is blocked only by a later change to one
   // of its own lines, not by every later batch.
   const batchIds =
@@ -1043,7 +1053,7 @@ export const KIND_LABELS: Record<EventKind, string> = {
   chart: "Chart of accounts",
   chartSubTypes: "Account sub-types",
   contacts: "Customers and vendors",
-  reconciliation: "Bank statement reconciled",
+  reconciliation: "Bank statement reconciliation",
   budgets: "Budgets",
   aiReviews: "AI accounts check",
   xeroHistory: "Xero history and notes",

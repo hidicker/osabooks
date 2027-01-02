@@ -91,6 +91,13 @@ export function parseDueDates(text: string, dayFirst = false): DueDate[] {
   return out;
 }
 
+/** The same name as two systems write it: punctuation apart, or "Parent:Job" and its job or parent alone. */
+function related(a: string, b: string): boolean {
+  const parts = (name: string): string[] => [name, ...name.split(":")].map((p) => p.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()).filter((p) => p !== "");
+  const other = new Set(parts(b));
+  return parts(a).some((p) => other.has(p));
+}
+
 /**
  * The documents with their due dates filled in where the list has them and
  * they have none. Matched by kind and number, and by name where the list
@@ -111,7 +118,10 @@ export function applyDueDates(invoices: readonly Invoice[], dates: readonly DueD
     const same = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
     const match =
       candidates.find((d) => d.contact === "" || same(d.contact, invoice.contact)) ??
-      (candidates.length === 1 ? candidates[0] : undefined) ??
+      // Under another spelling of the name: our own invoice numbers are one to
+      // a document, so the only one listed is it. A supplier's number is the
+      // supplier's own, and two of them may each have a 1001.
+      (candidates.length === 1 && (invoice.kind === "sales" || related(candidates[0]?.contact ?? "", invoice.contact)) ? candidates[0] : undefined) ??
       // No number to go by: the same name, the same day, and the same amount where the list says one.
       unnumbered.find(
         (d) =>

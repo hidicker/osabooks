@@ -1,6 +1,7 @@
 import type { Cents } from "./money.js";
 import type { Account } from "./chart.js";
 import type { AccountAmount } from "./ir9.js";
+import { propertySalesUnsaid } from "./ir7.js";
 import { COMPANY_TAX_RATE } from "./company-tax.js";
 import { provisionalStandardOption } from "./rental-schedules.js";
 import type { ProvisionalStandard } from "./rental-schedules.js";
@@ -71,13 +72,14 @@ export function defaultIr4IncomeClass(account: Pick<Account, "name">): Ir4Income
   // A capital gain is not income in New Zealand (the IR10 reports it apart
   // for the same reason): taxed as business income it cost 28% of a gain
   // nobody owes tax on. Depreciation recovered stays business income.
-  if (/share capital|capital contributed|capital gain|loan|shareholder|gst|drawing/.test(name)) return "notIncome";
+  if (/share capital|capital contributed|capital gain|\bloans?\b|shareholder|\bgst\b|\bdrawings?\b/.test(name)) return "notIncome";
   if (/schedular/.test(name)) return "schedular";
   if (/interest/.test(name)) return "interest";
   if (/dividend/.test(name)) return "dividends";
   if (/overseas|foreign/.test(name)) return "overseas";
-  if (/residential|house|flat|home/.test(name)) return "residential";
-  if (/sale of (land|property)|bright/.test(name)) return "property";
+  if (/\bsales? of (\w+ ){0,2}(land|property|house|flat|home)\b|bright.?line/.test(name)) return "property";
+  // Whole words: "house" inside Warehouse is not a house let out.
+  if (/\b(residential|houses?|flats?|homes?)\b/.test(name) && !/\bsales\b/.test(name)) return "residential";
   if (/other income|sundry|refund/.test(name)) return "other";
   return "business";
 }
@@ -92,7 +94,7 @@ export const IR4_EXPENSE_PLACEMENTS: readonly (readonly [Ir4ExpensePlacement, st
 
 export function defaultIr4ExpensePlacement(account: Pick<Account, "name">): Ir4ExpensePlacement {
   const name = account.name.toLowerCase();
-  if (/depreciation recovered|private|personal|capital|income tax|penalt|fine/.test(name)) return "none";
+  if (/depreciation recovered|\bprivate\b(?! label)|\bpersonal\b(?! protective)|\bcapital\b(?! (city|coast)\b)|income tax|penalt|\bfines?\b/.test(name)) return "none";
   if (/residential/.test(name)) return "residential";
   return "business";
 }
@@ -268,6 +270,8 @@ export function ir4Worksheet(options: {
   const { inputs } = options;
   const n = (v: Cents | undefined): Cents => (v ?? 0) as Cents;
   const problems: string[] = [];
+  const unsaidSale = propertySalesUnsaid(options.income.filter((a) => (inputs.classes[a.code] ?? defaultIr4IncomeClass(a)) === "property").reduce((sum, a) => sum + a.amount, 0) as Cents, inputs.propertySales);
+  if (unsaidSale !== null) problems.push(unsaidSale);
   const notes: string[] = [];
 
   const incomeBy: Record<Ir4IncomeClass, Cents> = {

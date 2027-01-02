@@ -1,9 +1,9 @@
 import type { InvoiceKind } from "@nzosa/core";
 import {
-  addDays,
   billWarnings,
   documentsFromRows,
-  termsDays,
+  dueOn,
+  readPaymentTerm,
   canonicalCodeFor,
   dateLooksWrong,
   emptyEntityModel,
@@ -317,7 +317,7 @@ export function openQuickEntry(kind: InvoiceKind): void {
             r.tr.classList.add("match-off");
             problems.push(`Row ${index + 1} needs ${said.join(", ")}.`);
           }
-          const days = termsDays(findContact(state.ledger.contacts ?? [], r.contact.value)?.terms);
+          const term = readPaymentTerm(findContact(state.ledger.contacts ?? [], r.contact.value)?.terms);
           return {
             date: r.date.value,
             contact: r.contact.value.trim(),
@@ -326,7 +326,7 @@ export function openQuickEntry(kind: InvoiceKind): void {
             accountCode: label === null ? "" : splitAccountLabel(label).code || label,
             taxType: r.tax.value,
             gross,
-            due: days === null || r.date.value === "" ? null : addDays(r.date.value, days),
+            due: term === null || !/^\d{4}-\d{2}-\d{2}$/.test(r.date.value) ? null : dueOn(r.date.value, term),
           };
         });
         if (problems.length > 0) {

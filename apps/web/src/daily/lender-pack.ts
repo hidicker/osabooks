@@ -56,13 +56,14 @@ function pctChange(curr: number, prior: number): string {
   return `${sign}${pct.toFixed(1)}%`;
 }
 
-function plLineMap(lines: readonly ReportLine[]): Map<string, { label: string; amount: Cents }> {
+/** Each line as the statement shows it. A report holds an expense as money leaving, so `sign` is -1 for expenses. */
+function plLineMap(lines: readonly ReportLine[], sign: 1 | -1): Map<string, { label: string; amount: Cents }> {
   const out = new Map<string, { label: string; amount: Cents }>();
   for (const line of lines) {
     const label = line.code.trim();
     const key = label.toLowerCase();
     const prev = out.get(key);
-    out.set(key, { label, amount: ((prev?.amount ?? 0) + line.net) as Cents });
+    out.set(key, { label, amount: ((prev?.amount ?? 0) + sign * line.net) as Cents });
   }
   return out;
 }
@@ -74,9 +75,10 @@ function renderComparativePlSection(
   currTotal: Cents,
   priorTotal: Cents,
   money: (c: Cents) => string,
+  sign: 1 | -1 = 1,
 ): string {
-  const cMap = plLineMap(currLines);
-  const pMap = plLineMap(priorLines);
+  const cMap = plLineMap(currLines, sign);
+  const pMap = plLineMap(priorLines, sign);
   const keys = [...new Set([...cMap.keys(), ...pMap.keys()])];
   if (keys.length === 0 && currTotal === 0 && priorTotal === 0) return "";
   const rows = keys
@@ -320,7 +322,7 @@ export function buildLenderPackHtml(input: LenderPackInput): string {
         </thead>
         <tbody>
           ${renderComparativePlSection("Income", currentPl?.income ?? [], priorPl?.income ?? [], rev, priorRev, money)}
-          ${renderComparativePlSection("Expenses", currentPl?.expenses ?? [], priorPl?.expenses ?? [], exp, priorExp, money)}
+          ${renderComparativePlSection("Expenses", currentPl?.expenses ?? [], priorPl?.expenses ?? [], exp, priorExp, money, -1)}
           <tr class="total-row">
             <td>Net Profit</td>
             <td class="num">${esc(money(np))}</td>

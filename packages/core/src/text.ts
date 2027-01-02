@@ -42,6 +42,27 @@ export function decodeWindows1252(bytes: Uint8Array): string {
 }
 
 /**
+ * Two bytes to a letter, as Excel's "Unicode Text" and some banks save: told by
+ * the mark such a file opens with, or, without one, by every other byte of
+ * plain text being nothing. Null for a file in one of the other encodings.
+ */
+function utf16Of(bytes: Uint8Array): "utf-16le" | "utf-16be" | null {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return "utf-16le";
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return "utf-16be";
+  const pairs = Math.min(Math.floor(bytes.length / 2), 200);
+  if (pairs < 4) return null;
+  let first = 0;
+  let second = 0;
+  for (let i = 0; i < pairs; i += 1) {
+    if (bytes[i * 2] === 0) first += 1;
+    if (bytes[i * 2 + 1] === 0) second += 1;
+  }
+  if (second > pairs * 0.7 && first < pairs * 0.1) return "utf-16le";
+  if (first > pairs * 0.7 && second < pairs * 0.1) return "utf-16be";
+  return null;
+}
+
+/**
  * Decode a file, preferring UTF-8 and falling back to Windows-1252.
  *
  * The test is whether a strict UTF-8 read succeeds. Checking the loose read for
@@ -49,11 +70,28 @@ export function decodeWindows1252(bytes: Uint8Array): string {
  * contain one, and then a perfectly good UTF-8 file gets read as something else.
  */
 export function decodeText(bytes: Uint8Array): string {
+  const wide = utf16Of(bytes);
+  if (wide !== null) return new TextDecoder(wide).decode(bytes);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return decodeWindows1252(bytes);
   }
+}
+
+const ENTITIES: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * `&amp;` and its like as the letter they stand for, in a bank file that is a
+ * kind of XML. An "&" a bank left as it was ("AT&T") is not one of them, and stays.
+ */
+export function decodeEntities(text: string): string {
+  if (!text.includes("&")) return text;
+  return text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(amp|lt|gt|quot|apos|nbsp));/gi, (whole, hex?: string, dec?: string, name?: string) => {
+    if (name !== undefined) return ENTITIES[name.toLowerCase()] ?? whole;
+    const point = hex !== undefined ? parseInt(hex, 16) : Number(dec);
+    return point >= 32 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : whole;
+  });
 }
 
 /**

@@ -75,7 +75,10 @@ export function renameAccount(
   const chart = before.chart.map((account) =>
     account.code === from.code && account.name === from.name
       ? { ...account, code: to.code.trim(), name: to.name.trim() }
-      : account,
+      : // Its sub-accounts name it by its code, and follow it.
+        account.parent !== undefined && from.code.trim() !== "" && account.parent === from.code && to.code.trim() !== ""
+        ? { ...account, parent: to.code.trim() }
+        : account,
   );
 
   const overrides: Record<string, Overrides[string]> = {};
@@ -199,9 +202,17 @@ export function mergeAccount(
   oldLabel: string,
   intoLabel: string,
 ): RenameResult {
-  const chart = before.chart.filter(
-    (account) => !(account.code === from.code && account.name === from.name),
-  );
+  // Its sub-accounts go under the account it became part of, or under that
+  // one's own parent, as a sub-account has none of its own.
+  const under = before.chart.find((a) => a.code === into.code && a.name === into.name)?.parent;
+  const nowUnder = under !== undefined && under !== from.code ? under : into.code;
+  const chart = before.chart
+    .filter((account) => !(account.code === from.code && account.name === from.name))
+    .map((account) => {
+      if (account.parent === undefined || from.code.trim() === "" || account.parent !== from.code) return account;
+      const { parent: _was, ...rest } = account;
+      return nowUnder.trim() === "" || nowUnder === account.code ? rest : { ...rest, parent: nowUnder };
+    });
   const file = before.rules as RuleFile | undefined;
   const intoTreatment = file?.codeTreatments?.[intoLabel];
   const fromKey = accountEntityKey(from);

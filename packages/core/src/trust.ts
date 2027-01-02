@@ -879,7 +879,7 @@ export interface TrustStatements {
 export function defaultBalancePlace(account: Pick<Account, "name">): BalancePlace {
   const name = account.name.toLowerCase();
   if (/associated|related|family|loan (to|from)|shareholder|beneficiar/.test(name)) return "associated";
-  if (/land|building|property|house|home|flat|farm/.test(name)) return "land";
+  if (/\b(land|buildings?|propert(y|ies)|(ware)?houses?|homes?|flats?|farm(land)?s?)\b/.test(name)) return "land";
   if (/share|unit trust|investment in|partnership|ownership/.test(name)) return "shares";
   return "other";
 }

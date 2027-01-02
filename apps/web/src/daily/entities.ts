@@ -1,5 +1,5 @@
 import { holderIrdInput } from "./holder-ird.js";
-import { type AccountDetailType, canonicalType, detailTypeLabel, detailTypesForAccountType, parseAccountDetailType, suggestDetailType } from "@nzosa/core";
+import { type AccountDetailType, asksIfNonDeductible, canonicalType, detailTypeLabel, detailTypesForAccountType, parseAccountDetailType, suggestDetailType } from "@nzosa/core";
 import { subTypeReview } from "./subtype-review.js";
 import { needsAttentionSection } from "./needs-attention.js";
 import { isIncomeType, isProfitAndLossType, placeOfType } from "@nzosa/core";
@@ -33,6 +33,7 @@ import { applyButton } from "./between-settings.js";
 import { trustSettings } from "./trust-panel.js";
 import type { RuleFileShape } from "../rules-ui.js";
 import { accountNamedIn, usedAccountLabels } from "../account-uses.js";
+import { carryAccount } from "../posted-gl.js";
 import { $, state } from "../state.js";
 import { save, savePart } from "../store.js";
 import { askChoiceOnPage, askOnPage, askTextOnPage, download, note, tellOnPage, wideTable } from "../ui.js";
@@ -69,7 +70,6 @@ import {
   suggestedBankOwner,
   LOGO_MAX_BYTES,
   cleanLogo,
-  recodeElsewhere,
   treatmentsAfterRename,
   isGstControlCode,
   isLoanBank,
@@ -1785,7 +1785,7 @@ export function renderEntities(): void {
         ).then((yes) => {
           if (yes) {
             gstWas = gst.value;
-            setTreatment(label, gst.value);
+            void setTreatment(label, gst.value);
           } else {
             gst.value = gstWas;
           }
@@ -1793,7 +1793,22 @@ export function renderEntities(): void {
         return;
       }
       gstWas = gst.value;
-      setTreatment(label, gst.value);
+      if (gst.value === "0" && asksIfNonDeductible(account)) {
+        void (async () => {
+          const not = await askOnPage(
+            `${accountSaid} will have no ${sayTax("GST")}. Is it also not deductible for income tax, such as fines or private spending? ` +
+              `Wages, interest and bank fees have no ${sayTax("GST")} either, and are deductible. ` +
+              "Not deductible makes its sub-type Non-deductible, which the tax reports read for every year.",
+            "Not deductible",
+            "It is deductible",
+            "no",
+          );
+          await setTreatment(label, "0");
+          if (not) await setAccountDetailType(account, "non_deductible_expense");
+        })();
+        return;
+      }
+      void setTreatment(label, gst.value);
     });
     gstCell.append(gst);
     tr.append(gstCell);
@@ -2308,7 +2323,7 @@ async function addChartAccount(
   state.ledger = { ...state.ledger, chart, entities: { ...model, accounts } };
   state.persistent = await savePart(state.ledger, "chart", "entities");
   await record("chart", `${made.label} added (${made.type})`, null, account, `${account.code}|${account.name}`);
-  if (rate !== "") setTreatment(made.label, rate);
+  if (rate !== "") void setTreatment(made.label, rate);
   else {
     reclassify();
     redraw("entities");
@@ -2554,7 +2569,9 @@ async function renameChartAccount(
     const ok = await askOnPage(
       `"${existing.label}" already exists. Merge "${label}" into it?\n\n` +
         "All coding, splits and rules move across; the account keeps its own GST treatment " +
-        `and entity. Files that still say "${label}" will read as ${existing.label}.`,
+        `and entity. Files that still say "${label}" will read as ${existing.label}.\n\n` +
+        `What is already posted to "${label}" shows as ${existing.label} in every report, for every year, locked ones included. ` +
+        "This cannot be undone from History.",
     );
     if (ok) await mergeChartAccount(account, label, existing.account, existing.label);
     return;
@@ -2622,47 +2639,10 @@ async function renameChartAccount(
   redraw("entities");
 }
 
-/**
- * Everything kept by the bare code -- documents, products, contacts, budgets,
- * opening balances, year-end adjustments, payroll -- carried from one account
- * to another, onto the books as they stand. How many references moved.
- */
+/** Everything else kept by an account's code, carried on the books as they stand. How many references moved. */
 function carryCodeKeptStores(from: { code: string; name: string }, to: { code: string; name: string }): number {
-  const l = state.ledger;
-  const { stores, moved } = recodeElsewhere(
-    {
-      invoices: l.invoices,
-      recurring: l.recurring,
-      items: l.items,
-      contacts: l.contacts,
-      openingBalances: l.openingBalances,
-      budgets: l.budgets,
-      vehicleUse: l.vehicleUse,
-      prepayments: l.prepayments,
-      payroll: l.payroll,
-      purchaseOrders: l.purchaseOrders,
-      monthlyBudgets: l.monthlyBudgets,
-      customerPrepayments: l.customerPrepayments,
-    },
-    from,
-    to,
-  );
-  if (moved === 0) return 0;
-  state.ledger = {
-    ...l,
-    ...(stores.invoices !== undefined ? { invoices: [...stores.invoices] } : {}),
-    ...(stores.recurring !== undefined ? { recurring: [...stores.recurring] } : {}),
-    ...(stores.items !== undefined ? { items: [...stores.items] } : {}),
-    ...(stores.contacts !== undefined ? { contacts: [...stores.contacts] } : {}),
-    ...(stores.openingBalances !== undefined ? { openingBalances: stores.openingBalances } : {}),
-    ...(stores.budgets !== undefined ? { budgets: stores.budgets as Record<string, Record<string, number>> } : {}),
-    ...(stores.vehicleUse !== undefined ? { vehicleUse: [...stores.vehicleUse] } : {}),
-    ...(stores.prepayments !== undefined ? { prepayments: [...stores.prepayments] } : {}),
-    ...(stores.payroll !== undefined ? { payroll: stores.payroll } : {}),
-    ...(stores.purchaseOrders !== undefined ? { purchaseOrders: [...stores.purchaseOrders] } : {}),
-    ...(stores.monthlyBudgets !== undefined ? { monthlyBudgets: stores.monthlyBudgets as Record<string, Record<string, Cents[]>> } : {}),
-    ...(stores.customerPrepayments !== undefined ? { customerPrepayments: [...stores.customerPrepayments] } : {}),
-  };
+  const { ledger, moved } = carryAccount(state.ledger, from, to);
+  state.ledger = ledger;
   return moved;
 }
 
@@ -3249,7 +3229,7 @@ function treatmentOf(label: string): string | null {
  * accounting system, and they cannot get one: the rule file is something this
  * app writes, not something they have lying about.
  */
-function setTreatment(label: string, rate: string): void {
+async function setTreatment(label: string, rate: string): Promise<void> {
   const file = (state.rules as RuleFileShape | undefined) ?? { rules: [] };
   if (state.rules === undefined) {
     state.rulesName = "rules.json";
@@ -3268,7 +3248,7 @@ function setTreatment(label: string, rate: string): void {
   // it, which is why the app works in terms of RuleFileShape throughout.
   state.rules = { ...file, codeTreatments } as RuleSet;
   reclassify();
-  void persistRules().then(async () => {
+  await persistRules().then(async () => {
     await record(
       "codeTreatment",
       `${label} GST set to ${rate === "" ? "not set" : rate + "%"}`,

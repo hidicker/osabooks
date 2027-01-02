@@ -152,7 +152,11 @@ function stateName(code: string): string {
 function employerSection(body: HTMLElement, payroll: UsPayroll | undefined): void {
   body.append(heading("Employer"));
   const employer: UsEmployer = payroll?.employer ?? { state: "" };
-  const where = select(STATES, employer.state as string, "Choose the state");
+  // Payroll brought in without the employer's own state: the one every employee
+  // works in is put forward, and kept only when saved.
+  const worked = new Set((payroll?.employees ?? []).map((e) => e.state ?? ""));
+  const onlyState = worked.size === 1 ? [...worked][0]! : "";
+  const where = select(STATES, (employer.state as string) || onlyState, "Choose the state");
   where.setAttribute("aria-label", "The employer's state");
   const rules = US_STATE_PAYROLL[employer.state];
   const rate = input(employer.suiRate === undefined ? "" : String(employer.suiRate), rules?.newEmployerRate === undefined ? "e.g. 2.7" : String(rules.newEmployerRate));

@@ -266,3 +266,14 @@ test("suggest_codes refuses paired transfers and invoice-matched lines, and so d
   );
   assert.equal(existsSync(join(folder, "suggested.json")), false);
 });
+
+test("reading tools say they only read, and suggesting ones that they destroy nothing", () => {
+  const ctx = context(books(), { suggest: true });
+  const tools = handle({ jsonrpc: "2.0", id: 1, method: "tools/list" }, ctx).result.tools;
+  for (const tool of tools) {
+    const suggests = tool.name.startsWith("suggest_") || tool.name === "show_in_app";
+    assert.equal(tool.annotations.readOnlyHint, !suggests, tool.name);
+    if (suggests) assert.equal(tool.annotations.destructiveHint, false, tool.name);
+    else assert.match(tool.name, /^(list|search|get|check|find)_/, `${tool.name} is a read: if not, say so in annotationsOf`);
+  }
+});

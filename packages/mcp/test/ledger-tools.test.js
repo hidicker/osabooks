@@ -241,3 +241,40 @@ test("GST on a sale in a journal is not counted as claimed", () => {
   assert.equal(row.gstClaimed, "0.00");
   assert.equal(row.lines[0].gstAmount, "3.00");
 });
+
+test("director claims are what each journal owes the person, and cash lent is no claim", () => {
+  const parts = twoCompanies();
+  parts.chart.push({ code: "477AA", name: "Salaries", type: "Expense" }, { code: "825AA", name: "PAYE", type: "Current Liability" }, { code: "090AA", name: "Cheque", type: "Bank" });
+  Object.assign(parts.entities.accounts, { "477AA": "a", "825AA": "a", "090AA": "a" });
+  parts.decisions.manualJournals.push(
+    { id: "PAY", date: "2026-06-02", narration: "Salary", lines: [{ code: "Salaries - 477AA", amount: 9000 }, { code: "PAYE - 825AA", amount: -3000 }, { code: "Loan from Director - 910AA", amount: -6000 }] },
+    { id: "CASH", date: "2026-06-03", narration: "Lent", lines: [{ code: "Cheque - 090AA", amount: 50000 }, { code: "Loan from Director - 910AA", amount: -50000 }] },
+  );
+  const said = call(context(parts), "get_director_expense_claims", { entity: "a" });
+  assert.deepEqual([said.summary.claims, said.summary.total], [2, "83.00"]);
+  assert.deepEqual(said.summary.byAccount.map((a) => [a.accountCode, a.total]), [["477AA", "60.00"], ["485AA", "23.00"]]);
+  assert.deepEqual(said.rows.map((r) => [r.id, r.owed]), [["PAY", "60.00"], ["JA", "23.00"]]);
+});
+
+test("balances start income and expenses again each year, and still balance", () => {
+  const parts = twoCompanies();
+  const { ea } = parts.posted.entries;
+  parts.posted.entries.later = { ...ea, id: "later", seq: 3, date: "2027-05-02" };
+  const at = (asAt) => call(context(parts), "get_account_balances", { entity: "a", ...(asAt ? { asAt } : {}) });
+  const of = (said, code) => said.balances.find((b) => b.accountCode === code)?.balance;
+  const now = at();
+  assert.equal(now.incomeAndExpensesFrom, "2027-04-01");
+  assert.deepEqual([of(now, "485AA"), of(now, ""), of(now, "910AA")], ["20.00", "20.00", "-56.00"]);
+  const then = at("2027-03-31");
+  assert.deepEqual([of(then, "485AA"), of(then, "")], ["20.00", undefined]);
+});
+
+test("balances follow an account given another code since", () => {
+  const parts = twoCompanies();
+  parts.posted.nextSeq = 9;
+  parts.posted.recodes = { rc_1: { before: 9, n: 1, from: { code: "485AA", name: "Subscriptions" }, to: { code: "486AA", name: "Software" }, at: "2026-07-01" } };
+  parts.chart.push({ code: "486AA", name: "Software", type: "Expense" });
+  parts.entities.accounts["486AA"] = "a";
+  const codes = call(context(parts), "get_account_balances", { entity: "a" }).balances.map((b) => b.accountCode);
+  assert.ok(codes.includes("486AA") && !codes.includes("485AA"));
+});

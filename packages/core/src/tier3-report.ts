@@ -442,8 +442,16 @@ export function tier3ReportHtml(options: {
   const num = (n: number | null): string => (n === null ? "" : money(dollar(n)));
   const row = (label: string, cur: number, prev: number | null, cls = ""): string =>
     `<tr class="${cls}"><td>${escape(label)}</td><td class="n">${money(dollar(cur))}</td><td class="n">${num(prev)}</td></tr>`;
-  const groups = (list: readonly { label: string; total: number }[], before: readonly { label: string; total: number }[] | undefined): string =>
-    list.map((g) => row(g.label, g.total, before === undefined ? null : prevOf(before, g.label), "indent")).join("");
+  // Every line either year has, in the standard's order: one with nothing in it
+  // this year still belongs beside last year's figure, which the total includes.
+  const order = [TIER3_REVENUE, TIER3_EXPENSES, TIER3_ASSETS, TIER3_LIABILITIES].flatMap((list) => list.map(([, label]) => label));
+  const groups = (list: readonly { label: string; total: number }[], before: readonly { label: string; total: number }[] | undefined): string => {
+    const gone = (before ?? []).filter((b) => !list.some((g) => g.label === b.label)).map((b) => ({ label: b.label, total: 0 }));
+    return [...list, ...gone]
+      .sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label))
+      .map((g) => row(g.label, g.total, before === undefined ? null : prevOf(before, g.label), "indent"))
+      .join("");
+  };
 
   const performanceStatement = `
 <table>${th}<tbody>
@@ -458,7 +466,11 @@ ${s.incomeTax !== 0 || (p?.incomeTax ?? 0) !== 0 ? row("Income tax", s.incomeTax
 </tbody></table>`;
 
   const section = (title: string, cur: readonly { label: string; total: number }[], before: readonly { label: string; total: number }[] | undefined): string =>
-    cur.length === 0 ? "" : `<tr class="sub"><td colspan="3">${escape(title)}</td></tr>${groups(cur, before)}`;
+    cur.length === 0 && (before ?? []).length === 0 ? "" : `<tr class="sub"><td colspan="3">${escape(title)}</td></tr>${groups(cur, before)}`;
+  // The year's own line comes last; a fund only last year had goes before it.
+  const fundLabels = [...new Set([...s.funds.slice(0, -1), ...(p?.funds ?? []).slice(0, -1), ...s.funds.slice(-1)].map((f) => f.label))];
+  const held = (list: readonly { label: string; amount: number }[], label: string): number => list.filter((f) => f.label === label).reduce((sum, f) => sum + f.amount, 0);
+  const funds = fundLabels.map((label) => row(label, held(s.funds, label), p === null ? null : held(p.funds, label), "indent")).join("");
   const position = `
 <table>${th}<tbody>
 <tr class="head"><td colspan="3">Assets</td></tr>
@@ -471,7 +483,7 @@ ${section("Non-current liabilities", s.nonCurrentLiabilities, p?.nonCurrentLiabi
 ${row("Total liabilities", s.totalLiabilities, p?.totalLiabilities ?? null, "strong")}
 ${row("Net assets", s.netAssets, p?.netAssets ?? null, "strong")}
 <tr class="head"><td colspan="3">Accumulated funds</td></tr>
-${s.funds.map((f) => row(f.label, f.amount, null, "indent")).join("")}
+${funds}
 ${row("Total accumulated funds", s.netAssets, p?.netAssets ?? null, "strong")}
 </tbody></table>`;
 

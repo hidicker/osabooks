@@ -1,8 +1,8 @@
 /**
  * PII redaction for text and structured data sent to Ask AI providers.
  *
- * Masks bank account numbers, email addresses, phone numbers, and NZ IRD/GST
- * numbers across common punctuation, whitespace, Unicode dash, and fullwidth
+ * Masks bank account numbers, email addresses, phone numbers, NZ IRD/GST
+ * numbers, and the United States', Australia's and Korea's own personal numbers across common punctuation, whitespace, Unicode dash, and fullwidth
  * digit variants while preserving dates, dollar amounts, and in-app `app:` links.
  */
 
@@ -24,6 +24,22 @@ const PHONE_TOLLFREE = new RegExp(`(?<!\\d)0(?:800|508)${IRD_SEP}\\d{3}${IRD_SEP
 const IRD_FORMATTED = new RegExp(`(?<!\\d)\\d{2,3}${IRD_SEP}\\d{3}${IRD_SEP}\\d{3}(?!\\d)`, "g");
 const IRD_COMPACT = /(?<!\d\.)(?<!\d)\d{8,9}(?!\.\d)(?!\d)/g;
 
+// The other countries these books are kept in. Dashes only where a run of
+// digits with spaces could be anything.
+const ID_SEP = "[\\s\\-\\u2010-\\u2015\\u2212\\uFE63\\uFF0D]";
+const ID_DASH = "[\\-\\u2010-\\u2015\\u2212\\uFE63\\uFF0D]";
+/** A Korean resident registration number: the birth date, then seven digits. */
+const KR_RRN = new RegExp(`(?<!\\d)\\d{6}\\s?${ID_DASH}\\s?[1-8]\\d{6}(?!\\d)`, "g");
+/** A US Social Security number, and an employer's. */
+const US_SSN = new RegExp(`(?<![\\d-])\\d{3}${ID_SEP}\\d{2}${ID_SEP}\\d{4}(?![\\d-])`, "g");
+const US_EIN = new RegExp(`(?<![\\d-])\\d{2}${ID_DASH}\\d{7}(?![\\d-])`, "g");
+const US_PHONE = new RegExp(`(?<![\\d-])(?:1[\\s.-])?(?:\\(\\d{3}\\)\\s?|\\d{3}[\\s.-])\\d{3}[\\s.-]\\d{4}(?![\\d-])`, "g");
+/** An Australian BSB: named as one, or with the account number after it. */
+const AU_BSB_ACCOUNT = new RegExp(`(?<![\\d-])\\d{3}${ID_SEP}?\\d{3}\\s+(?:(?:acc(?:ount|t)?|a/c)\\.?\\s*(?:no\\.?|number|#)?\\s*:?\\s*)?\\d{6,10}(?![\\d-])`, "gi");
+const AU_BSB = new RegExp(`(\\bBSB\\s*(?:no\\.?|number)?\\s*:?\\s*)\\d{3}${ID_SEP}?\\d{3}(?!\\d)`, "gi");
+/** An account or card number written in one run, not an amount and not part of an id. */
+const LONG_NUMBER = /(?<![\p{L}\p{N}$£€¥₩.,-])\d{10,14}(?![\p{L}\p{N}]|[.,]\d)/gu;
+
 /** Normalise fullwidth digits and fullwidth @ so obfuscated identifiers still match. */
 function normaliseForRedaction(text: string): string {
   return text
@@ -38,10 +54,17 @@ export function redactPii(text: string): string {
     .replace(NZ_BANK_FORMATTED, "[bank account]")
     .replace(BANK_COMPACT, "[bank account]")
     .replace(EMAIL, "[email]")
+    .replace(KR_RRN, "[ID number]")
     .replace(PHONE_INTL, "[phone]")
     .replace(PHONE_MOBILE, "[phone]")
     .replace(PHONE_LANDLINE, "[phone]")
     .replace(PHONE_TOLLFREE, "[phone]")
+    .replace(AU_BSB_ACCOUNT, "[bank account]")
+    .replace(AU_BSB, "$1[bank account]")
+    .replace(US_SSN, "[tax number]")
+    .replace(US_EIN, "[tax number]")
+    .replace(US_PHONE, "[phone]")
+    .replace(LONG_NUMBER, "[bank account]")
     .replace(IRD_FORMATTED, "[IRD number]")
     .replace(IRD_COMPACT, "[IRD number]");
 }

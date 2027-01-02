@@ -315,6 +315,8 @@ export function renderPerformancePage(): void {
   );
   const c = statement.dollars;
   const p = previous.dollars;
+  // Nothing known of last year is not a year of noughts.
+  const lastKnown = fromBooks.reconciles || Object.keys(inputs.previousFigures ?? {}).length > 0;
   const sheet = document.createElement("table");
   sheet.className = "report-table";
   sheet.innerHTML = `<thead><tr><th></th><th>${year}</th><th>${year - 1}</th></tr></thead>`;
@@ -323,7 +325,7 @@ export function renderPerformancePage(): void {
     const tr = document.createElement("tr");
     const name = nameCell(label);
     if (strong) name.style.fontWeight = "600";
-    tr.append(name, amountCell(a.toLocaleString("en-NZ")), amountCell(b.toLocaleString("en-NZ")));
+    tr.append(name, amountCell(a.toLocaleString("en-NZ")), amountCell(lastKnown ? b.toLocaleString("en-NZ") : "—"));
     sbody.append(tr);
   };
   add("Opening balance", c.opening, p.opening, true);
@@ -346,7 +348,7 @@ export function renderPerformancePage(): void {
   csv.type = "button";
   csv.textContent = "Download the statement (CSV)";
   csv.addEventListener("click", () => {
-    const lines = Object.entries(c.lines).map(([line, amount]) => [line, String(amount), String(p.lines[line as Tier4Line])]);
+    const lines = Object.entries(c.lines).map(([line, amount]) => [line, String(amount), lastKnown ? String(p.lines[line as Tier4Line]) : ""]);
     const text = [["Line", String(year), String(year - 1)], ...lines]
       .map((row) => row.map((cell) => spreadsheetCell(cell)).join(","))
       .join("\r\n");

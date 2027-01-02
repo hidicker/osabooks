@@ -42,8 +42,8 @@ test("a document keeps its contact id while its name is unchanged, and finds it 
 
 test("what a renamed supplier was paid counts the bills linked to them", () => {
   const bills = [
-    { kind: "purchase", number: "B1", contact: "Kea Supplies", contactId: "c1", paidOutside: [{ date: "2026-05-01", amount: 1000 }] },
-    { kind: "purchase", number: "B2", contact: "Kea Supplies Limited", paidOutside: [{ date: "2026-06-01", amount: 500 }] },
+    { kind: "purchase", status: "Approved", number: "B1", contact: "Kea Supplies", contactId: "c1", paidOutside: [{ date: "2026-05-01", amount: 1000 }] },
+    { kind: "purchase", status: "Approved", number: "B2", contact: "Kea Supplies Limited", paidOutside: [{ date: "2026-06-01", amount: 500 }] },
   ];
   const paid = paidTo("Kea Supplies Limited", [], {}, bills, { from: "2026-04-01", to: "2027-03-31" }, "c1");
   assert.equal(paid.allTime, 1500);
