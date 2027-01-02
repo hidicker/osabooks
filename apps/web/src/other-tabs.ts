@@ -54,6 +54,25 @@ export function watchOtherTabs(key: string, show: (othersOpen: boolean) => void)
   say("hello");
 }
 
+/**
+ * For books in a folder: say that this tab has opened `book`, and call
+ * `changed` when a tab opened later has others.
+ *
+ * OsaBooks on this computer has one set open at a time, so the later tab's are
+ * the ones it now has, and this tab can save nothing more: better said at once
+ * than at the first change refused. Only the opening is announced, so it is
+ * the tab left behind that hears it.
+ */
+export function watchOtherBooks(book: string, changed: () => void): void {
+  if (typeof BroadcastChannel === "undefined" || book === "") return;
+  const channel = new BroadcastChannel("nzosa-folder-books");
+  channel.addEventListener("message", (event: MessageEvent<{ opened?: unknown }>) => {
+    const opened = event.data?.opened;
+    if (typeof opened === "string" && opened !== book) changed();
+  });
+  channel.postMessage({ opened: book });
+}
+
 /** The banner, shown while another tab has the same books open. */
 export function showOtherTabs(othersOpen: boolean): void {
   const banner = document.getElementById("tabs-banner");

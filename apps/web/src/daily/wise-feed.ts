@@ -1,7 +1,7 @@
 import { autoLinkBankRows } from "./entities.js";
 import { addTransactions } from "./bank-import.js";
 import { state } from "../state.js";
-import { openCloudBookId } from "../store.js";
+import { folderFetch, openCloudBookId } from "../store.js";
 import { feedIsHosted, feedPossible } from "../feed-route.js";
 import { callFunction } from "../cloud.js";
 import { askOnPage, note } from "../ui.js";
@@ -62,7 +62,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     const asked = Object.fromEntries(new URLSearchParams(query ?? ""));
     return callFunction<T>("wise", { action, book: openCloudBookId(), ...sent, ...asked });
   }
-  const response = await fetch(`/api/wise${path}`, init);
+  const response = await folderFetch(`/api/wise${path}`, init);
   const body = (await response.json().catch(() => ({}))) as { error?: string };
   if (!response.ok) throw new Error(body.error ?? `the app said ${response.status}`);
   return body as T;

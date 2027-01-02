@@ -68,16 +68,17 @@ async function serverFor(id) {
   const held = heldBy(folder);
   if (held !== null) {
     if (!held.port) throw new Error("open in an OsaBooks too old to be asked; skipped until it is restarted");
-    return { base: `http://127.0.0.1:${held.port}`, stop: () => {} };
+    return { id, base: `http://127.0.0.1:${held.port}`, stop: () => {} };
   }
   const started = await startServer({ port: 0, ledgerRoot, ledgerId: id });
-  return { base: `http://127.0.0.1:${started.port}`, stop: () => started.stop() };
+  return { id, base: `http://127.0.0.1:${started.port}`, stop: () => started.stop() };
 }
 
-async function api(base, path, init = {}) {
+/** Names the books each time, so one that has since opened others refuses rather than mix them. */
+async function api({ base, id }, path, init = {}) {
   const response = await fetch(`${base}/api/${path}`, {
     ...init,
-    headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+    headers: { "content-type": "application/json", "x-osabooks-book": encodeURIComponent(id), ...(init.headers ?? {}) },
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error ?? `${path} answered ${response.status}`);
@@ -95,12 +96,12 @@ async function runOne(id, runner) {
 
   const server = await serverFor(id);
   try {
-    const status = await api(server.base, "status");
+    const status = await api(server, "status");
     if (status.ledger !== id) throw new Error(`the running OsaBooks has ${status.ledger} open, not ${id}`);
 
-    const feed = await api(server.base, "feed");
-    const ai = await api(server.base, "ai");
-    const morning = await api(server.base, "nightly");
+    const feed = await api(server, "feed");
+    const ai = await api(server, "ai");
+    const morning = await api(server, "nightly");
     const ownKey = ai.configured === true && decisions.aiEnabled === true;
 
     // A fresh copy of the code for each set of books: it keeps its state in
@@ -116,7 +117,7 @@ async function runOne(id, runner) {
             feed: {
               links: feed.accounts ?? {},
               fetch: async (from) =>
-                (await api(server.base, `feed/transactions${from === "" ? "" : `?start=${encodeURIComponent(from)}`}`)).items ?? [],
+                (await api(server, `feed/transactions${from === "" ? "" : `?start=${encodeURIComponent(from)}`}`)).items ?? [],
             },
           }
         : {}),
@@ -124,7 +125,7 @@ async function runOne(id, runner) {
         ? {
             ask: async (prompt, asking, asked) => {
               try {
-                return await api(server.base, "ai/suggest", {
+                return await api(server, "ai/suggest", {
                   method: "POST",
                   body: JSON.stringify({ prompt, asking, ...(asked ?? {}) }),
                 });
@@ -146,7 +147,7 @@ async function runOne(id, runner) {
     const items = [...waiting.filter((item) => !seen.has(item._id)), ...result.items];
     const at = new Date().toISOString();
     const ran = { at, added: result.added, suggested: result.suggestions.length, said: result.said };
-    await api(server.base, "nightly", {
+    await api(server, "nightly", {
       method: "PUT",
       body: JSON.stringify({
         ...(items.length > 0 ? { inbox: { at, items } } : {}),
@@ -161,9 +162,9 @@ async function runOne(id, runner) {
     // Noted beside the books, where the page shows it: a run that stopped
     // used to leave nothing there, only a line in this script's own log.
     try {
-      const morning = await api(server.base, "nightly");
+      const morning = await api(server, "nightly");
       const entry = { at: new Date().toISOString(), added: 0, suggested: 0, said: "", failed: error.message };
-      await api(server.base, "nightly", {
+      await api(server, "nightly", {
         method: "PUT",
         body: JSON.stringify({ ...morning, log: [entry, ...(morning.log ?? [])].slice(0, LOG_LENGTH) }),
       });

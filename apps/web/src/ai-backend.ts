@@ -1,5 +1,5 @@
 import { callFunction } from "./cloud.js";
-import { backendKind, openCloudBookId } from "./store.js";
+import { backendKind, folderFetch, openCloudBookId } from "./store.js";
 import { isDemoBuild } from "./ai-consent.js";
 import {
   demoClearKey,
@@ -66,7 +66,7 @@ export interface AiAnswer {
 
 async function local(path: string, init?: RequestInit): Promise<Response | null> {
   try {
-    return await fetch(path, init);
+    return await folderFetch(path, init);
   } catch {
     return null;
   }

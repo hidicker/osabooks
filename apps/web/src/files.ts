@@ -1,5 +1,5 @@
 import { deleteCloudFile, getCloudFile, putCloudFile } from "./cloud.js";
-import { backendKind, openCloudBookId } from "./store.js";
+import { backendKind, folderFetch, openCloudBookId } from "./store.js";
 
 /**
  * Where an attached file's bytes are kept: wherever the books are.
@@ -43,7 +43,7 @@ export async function putFile(id: string, file: Blob): Promise<boolean> {
   try {
     const where = backendKind();
     if (where === "folder") {
-      const response = await fetch(`/api/attachments/${id}`, { method: "PUT", body: file, headers: { "content-type": "application/octet-stream" } });
+      const response = await folderFetch(`/api/attachments/${id}`, { method: "PUT", body: file, headers: { "content-type": "application/octet-stream" } });
       return response.ok;
     }
     if (where === "cloud") return await putCloudFile(openCloudBookId(), id, file);
@@ -60,7 +60,7 @@ export async function getFile(id: string, type: string): Promise<Blob | null> {
     const where = backendKind();
     let bytes: Blob | null | undefined;
     if (where === "folder") {
-      const response = await fetch(`/api/attachments/${id}`);
+      const response = await folderFetch(`/api/attachments/${id}`);
       bytes = response.ok ? await response.blob() : null;
     } else if (where === "cloud") {
       bytes = await getCloudFile(openCloudBookId(), id);
@@ -77,7 +77,7 @@ export async function getFile(id: string, type: string): Promise<Blob | null> {
 export async function deleteFile(id: string): Promise<void> {
   try {
     const where = backendKind();
-    if (where === "folder") await fetch(`/api/attachments/${id}`, { method: "DELETE" });
+    if (where === "folder") await folderFetch(`/api/attachments/${id}`, { method: "DELETE" });
     else if (where === "cloud") await deleteCloudFile(openCloudBookId(), id);
     else await inBrowser("readwrite", (store) => store.delete(id));
   } catch {

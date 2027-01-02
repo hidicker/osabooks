@@ -7,7 +7,7 @@ import { askOnPage, note } from "../ui.js";
 import { chosenStartDate } from "../migrate/onboarding-state.js";
 import { booksCountry, booksCurrency, booksLocale, countryTimeZone } from "../country.js";
 import { bookSettings } from "../book-settings.js";
-import { backendKind, booksReadOnly, openCloudBookId, save as saveLedger } from "../store.js";
+import { backendKind, booksReadOnly, folderFetch, openCloudBookId, save as saveLedger } from "../store.js";
 import type { BookSettings } from "../store.js";
 import { record } from "../books.js";
 import { canonicalType, fromStripe, onOrAfter, stripePayoutDeposits } from "@nzosa/core";
@@ -51,7 +51,7 @@ function keptHere(): boolean {
  */
 async function call<T>(action: string, extra: Record<string, unknown> = {}): Promise<T> {
   if (!keptHere()) return callFunction<T>("stripe", { action, book: openCloudBookId(), ...extra });
-  const response = await fetch("/api/stripe", {
+  const response = await folderFetch("/api/stripe", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, ...extra }),

@@ -887,8 +887,11 @@ export function backendKind(): Backend {
  * business knowing what a banner is.
  */
 export interface SaveTrouble {
-  /** "offline": OsaBooks on this computer did not answer, and it is tried again. */
-  kind: "conflict" | "refused" | "failed" | "offline";
+  /**
+   * "offline": OsaBooks on this computer did not answer, and it is tried again.
+   * "other-books": another tab opened other books, so nothing here is written.
+   */
+  kind: "conflict" | "refused" | "failed" | "offline" | "other-books";
   why: string;
 }
 
@@ -1155,8 +1158,36 @@ function partValue(ledger: StoredLedger, part: string): unknown {
   return (ledger as unknown as Record<string, unknown>)[part];
 }
 
-async function api(path: string, init?: RequestInit): Promise<Response> {
-  return fetch(`api/${path}`, { cache: "no-store", ...init });
+/**
+ * Ask the OsaBooks running on this computer, naming the books this page holds.
+ *
+ * It has one set open at a time, and another tab may have opened others since
+ * this page was loaded. Every request about the books goes through here, so
+ * the server can refuse one meant for other books (412) rather than answer
+ * from, or write to, whichever are open.
+ */
+export async function folderFetch(url: string, init: RequestInit = {}, book = folderId): Promise<Response> {
+  const headers = new Headers(init.headers);
+  // Encoded: a folder named by hand can hold letters a header cannot.
+  if (book !== "") headers.set("x-osabooks-book", encodeURIComponent(book));
+  const response = await fetch(url, { ...init, headers });
+  if (response.status === 412 && backend === "folder" && book === folderId) otherBooksOpened();
+  return response;
+}
+
+/** Say that another tab opened other books, and that this one can no longer save. */
+export function otherBooksOpened(): void {
+  tellAboutTrouble({
+    kind: "other-books",
+    why:
+      `Another set of books was opened in another tab, so this tab can no longer save to “${folderName || folderId}”. ` +
+      "Changes made here since then are not saved, and the other books are not touched. " +
+      "Reload, open these books again, then make those changes again.",
+  });
+}
+
+async function api(path: string, init?: RequestInit, book?: string): Promise<Response> {
+  return folderFetch(`api/${path}`, { cache: "no-store", ...init }, book);
 }
 
 /** Write one part, unless what is in memory is the object already sent. */
@@ -1223,6 +1254,12 @@ async function putPartsNow(given: readonly (readonly [string, unknown])[]): Prom
     return ok;
   }
   try {
+    if (response.status === 412) {
+      // Other books are open now; folderFetch has said so. Never tried again,
+      // and no version is taken from there: these books' own still stand.
+      unsaved();
+      return false;
+    }
     if (response.status === 409) {
       // Someone else changed it underneath. Take their version so the next
       // write is built on it rather than fighting. Never tried again.
@@ -1280,16 +1317,21 @@ async function loadFromFolder(): Promise<StoredLedger | null> {
   // and every opening logged a "not found" for it.
   if (location.protocol === "https:" && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return null;
   let status: { writable?: boolean; name?: string; ledger?: string; created?: string } | null = null;
-  try {
-    const response = await api("status");
-    if (!response.ok) return null;
-    status = (await response.json()) as { writable?: boolean; name?: string; ledger?: string; created?: string };
-  } catch {
-    return null;
+  let response: Response;
+  // Asked for by name, so the books read are the ones the status was about:
+  // another tab may open others between the two, and then it is asked again.
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const said = await api("status");
+      if (!said.ok) return null;
+      status = (await said.json()) as { writable?: boolean; name?: string; ledger?: string; created?: string };
+    } catch {
+      return null;
+    }
+    if (status?.writable !== true) return null;
+    response = await api("ledger", {}, status.ledger ?? "");
+    if (response.status !== 412 || attempt >= 2) break;
   }
-  if (status?.writable !== true) return null;
-
-  const response = await api("ledger");
   if (!response.ok) return null;
   const body = (await response.json()) as {
     parts: Record<string, { version: number; data: unknown }>;
