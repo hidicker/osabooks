@@ -39,7 +39,9 @@ export interface Books {
   locks: LockDates | undefined;
   /** What the app has done with each suggestion, by suggestion key. */
   suggestionsDone: Record<string, SuggestionDone>;
-  /** manual journals, attachment records, opening balances and posted entries, read only. */
+  /** The country the books are kept in, as the app stores it; undefined is New Zealand. */
+  jurisdiction: string | undefined;
+  /** Manual journals, attachment records, opening balances and posted entries, read only. */
   manualJournals: HeldJournal[];
   attachments: HeldAttachment[];
   openingBalances: { asAt?: string; accounts?: Record<string, number> } | undefined;
@@ -108,6 +110,7 @@ export class BookShelf {
       invoiceMatches: new Set(Object.keys(stringMap(decisions["invoiceMatches"]))),
       locks: decisions["lockDates"] as LockDates | undefined,
       suggestionsDone: (decisions["suggestionsHandled"] ?? {}) as Record<string, SuggestionDone>,
+      jurisdiction: typeof decisions["jurisdiction"] === "string" ? decisions["jurisdiction"] : undefined,
       manualJournals: asArray<HeldJournal>(decisions["manualJournals"]),
       attachments: asArray<HeldAttachment>(decisions["attachments"]),
       openingBalances: decisions["openingBalances"] as Books["openingBalances"],
