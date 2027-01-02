@@ -12,6 +12,7 @@ import type {
   Transaction,
 } from "@nzosa/core";
 import type { BookFile, BookSource } from "./source.js";
+import type { HeldAttachment, HeldJournal, PostedEntryHeld } from "./ledger-tools.js";
 
 /**
  * A folder of books, read once and kept until a file in it changes.
@@ -38,6 +39,15 @@ export interface Books {
   locks: LockDates | undefined;
   /** What the app has done with each suggestion, by suggestion key. */
   suggestionsDone: Record<string, SuggestionDone>;
+  /** The country the books are kept in, as the app stores it; undefined is New Zealand. */
+  jurisdiction: string | undefined;
+  /** Manual journals, attachment records, opening balances and posted entries, read only. */
+  manualJournals: HeldJournal[];
+  attachments: HeldAttachment[];
+  openingBalances: { asAt?: string; accounts?: Record<string, number> } | undefined;
+  posted: PostedEntryHeld[];
+  /** The posted part as stored, for the core GST return. */
+  postedPart: { migratedAt?: string; entries: Record<string, PostedEntryHeld>; reversals: Record<string, string> };
 }
 
 type Rules = NonNullable<Parameters<typeof codingEngine>[0]["rules"]>;
@@ -76,6 +86,8 @@ export class BookShelf {
     const entities = (this.part("entities.json") ?? { entities: [], accounts: {}, banks: {} }) as EntityModel;
     const chart = asArray<Account>(this.part("chart.json"));
     const rules = rulesFrom(this.part("rules.json"));
+    const postedPart = (this.part("posted.json") ?? {}) as { entries?: Record<string, PostedEntryHeld> | PostedEntryHeld[] };
+    const postedEntries = Array.isArray(postedPart.entries) ? postedPart.entries : Object.values(postedPart.entries ?? {});
 
     const engine = codingEngine({
       transactions,
@@ -98,6 +110,18 @@ export class BookShelf {
       invoiceMatches: new Set(Object.keys(stringMap(decisions["invoiceMatches"]))),
       locks: decisions["lockDates"] as LockDates | undefined,
       suggestionsDone: (decisions["suggestionsHandled"] ?? {}) as Record<string, SuggestionDone>,
+      jurisdiction: typeof decisions["jurisdiction"] === "string" ? decisions["jurisdiction"] : undefined,
+      manualJournals: asArray<HeldJournal>(decisions["manualJournals"]),
+      attachments: asArray<HeldAttachment>(decisions["attachments"]),
+      openingBalances: decisions["openingBalances"] as Books["openingBalances"],
+      posted: postedEntries,
+      postedPart: {
+        ...(postedPart as object),
+        entries: Array.isArray(postedPart.entries)
+          ? Object.fromEntries(postedPart.entries.map((e) => [e.id, e]))
+          : (postedPart.entries ?? {}),
+        reversals: ((postedPart as { reversals?: Record<string, string> }).reversals ?? {}),
+      },
     };
   }
 }

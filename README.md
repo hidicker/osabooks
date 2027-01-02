@@ -54,7 +54,7 @@ For Claude Desktop there is a one-file extension: run `npm run build:mcpb`, then
 
 Or, by hand, in Claude Desktop's config, add it as a server with that command and arguments. `--entities a,b` limits it to some of the entities in the books, and `--max-rows` caps how many rows one answer can hold.
 
-Be clear about what that means: whatever the AI asks for is sent to the company running it, including payee names and bank references. The tools return figures without free text wherever they can, and mark the text they do return as data. A model that runs on your own machine keeps all of it local. The read-only tools are `list_entities`, `search_transactions`, `search_invoices`, `get_unreconciled_transactions`, `get_coding_progress`, `check_daily_balances` and `list_accounts`.
+Be clear about what that means: whatever the AI asks for is sent to the company running it, including payee names and bank references. The tools return figures without free text wherever they can, and mark the text they do return as data. A model that runs on your own machine keeps all of it local. The read-only tools are `list_entities`, `search_transactions`, `search_invoices`, `search_manual_journals`, `get_director_expense_claims`, `get_account_balances`, `get_profit_and_loss`, `get_gst_summary`, `get_unreconciled_transactions`, `get_coding_progress`, `check_daily_balances` and `list_accounts`.
 
 ### Let it suggest (optional)
 

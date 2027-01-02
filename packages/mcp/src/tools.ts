@@ -1,5 +1,6 @@
 import { categorise, checkDailyBalances, isCreditNote, splitAccountLabel } from "@nzosa/core";
 import type { Cents, Invoice, RuleSet, Transaction } from "@nzosa/core";
+import { ledgerCounts } from "./ledger-tools.js";
 import type { Books, BookShelf } from "./load.js";
 
 /**
@@ -141,7 +142,7 @@ function entitiesOfInvoice(books: Books, invoice: Invoice): readonly string[] {
   return [...ids];
 }
 
-function invoiceBelongs(books: Books, invoice: Invoice, entity: string | undefined): boolean {
+export function invoiceBelongs(books: Books, invoice: Invoice, entity: string | undefined): boolean {
   if (entity === undefined) return true;
   const ids = entitiesOfInvoice(books, invoice);
   return ids.length === 0 ? books.entities.entities.length <= 1 : ids.includes(entity);
@@ -222,9 +223,18 @@ export const TOOLS: Tool[] = [
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     run(_args, context) {
       const books = context.shelf.get();
+      // A server limited to some entities counts theirs alone.
+      const visible = visibleEntities(books, context);
+      const bankLines =
+        context.allowed === undefined
+          ? books.transactions.length
+          : books.transactions.filter((t) => {
+              const code = books.engine?.codeOf(t) ?? null;
+              return visible.some((e) => belongs(books, t, code, e.id));
+            }).length;
       return {
         books: books.name,
-        entities: visibleEntities(books, context).map((e) => ({
+        entities: visible.map((e) => ({
           id: e.id,
           name: e.name,
           kind: e.kind ?? null,
@@ -233,7 +243,12 @@ export const TOOLS: Tool[] = [
           gstFrequencyMonths: e.gstFrequency ?? null,
           owners: (e.owners ?? []).map((o) => ({ name: o.name, percent: o.percent })),
         })),
-        transactions: books.transactions.length,
+        // Bank lines only: manual journals and posted entries are counted apart, so a book
+        // with journals and no bank lines is not read as an empty one.
+        transactions: bankLines,
+        bankTransactions: bankLines,
+        ...ledgerCounts(books, context),
+        notes: ["`transactions` counts imported bank lines only. Manual journals and posted ledger entries are counted separately."],
       };
     },
   },
