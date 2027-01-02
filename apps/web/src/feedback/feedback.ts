@@ -7,6 +7,7 @@
  * moderation controls.
  */
 import {
+  authenticators,
   currentSession,
   freshToken,
   rpc,
@@ -15,10 +16,12 @@ import {
   signInWithGoogle,
   signOut,
   signUp,
+  signedInWithCode,
   takeAuthError,
   wireCloudIdleTimeout,
 } from "../cloud.js";
 import { CLOUD, cloudConfigured } from "../cloud-config.js";
+import { codeAskedFor } from "../daily/two-factor-ui.js";
 import {
   buildGithubIssueUrl,
   formatShortDate,
@@ -67,6 +70,8 @@ let filterKind = "";
 let searchQuery = "";
 let sortBy: "votes" | "newest" = "votes";
 let isAdmin = false;
+/** Signed in with an authenticator on the account, and its code not given here yet. */
+let codeWaiting = false;
 let posts: FeedbackPost[] = [];
 let openPostId: string | null = null;
 let pendingAfterAuth: (() => void) | null = null;
@@ -164,6 +169,8 @@ function updateHeaderAuth(): void {
   const signInBtn = document.getElementById("fb-signin-btn");
   const signOutBtn = document.getElementById("fb-signout-btn");
   const mineTab = document.getElementById("fb-tab-mine");
+  const codeBtn = document.getElementById("fb-code-btn");
+  if (codeBtn) codeBtn.hidden = session === null || !codeWaiting;
 
   if (session !== null) {
     if (pill) {
@@ -184,9 +191,15 @@ function updateHeaderAuth(): void {
 }
 
 async function refreshAdminStatus(): Promise<void> {
+  codeWaiting = false;
   if (currentSession() === null) {
     isAdmin = false;
     return;
+  }
+  // The database gives an admin nothing until the code is given, and this page
+  // never asked for it: the admin controls were simply not there, unexplained.
+  if (!signedInWithCode()) {
+    codeWaiting = ((await authenticators()) ?? []).some((a) => a.verified);
   }
   try {
     isAdmin = (await callAuthedRpc<boolean>("feedback_is_admin", {})) === true;
@@ -434,6 +447,28 @@ function requireAuth(action: () => void): void {
   }
   pendingAfterAuth = action;
   openAuthModal();
+}
+
+/** Ask for the authenticator code, which the admin controls need. */
+async function openCodeModal(): Promise<void> {
+  const form = await codeAskedFor({
+    intro: "Needed for the admin controls here. Voting, comments and posting work without it.",
+    buttonLabel: "Give code",
+    onVerified: () => {
+      void (async () => {
+        await refreshAdminStatus();
+        updateHeaderAuth();
+        await loadPosts();
+        closeModal();
+      })();
+    },
+  });
+  if (form === null) {
+    await refreshAdminStatus();
+    updateHeaderAuth();
+    return;
+  }
+  openModal("Two-factor sign-in").append(form);
 }
 
 function openAuthModal(): void {
@@ -898,10 +933,12 @@ function wireEvents(): void {
     renderMain();
   });
 
+  document.getElementById("fb-code-btn")?.addEventListener("click", () => void openCodeModal());
   document.getElementById("fb-signin-btn")?.addEventListener("click", () => openAuthModal());
   document.getElementById("fb-signout-btn")?.addEventListener("click", async () => {
     await signOut();
     isAdmin = false;
+    codeWaiting = false;
     updateHeaderAuth();
     await loadPosts();
   });

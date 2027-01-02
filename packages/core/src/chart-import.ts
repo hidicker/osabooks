@@ -206,3 +206,10 @@ export function applyChartPlan(current: readonly Account[], plan: ChartPlan): Ac
   const swap = new Map([...plan.changed, ...plan.renamed].map((c) => [c.before, c.after]));
   return [...current.map((a) => swap.get(a) ?? a), ...plan.added];
 }
+
+/** Accounts the chart has and the file does not, by code where both have one, else by name: gone, if the file replaced the chart. */
+export function notInChartFile(current: readonly Account[], incoming: readonly Account[]): Account[] {
+  const codes = new Set(incoming.map((a) => a.code.trim().toLowerCase()).filter((c) => c !== ""));
+  const names = new Set(incoming.map((a) => a.name.trim().toLowerCase()));
+  return current.filter((a) => !codes.has(a.code.trim().toLowerCase()) && !names.has(a.name.trim().toLowerCase()));
+}

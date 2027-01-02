@@ -536,6 +536,22 @@ a:hover { text-decoration: underline; }
 .fb-field textarea { min-height: 110px; resize: vertical; }
 .fb-field small { color: var(--fb-muted); font-size: 12px; }
 
+/* The authenticator code, asked for by the app's own form. */
+.two-factor-ask h3 { margin: 0 0 6px; font-size: 15px; }
+.two-factor-ask label { display: flex; flex-direction: column; gap: 5px; margin: 12px 0; font-size: 13px; font-weight: 600; }
+.two-factor-ask input,
+.two-factor-ask select,
+.two-factor-ask button {
+  font: inherit;
+  font-size: 14px;
+  color: var(--fb-text);
+  background: var(--fb-surface);
+  border: 1px solid var(--fb-border);
+  border-radius: 8px;
+  padding: 7px 11px;
+}
+.two-factor-ask button { cursor: pointer; }
+
 .fb-modal-actions {
   display: flex;
   justify-content: flex-end;

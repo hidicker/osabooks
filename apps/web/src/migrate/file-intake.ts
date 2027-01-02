@@ -25,6 +25,7 @@ import {
   isQuickBooksExportStatement,
   isZip,
   manualJournalsIn,
+  noManualJournalsSaid,
   readZipFiles,
   mergeJournalNarrations,
   narratedJournalsLost,
@@ -419,7 +420,7 @@ async function loadEach(
         case "general-ledger-detail": {
           const short = await loadJournals(file);
           if (short !== undefined) {
-            say(`${file.name} — ${short}`);
+            say(`${file.name} — ${identified.what}: ${short}`);
             continue;
           }
           break;
@@ -556,7 +557,8 @@ export function clearCheck(): void {
 /**
  * Read a journal report. Returns what to say about it when it starts after the
  * books do: the expense claims and manual journals before its first day are
- * then missing, and nothing else would show it.
+ * then missing, and nothing else would show it. Also when it held no manual
+ * journals to take, which looked the same as the file not being read.
  */
 export async function loadJournals(file: File): Promise<string | undefined> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -621,8 +623,8 @@ export async function loadJournals(file: File): Promise<string | undefined> {
   if (merged.carried > 0) {
     sayNarrationsKept(merged.carried);
   }
-  await offerManualJournals(merged.journals);
-  return short;
+  const none = await offerManualJournals(merged.journals);
+  return [short, none].filter((t) => t !== undefined && t !== null).join(" Also, ") || undefined;
 }
 
 /**
@@ -656,19 +658,23 @@ function sayNarrationsKept(n: number): void {
  * entry's narration ends "- Manual", and one that was later reversed is left
  * off -- otherwise the correction is applied twice and the reversal never.
  */
-async function offerManualJournals(journals: readonly Journal[]): Promise<void> {
+async function offerManualJournals(journals: readonly Journal[]): Promise<string | null> {
   const held = state.ledger.manualJournals ?? [];
   // Only from the day these books start. A journal from before it is already
   // inside the trial balance the books open from; offered with the rest, a
   // year's payroll journals from the previous system sat beside the year-end
   // adjustments as if both were missing.
   const start = state.ledger.openingBalances?.asAt ?? chosenStartDate() ?? "";
-  const unheld = manualJournalsIn(journals).filter(
+  const manual = manualJournalsIn(journals);
+  const unheld = manual.filter(
     (j) => !held.some((existing) => existing.id === j.id),
   );
   const found = unheld.filter((j) => start === "" || j.date >= start);
   const earlier = unheld.length - found.length;
-  if (found.length === 0) return;
+  // Handed back to be said beside the file's name, not in a box of its own: a
+  // report with no manual journals is ordinary, and files come several at once.
+  const none = noManualJournalsSaid({ manual: manual.length, fresh: found.length, earlier, start });
+  if (none !== null) return none;
 
   const many = found.length !== 1;
   const listed = found
@@ -685,12 +691,13 @@ async function offerManualJournals(journals: readonly Journal[]): Promise<void> 
       : "");
   // Asked on the page, as the trial balance is: a browser that answers confirm()
   // by itself refused these without a word.
-  if (!(await askOnPage(ask, many ? "Take them" : "Take it", "Not now"))) return;
+  if (!(await askOnPage(ask, many ? "Take them" : "Take it", "Not now"))) return null;
 
   await saveManualJournals(
     [...held, ...found],
     `Read ${found.length} manual journal${many ? "s" : ""} from the report`,
   );
+  return null;
 }
 
 /** Read a fixed asset register and keep it with the ledger. */
@@ -956,7 +963,7 @@ export function wireFileIntake(): void {
   $("journals-pick").addEventListener("click", () => $<HTMLInputElement>("journals-input").click());
   $<HTMLInputElement>("journals-input").addEventListener("change", (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
-    if (file) void loadJournals(file);
+    if (file) void loadJournals(file).then((left) => (left !== undefined ? tellOnPage(`${file.name}: ${left}`) : undefined));
     (e.target as HTMLInputElement).value = "";
   });
 

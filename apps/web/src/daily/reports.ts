@@ -631,11 +631,23 @@ export function manualJournalEvents(journal: ManualJournal, all: readonly Manual
   return manualJournalHistory(state.ledger.xeroHistory ?? [], posted, others);
 }
 
-/** Lines saying who posted a journal in Xero, and what its history says. */
+/**
+ * Who posted a journal, in words. "In Xero" only where these books came from
+ * Xero: a journal report can be made by hand or come from another system, and
+ * calling that Xero sent a reader looking for records that do not exist.
+ */
+export function postedSaid(posted: { date: IsoDate; by: string }): string {
+  return moduleOn("xero")
+    ? `posted in Xero by ${posted.by} on ${posted.date}`
+    : `imported from a journal report; posted by ${posted.by} on ${posted.date}`;
+}
+
+/** Lines saying who posted a journal, and what Xero's history says. */
 function postedAndHistory(journal: ManualJournal, all: readonly ManualJournal[]): string[] {
   const posted = postedOf(journal);
   if (posted === null) return [];
-  const out = [`Posted in Xero by ${posted.by} on ${posted.date}.`];
+  const by = postedSaid(posted);
+  const out = [`${by.charAt(0).toUpperCase()}${by.slice(1)}.`];
   const { events, shared } = manualJournalEvents(journal, all);
   if (events.length > 0) {
     const said = events.map((e) => `${e.at.slice(11, 16)} ${e.detail}`).join("; ");
@@ -2304,7 +2316,8 @@ function balanceSheetCsv(year: number): { text: string; name: string } {
   rows.push(earlier === null ? ["Total equity", "", "", amount(sheet.totalEquity)] : ["Total equity", amount(sheet.totalEquity), amount(earlier.totalEquity), amount(sheet.totalEquity - earlier.totalEquity)]);
   return {
     text: rows.map((r) => r.map(spreadsheetCell).join(",")).join("\r\n") + "\r\n",
-    name: `balance-sheet-${asAt}.csv`,
+    // The date its figures are at: a year still running is not at its year end.
+    name: `balance-sheet-${shownAt}.csv`,
   };
 }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkManualJournal, postManualJournal, manualJournalsIn } from "../dist/index.js";
+import { checkManualJournal, postManualJournal, manualJournalsIn, noManualJournalsSaid } from "../dist/index.js";
 
 const GOOD = {
   id: "3101",
@@ -123,4 +123,15 @@ test("an adjusting entry is marked when posted, and its reversal is one too", as
   assert.equal(postManualJournal(adjusting).adjusting, true);
   assert.equal(reversalOf(adjusting, "2026-04-01", "r1").adjusting, true);
   assert.equal(reversalOf(GOOD, "2026-04-01", "r2").adjusting, undefined);
+});
+
+test("a journal report with nothing to take says which of the reasons it is (issue 81)", () => {
+  const start = "2026-04-01";
+  assert.equal(noManualJournalsSaid({ manual: 3, fresh: 1, earlier: 2, start }), null);
+  assert.match(noManualJournalsSaid({ manual: 0, fresh: 0, earlier: 0, start }), /no manual journals found.*" - Manual"/);
+  const early = noManualJournalsSaid({ manual: 2, fresh: 0, earlier: 2, start });
+  assert.match(early, /^2 manual journals in it are dated before these books start \(2026-04-01\)/);
+  assert.doesNotMatch(early, /The rest/);
+  assert.match(noManualJournalsSaid({ manual: 2, fresh: 0, earlier: 1, start }), /^1 manual journal in it is dated.*The rest are in your books already\./);
+  assert.match(noManualJournalsSaid({ manual: 2, fresh: 0, earlier: 0, start }), /in your books already/);
 });

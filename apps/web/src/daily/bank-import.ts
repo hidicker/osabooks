@@ -72,12 +72,11 @@ import type {
   SetAsideLine,
   Transaction,
 } from "@nzosa/core";
-import { loadCheckFiles } from "../migrate/coding-reconciliation.js";
 import { chosenStartDate } from "../migrate/onboarding-state.js";
 import { renderWise } from "./wise-feed.js";
 import { renderStripeFeeds } from "./stripe-feed.js";
 import { renderSimpleFin } from "./simplefin-feed.js";
-import { autoLinkBankRows } from "./entities.js";
+import { autoLinkBankRows, loadChartFile } from "./entities.js";
 import { booksCountry, booksCurrency, booksLocale, moneyPlaces, booksMoney } from "../country.js";
 
 /**
@@ -2022,7 +2021,7 @@ export function wireBankImport(): void {
   $("chart-save").addEventListener("click", () => saveChart());
   $<HTMLInputElement>("chart-input").addEventListener("change", (e) => {
     const files = [...((e.target as HTMLInputElement).files ?? [])];
-    if (files.length > 0) void loadCheckFiles(files);
+    if (files[0] !== undefined) void loadChartFile(files[0]);
     (e.target as HTMLInputElement).value = "";
   });
 }
