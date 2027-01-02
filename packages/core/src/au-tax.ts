@@ -86,10 +86,18 @@ export interface SimplerBas {
   net: Cents;
 }
 
-export function simplerBas(boxes: { box5?: number; box8?: number; box12?: number; box13?: number }): SimplerBas {
+export function simplerBas(boxes: {
+  box5?: number;
+  box8?: number;
+  box9?: number;
+  box10?: number;
+  box12?: number;
+  box13?: number;
+  box14?: number;
+}): SimplerBas {
   const g1 = boxes.box5 ?? 0;
-  const a1 = boxes.box8 ?? 0;
-  const b1 = (boxes.box12 ?? 0) + (boxes.box13 ?? 0);
+  const a1 = boxes.box10 ?? (boxes.box8 ?? 0) + (boxes.box9 ?? 0);
+  const b1 = boxes.box14 ?? (boxes.box12 ?? 0) + (boxes.box13 ?? 0);
   return { g1, a1, b1, net: a1 - b1 };
 }
 
@@ -322,6 +330,7 @@ const MEDICARE_LOW_INCOME: Readonly<Record<number, Cents>> = {
   2024: 2_600_000, // Budget 2024-25, Budget Paper No. 2
   2025: 2_722_200, // Budget 2025-26, Budget Paper No. 2
   2026: 2_801_100, // ATO, Medicare levy, 2025-26
+  // 2027 (FY2026-27) is indexed with the May 2027 Federal Budget; medicareThresholdFor(2027) falls back to 2026 ($28,011).
 };
 
 /**

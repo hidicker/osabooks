@@ -6,6 +6,8 @@ import { save } from "../store.js";
 import { askOnPage, note, wideTable } from "../ui.js";
 import { settleAccounts } from "./us-payroll-accounts.js";
 import {
+  US_PAYROLL_TABLE_YEAR,
+  US_PAYROLL_TABLE_YEARS,
   US_PERIODS,
   US_STATE_PAYROLL,
   grossBefore,
@@ -167,7 +169,7 @@ function employerSection(body: HTMLElement, payroll: UsPayroll | undefined): voi
       base,
       rules?.suiWageBase === undefined ? "Each employee's pay taxed each year, as the state sets it." : "Leave blank for the state's.",
     ),
-    field("FUTA rate (%)", futa, "0.6 unless the state is a credit reduction state."),
+    field("FUTA rate (%)", futa, "0.6 unless the state is a credit reduction state (California is 2.1% for 2026; 2027 is set in November)."),
   );
   const ettField = field("California ETT rate (%)", ett, "0.1, or 0 for an employer EDD has in deficit; it is on EDD's rate notice.");
   grid.append(ettField);
@@ -580,7 +582,9 @@ function newPayRun(body: HTMLElement, payroll: UsPayroll): void {
       .map((r) => `${r.employee.name}'s pay does not cover the extra withholding asked for: ${money(r.line?.extraNotWithheld ?? 0)} of it is not withheld.`)
       .join(" ");
     short.hidden = short.textContent === "";
-    said.textContent = usTablesCurrent(when) ? "" : `Worked with 2026's tables: ${when.slice(0, 4)}'s are not held here. Check each figure.`;
+    const earliest = US_PAYROLL_TABLE_YEARS[0] ?? US_PAYROLL_TABLE_YEAR;
+    const fallbackYear = when < `${earliest}-01-01` ? earliest : US_PAYROLL_TABLE_YEAR;
+    said.textContent = usTablesCurrent(when) ? "" : `Worked with ${fallbackYear}'s tables: ${when.slice(0, 4)}'s are not held here. Check each figure.`;
   };
 
   const t = document.createElement("table");

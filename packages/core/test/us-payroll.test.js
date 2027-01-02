@@ -67,10 +67,12 @@ test("a California paycheck: SDI on all wages, UI and ETT on the first $7,000", 
   assert.equal(line.socialSecurity, 21_700);
   assert.equal(line.medicare, 5_075);
   assert.equal(line.stateOther, 4_550, "SDI 1.3%");
-  assert.equal(line.futa, 2_100);
+  assert.equal(line.futa, 7_350, "CA 2026 FUTA 2.1% (0.6% base + 1.5% credit reduction)");
   assert.equal(line.stateUnemployment, 11_900, "3.4% of 3,500");
   assert.equal(line.stateOtherEmployer, 350, "ETT 0.1%");
   assert.equal(line.net, 350_000 - line.federal - 21_700 - 5_075 - line.stateIncome - 4_550);
+  // Explicit employer FUTA override is respected.
+  assert.equal(usPayLine(dana, 350_000, "2026-01-15", 0, { ...employer, futaRate: 0.6 }).futa, 2_100);
   // The third paycheck crosses $7,000: only $0 of it is under the limit after two of $3,500.
   const third = usPayLine(dana, 350_000, "2026-02-15", 700_000, employer);
   assert.equal(third.futa, 0);
@@ -309,4 +311,102 @@ test("every pay run, whatever its people, states and figures, posts a journal th
     assert.equal(journal.lines.reduce((s, l) => s + l.amount, 0), 0, `run ${run} balances`);
     assert.ok(journal.lines.every((l) => Number.isInteger(l.amount)), `run ${run} in whole cents`);
   }
+});
+
+// --- 2027 tables & statutory updates ------------------------------------------
+
+test("usTablesCurrent covers 2026 and 2027 and flags earlier/later years", async () => {
+  const { usTablesCurrent, US_PAYROLL_TABLE_YEAR } = await import("../dist/index.js");
+  assert.equal(US_PAYROLL_TABLE_YEAR, 2027);
+  assert.equal(usTablesCurrent("2025-12-31"), false);
+  assert.equal(usTablesCurrent("2026-01-01"), true);
+  assert.equal(usTablesCurrent("2026-12-31"), true);
+  assert.equal(usTablesCurrent("2027-01-01"), true);
+  assert.equal(usTablesCurrent("2027-12-31"), true);
+  assert.equal(usTablesCurrent("2028-01-01"), false);
+});
+
+// IRS Publication 15-T (2027), Worksheet 1A, page 12 (Rev. Proc. 2026-35).
+test("2027 federal withholding matches Publication 15-T (2027) Worksheet 1A", () => {
+  // Single, biweekly $2,000: 52,000 - 8,600 = 43,400; 1,280 + 12% of (43,400 - 20,800) = 3,992; / 26 = 153.54.
+  assert.equal(federalWithholding(200_000, "biweekly", { status: "single" }, 2027), 15_354);
+  // Married, semimonthly $3,000, $4,000 Step 3 credits: 72,000 - 12,900 = 59,100;
+  // 2,560 + 12% of (59,100 - 45,900) = 4,144; / 24 = 172.67, less 4,000 / 24 = 166.67 => $6.00.
+  assert.equal(federalWithholding(300_000, "semimonthly", { status: "married", dependents: 400_000 }, 2027), 600);
+  // Single with Step 2 checkbox, monthly $5,000: 60,000 on 2027 Step 2 table:
+  // 2,993.50 + 22% of (60,000 - 34,313) = 8,644.64; / 12 = 720.39.
+  assert.equal(federalWithholding(500_000, "monthly", { status: "single", step2: true }, 2027), 72_039);
+  // Married with Step 2 checkbox, monthly $6,000: 72,000 on 2027 Step 2 MFJ table:
+  // 5,987 + 22% of (72,000 - 68,625) = 6,729.50; / 12 = 560.79.
+  assert.equal(federalWithholding(600_000, "monthly", { status: "married", step2: true }, 2027), 56_079);
+  // Head of household, weekly $1,000, $25 extra: 52,000 - 8,600 = 43,400;
+  // 1,825 + 12% of (43,400 - 34,575) = 2,884; / 52 = 55.46 + 25.00 = 80.46.
+  assert.equal(federalWithholding(100_000, "weekly", { status: "head", extra: 2_500 }, 2027), 5_546 + 2_500);
+  // Head of household with Step 2 checkbox, biweekly $2,000: 52,000 on 2027 Step 2 HOH table:
+  // 3,996.50 + 22% of (52,000 - 47,288) = 5,033.14; / 26 = 193.58.
+  assert.equal(federalWithholding(200_000, "biweekly", { status: "head", step2: true }, 2027), 19_358);
+  // Pre-2020 W-4, married, 2 allowances, biweekly $2,500: 65,000 - 8,600 = 56,400 on 2027 MFJ standard:
+  // 2,560 + 12% of (56,400 - 45,900) = 3,820; / 26 = 146.92.
+  assert.equal(federalWithholding(250_000, "biweekly", { status: "married", allowances: 2 }, 2027), 14_692);
+});
+
+// EDD, California Withholding Schedules for 2027, Method B (27methb.pdf, pages 2-4).
+test("2027 California withholding matches EDD 2027 Method B worked examples & 1.4% SDI", () => {
+  // Example A: weekly $210, single, 1 allowance -> $0 (under $19,528 low-income exemption).
+  assert.equal(californiaWithholding(21_000, "weekly", { status: "single", allowances: 1 }, 2027), 0);
+  // Example E (annualized exact): semimonthly $2,400, married, 4 allowances -> $2.52 exact.
+  assert.equal(californiaWithholding(240_000, "semimonthly", { status: "married", allowances: 4 }, 2027), 252);
+  // Example F (annualized exact): monthly $4,750, married, 4 allowances -> $3.93 exact.
+  assert.equal(californiaWithholding(475_000, "monthly", { status: "married", allowances: 4 }, 2027), 393);
+  // Example B (biweekly $1,600, married, 2 regular + 1 estimated): per-period is $1.33; annualized within a few cents.
+  const b = californiaWithholding(160_000, "biweekly", { status: "married", allowances: 2, estimated: 1 }, 2027);
+  assert.ok(Math.abs(b - 133) <= 3, `got ${b}`);
+  // Example C (monthly $5,500, married, 5 allowances): per-period is $5.97; annualized within a few cents.
+  const c = californiaWithholding(550_000, "monthly", { status: "married", allowances: 5 }, 2027);
+  assert.ok(Math.abs(c - 597) <= 3, `got ${c}`);
+  // Example D (weekly $950, head of household, 3 allowances): per-period is $1.02; annualized within a few cents.
+  const d = californiaWithholding(95_000, "weekly", { status: "head", allowances: 3 }, 2027);
+  assert.ok(Math.abs(d - 102) <= 3, `got ${d}`);
+  // 2027 CA paycheck: SDI 1.4% (no cap), 2027 federal & CA withholding, 2027 FUTA 0.6% (credit reduction not finalized until Nov 2027).
+  const line = usPayLine(dana, 350_000, "2027-01-15", 0, employer);
+  assert.equal(line.stateOther, 4_900, "2027 CA SDI 1.4%");
+  assert.equal(line.futa, 2_100, "2027 CA FUTA defaults to 0.6% before Nov 2027 DOL determination");
+  assert.equal(line.federal, federalWithholding(350_000, "semimonthly", dana.w4, 2027));
+  assert.equal(line.stateIncome, californiaWithholding(350_000, "semimonthly", dana.de4, 2027));
+});
+
+test("2027 Social Security wage base is $192,300", async () => {
+  const { socialSecurityWageBase } = await import("../dist/index.js");
+  assert.equal(socialSecurityWageBase(2026), 18_450_000);
+  assert.equal(socialSecurityWageBase(2027), 19_230_000);
+  const big = { ...dana, state: "TX", de4: undefined, w4: { status: "single" } };
+  // $190,000 YTD + $10,000 gross in 2027: $2,300 remaining under $192,300 -> 6.2% = $142.60.
+  const line = usPayLine(big, 1_000_000, "2027-11-30", 19_000_000, { state: "TX" });
+  assert.equal(line.socialSecurity, 14_260, "6.2% of the $2,300 left under $192,300");
+  // Same wages in 2026 would have $0 SS (already over $184,500).
+  assert.equal(usPayLine(big, 1_000_000, "2026-11-30", 19_000_000, { state: "TX" }).socialSecurity, 0);
+});
+
+// NYS-50-T-NYS (1/27), Method II worked examples (Single & Married), plus 2027 UI $18,600 & PFL 0.452% / $451.81.
+test("2027 New York State withholding, UI wage base ($18,600), and PFL (0.452% / $451.81)", async () => {
+  const { newYorkWithholding, suiWageBase } = await import("../dist/index.js");
+  // Official NYS-50-T-NYS (1/27) Single examples 1-3:
+  assert.equal(newYorkWithholding(40_000, "weekly", { status: "single", allowances: 3 }, 2027), 780);
+  assert.equal(newYorkWithholding(500_000, "semimonthly", { status: "single", allowances: 1 }, 2027), 25_391);
+  assert.equal(newYorkWithholding(5_000_000, "monthly", { status: "single", allowances: 3 }, 2027), 357_663);
+  // Official NYS-50-T-NYS (1/27) Married examples 1-3:
+  assert.equal(newYorkWithholding(40_000, "weekly", { status: "married", allowances: 4 }, 2027), 652);
+  assert.equal(newYorkWithholding(500_000, "semimonthly", { status: "married", allowances: 3 }, 2027), 24_360);
+  assert.equal(newYorkWithholding(5_000_000, "monthly", { status: "married", allowances: 3 }, 2027), 362_201);
+  // UI wage base by year:
+  assert.equal(suiWageBase("NY", { state: "NY" }, 2026), 1_760_000);
+  assert.equal(suiWageBase("NY", { state: "NY" }, 2027), 1_860_000);
+  // 2027 NY paycheck: PFL 0.452% + DBL $1.30 (semimonthly), UI on remaining wages up to $18,600.
+  const ny = { ...dana, state: "NY", de4: undefined, it2104: { status: "single", allowances: 1, nyc: true } };
+  const line = usPayLine(ny, 300_000, "2027-04-15", 1_700_000, { state: "NY", suiRate: 4.1 });
+  assert.equal(line.stateOther, 130 + 1_356, "DBL $1.30 + 2027 PFL 0.452% of $3,000");
+  assert.equal(line.stateUnemployment, 6_560, "4.1% of the $1,600 left under NY's $18,600 2027 UI base");
+  // Near 2027 PFL cap ($451.81): only remainder withheld.
+  const late = usPayLine(ny, 300_000, "2027-12-15", 9_900_000, { state: "NY", suiRate: 4.1 });
+  assert.equal(late.stateOther - 130, 45_181 - Math.round(9_900_000 * 0.00452));
 });

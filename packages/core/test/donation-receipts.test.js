@@ -36,7 +36,7 @@ test("a charity with no number needs none unless it is registered", () => {
 
 test("the receipt carries every required detail", () => {
   const html = receiptHtml({ name: "Kowhai Tennis Club", address: "2 Totara St" }, np, receipt);
-  for (const needle of ["Kowhai Tennis Club", "IRD number: 123-456-789", "CC99999", "Kowhai Smith", "1 Rimu Lane<br>Nelson", "$120.00", "14 August 2026", "DR-0001", "<strong>donation</strong>", "Rimu Totara", "Treasurer"]) {
+  for (const needle of ["Kowhai Tennis Club", "IRD number: 123-456-789", "CC99999", "Kowhai Smith", "1 Rimu Lane<br>Nelson", "$120.00", "14 August 2026", "DR-0001", "<strong>donation</strong>", "Rimu Totara", "Treasurer", "$100,000"]) {
     assert.ok(html.includes(needle), needle);
   }
   assert.ok(!html.includes('class="mark"'), "an original has no mark");

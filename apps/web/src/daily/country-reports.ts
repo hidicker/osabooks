@@ -618,7 +618,7 @@ export function renderContractors(body: HTMLElement, year: number): void {
         "by 31 January of the next year (the next business day if that is a weekend), with their W-9 details. " +
         "Not for a corporation, except an attorney, who is always reported. Payments by card or through a " +
         "payment processor such as PayPal Business are reported on a 1099-K instead; take those out. " +
-        "$600 to 2025; $2,000 from 2026 under the One Big Beautiful Bill Act.",
+        "$600 to 2025; $2,000 in 2026 under the One Big Beautiful Bill Act, indexed for inflation ($2,100 in 2027).",
     ),
   );
 }
@@ -1357,7 +1357,7 @@ export function renderUsTax(body: HTMLElement, year: number): void {
         "trade or business, and above the threshold Form 8995-A's limits apply instead. Wages, interest, " +
         "dividends, credits, other deductions and state tax are the return's, as is a different filing status. Self-employment tax is on Schedule C profit only, not " +
         "rental income. The four payments are the year's total in equal parts; safe-harbour rules may allow " +
-        "less. Rates and thresholds per the IRS for 2025 and 2026: confirm them before paying.",
+        "less. Rates and thresholds per the IRS for 2025 to 2027: confirm them before paying.",
     ),
   );
 }
@@ -1445,7 +1445,7 @@ export function renderAuTax(body: HTMLElement, year: number): void {
         "assumes the business's aggregated turnover is under $5 million, and is worked on the business's " +
         "profit with accounting fees and donations added back, as the ATO's net small business income is. A net rental loss " +
         "reduces other income; from 1 July 2027 only for a new build or a property held at 7:30 pm AEST " +
-        "on 12 May 2026. Rates for 2025-26 to 2027-28: " +
+        "on 12 May 2026. Rates for 2024-25 to 2027-28: " +
         "confirm them with the ATO.",
     ),
   );

@@ -205,7 +205,7 @@ ${mark !== "" ? `<p class="mark">${mark}</p>` : ""}
   <div>${escape(receipt.signedBy.trim())}</div>
   <div>${escape(receipt.designation.trim())}, ${escape(organisation.name)}</div>
 </div>
-<p class="small">Individuals who give $5 or more to a donee organisation may be able to claim a donation tax credit of one-third of what they gave. Membership fees, raffle tickets and purchases are not donations and are not included here.</p>
+<p class="small">Individuals who give $5 or more to a donee organisation may be able to claim a donation tax credit of one-third of what they gave (from 1 April 2027, eligible donations are capped at the lesser of $100,000 or taxable income each year). Membership fees, raffle tickets and purchases are not donations and are not included here.</p>
 </body>
 </html>
 `;

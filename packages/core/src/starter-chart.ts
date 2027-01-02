@@ -32,7 +32,7 @@ const STARTER_CHART_CSV = `*Code,*Name,*Type,*Tax Code,Description,GST Treatment
 408,Cleaning,Overhead,15% GST on Expenses,Expenses incurred for cleaning  business property.,standard
 412,Consulting & Accounting,Overhead,15% GST on Expenses,Expenses related to paying consultants,standard
 413,Subcontractors (GST Registered),Expense,15% GST on Expenses,,standard
-414,Subcontractors (Not GST Registered),Expense,15% GST on Expenses,,standard
+414,Subcontractors (Not GST Registered),Expense,No GST,,out-of-scope
 416,Depreciation,Overhead,No GST,The amount of the asset's cost (based on the useful life) that was consumed during the period,out-of-scope,depreciation_expense
 420,Entertainment,Overhead,15% GST on Expenses,50% of the total expense relating to business-related entertainment. E.g. shouting clients or employees  a drink or a meal etc.,standard
 424,Entertainment - Non deductible,Overhead,No GST,Expenses paid by company for the business but are not deductable for income tax purposes.,out-of-scope

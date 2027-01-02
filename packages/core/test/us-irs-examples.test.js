@@ -39,6 +39,13 @@ test("Form 8995: 20% of qualified business income, at most 20% of taxable income
   assert.equal(usQbiDeduction(5_000_000, 20_175_000, 2026).overThreshold, false);
   assert.equal(usQbiDeduction(150_000, 5_000_000, 2026).deduction, 40_000);
   assert.equal(usQbiDeduction(150_000, 5_000_000, 2025).deduction, 30_000);
+  // 2027 (Rev. Proc. 2026-35): threshold is $208,300; § 199A(i) minimum is $415 for active QBI >= $1,030.
+  assert.equal(usQbiDeduction(5_000_000, 20_830_000, 2027).overThreshold, false);
+  assert.deepEqual(usQbiDeduction(5_000_000, 20_830_100, 2027), { deduction: 0, overThreshold: true, threshold: 20_830_000 });
+  assert.equal(usQbiDeduction(102_000, 5_000_000, 2027).deduction, 20_400, "below $1,030 QBI: 20% only");
+  assert.equal(usQbiDeduction(103_000, 5_000_000, 2027).deduction, 41_500, "at $1,030 QBI: $415 minimum applies");
+  assert.equal(usQbiDeduction(150_000, 5_000_000, 2027).deduction, 41_500);
+  assert.equal(usQbiDeduction(5_000_000, 5_000_000, 2028), null);
 });
 
 test("Schedule C lines for QuickBooks Online's own account names", async () => {

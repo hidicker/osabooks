@@ -168,10 +168,21 @@ test("an Australian pay slip: PAYG, super to the fund, ABN, and adds up", () => 
     runs: [run],
   });
   assert.equal(slip.employerNumber, "ABN 51 824 753 556");
+  assert.equal(slip.earnings[0].label, "Qualifying earnings");
   assert.equal(slip.totalEarnings - slip.totalDeductions, slip.netPay);
   assert.deepEqual(slip.employerPaid[0], { label: "Superannuation guarantee", detail: "to AustralianSuper", amount: 36_000 });
   assert.equal(slip.yearToDateLabel, "Financial year to 30 June 2027");
   assert.ok(slip.notes.length === 1);
+
+  const prePaydayRun = { ...run, payDate: "2026-06-30", periodStart: "2026-06-17", periodEnd: "2026-06-30" };
+  const preSlip = auPayslip({
+    run: prePaydayRun,
+    employeeId: "e1",
+    employer: "Wattle Pty Ltd",
+    employee: { id: "e1", name: "Sam Lee", superFund: "AustralianSuper", payFrequency: "fortnightly", taxFreeThreshold: true, tfnProvided: true },
+    runs: [prePaydayRun],
+  });
+  assert.equal(preSlip.earnings[0].label, "Ordinary time earnings");
 });
 
 test("printable and plain-text forms carry the figures", () => {
