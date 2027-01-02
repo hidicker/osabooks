@@ -116,12 +116,15 @@ function newestMtimeIn(dir) {
  * Where a restarted server writes what it says: the log OsaBooks.cmd keeps
  * beside the app, opened to add to. While this process still holds that file
  * Windows may refuse it, so a log of its own beside it then; and if neither
- * opens, nowhere rather than no restart.
+ * opens, nowhere rather than no restart. The log holds the signed-in link, so
+ * only this user may read it.
  */
 export function restartLog(dir = repoRoot) {
   for (const name of ["osabooks-log.txt", "osabooks-restart-log.txt"]) {
     try {
-      const fd = openSync(join(dir, name), "a");
+      const file = join(dir, name);
+      const fd = openSync(file, "a", 0o600);
+      try { chmodSync(file, 0o600); } catch { /* Windows NTFS ignores POSIX mode */ }
       writeFileSync(fd, `\n--- Restarted from the app at ${new Date().toISOString()} ---\n`);
       return fd;
     } catch {
