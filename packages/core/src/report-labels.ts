@@ -5,6 +5,7 @@ import { matchAccountName } from "./coding-names.js";
 import { accountEntityKey } from "./entities.js";
 import type { EntityModel } from "./entities.js";
 import type { Overrides } from "./overrides.js";
+import type { PostedJournal, PostedLine } from "./posting.js";
 import { balanceSheetRole, plClassForType, sectionForType } from "./reports.js";
 import type { PlClass, ReportSection } from "./reports.js";
 import type { RuleSet } from "./rules.js";
@@ -43,6 +44,29 @@ export function reportLabeller(options: {
     if (code !== "") return `${code} ${line.accountName}`.trim();
     return line.accountName.trim();
   };
+}
+
+/**
+ * Posted journals with each account under the name the chart gives it now.
+ *
+ * A posted entry keeps the name its account had on the day, and renaming the
+ * account does not post it again. Read as they stand, one account would be two
+ * rows of a trial balance, the old name beside the new. Only the copy a report
+ * reads is named afresh: the posted entries are not touched. A line whose code
+ * the chart does not hold, or that has none, keeps its own name.
+ */
+export function withChartNames(journals: readonly PostedJournal[], chart: readonly Account[]): PostedJournal[] {
+  const names = new Map<string, string>();
+  for (const account of chart) {
+    const code = account.code.trim();
+    if (code !== "" && account.name.trim() !== "") names.set(code, account.name);
+  }
+  const nameNow = (line: PostedLine): string => names.get(line.accountCode.trim()) ?? line.accountName;
+  return journals.map((journal) =>
+    journal.lines.every((line) => nameNow(line) === line.accountName)
+      ? journal
+      : { ...journal, lines: journal.lines.map((line) => ({ ...line, accountName: nameNow(line) })) },
+  );
 }
 
 /**

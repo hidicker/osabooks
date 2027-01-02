@@ -16,6 +16,8 @@ import {
   postedPartToJournals,
   reverseAndRepost,
   reverseEntries,
+  trialBalance,
+  withChartNames,
 } from "../dist/index.js";
 
 function expenseDraft(overrides = {}) {
@@ -362,4 +364,48 @@ test("a record's changed entry is reversed alone; the entries that still stand a
   assert.equal(res.created.length, 1);
   const after = entriesForSource(posted, "doc:bill-1").map((e) => `${e.narration} ${e.date}`).sort();
   assert.deepEqual(after, ["Bill 2026-05-10", "Payment outside the bank 2026-05-21"]);
+});
+
+/** The draft with the line on `code` changed. */
+function withLine(code, changes) {
+  const draft = expenseDraft();
+  draft.lines = draft.lines.map((l) => (l.accountCode === code ? { ...l, ...changes } : l));
+  return draft;
+}
+
+test("renaming an account reverses and reposts nothing; moving a line to another code does (issue 172)", () => {
+  const { created } = commitEntries(emptyPostedPart(), [expenseDraft()], { postedAt: "2026-05-10T00:00:00Z" });
+  const renamed = withLine("429", { accountName: "Office Costs" });
+  assert.equal(entriesMatchDrafts(created, [renamed]), true);
+  const same = entriesToChange(created, [renamed]);
+  assert.deepEqual([same.keep.length, same.reverse.length, same.post.length], [1, 0, 0]);
+
+  const recoded = withLine("429", { accountCode: "430" });
+  assert.equal(entriesMatchDrafts(created, [recoded]), false);
+  const moved = entriesToChange(created, [recoded]);
+  assert.deepEqual([moved.keep.length, moved.reverse.length, moved.post.length], [0, 1, 1]);
+});
+
+test("accounts with no code are told apart by name, so a line moved between two is a change", () => {
+  const cheque = withLine("bnz-main", { accountCode: "", accountName: "Cheque" });
+  const savings = withLine("bnz-main", { accountCode: "", accountName: "Savings" });
+  const { created } = commitEntries(emptyPostedPart(), [cheque], { postedAt: "2026-05-10T00:00:00Z" });
+  assert.equal(entriesMatchDrafts(created, [cheque]), true);
+  assert.equal(entriesMatchDrafts(created, [savings]), false);
+});
+
+test("an account renamed between two postings is one row of the trial balance, under its name now", () => {
+  const later = { ...withLine("429", { accountName: "Office Costs" }), sourceRef: "tx:2" };
+  const { posted } = commitEntries(emptyPostedPart(), [expenseDraft(), later], { postedAt: "2026-05-10T00:00:00Z" });
+  const before = JSON.stringify(posted);
+  const rows = (journals) => trialBalance(journals).rows.filter((r) => r.accountCode === "429").map((r) => [r.accountName, r.balance]);
+  const journals = postedPartToJournals(posted);
+  assert.equal(rows(journals).length, 2, "as frozen, the two names are two rows");
+
+  const named = withChartNames(journals, [{ code: "429", name: "Office Costs", type: "Expense" }]);
+  assert.deepEqual(rows(named), [["Office Costs", 20000]]);
+  assert.equal(trialBalance(named).imbalance, 0);
+  // The chart has no code for the bank's line: it keeps its own name.
+  assert.equal(named[0].lines.find((l) => l.accountCode === "bnz-main").accountName, "BNZ Main");
+  assert.equal(JSON.stringify(posted), before, "the posted entries are not touched");
 });

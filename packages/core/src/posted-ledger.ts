@@ -3,6 +3,7 @@ import type { IsoDate } from "./dates.js";
 import type { DocumentKey } from "./document-key.js";
 import type { GstClassification, GstPeriod, GstReturnResult } from "./gst.js";
 import { gstReturn } from "./gst.js";
+import { accountEntityKey } from "./entities.js";
 import type { Transaction } from "./types.js";
 import type { LockDates } from "./lock-dates.js";
 import type { ForeignDetail, JournalSource, PostedJournal, PostedLine, TaxBasis, TaxType } from "./posting.js";
@@ -425,8 +426,11 @@ export function entriesForSource(posted: PostedPart, sourceRef: string): LedgerE
  * Posting them again would only add a reversal and a copy of what is there, so
  * a sync that finds this true leaves the ledger alone -- which is what lets the
  * same record be synced from more than one place without doubling anything.
- * The frozen account type and entity are not compared: changing the chart after
- * posting is not a change to what was posted.
+ * The frozen account name, type and entity are not compared: changing the chart
+ * after posting is not a change to what was posted. An account is known by its
+ * code, so renaming one reverses nothing (issue 172). One with no code -- a
+ * Xero chart's bank accounts have none -- is known by its name alone, which is
+ * then compared, or a line moved from one of them to another would be missed.
  */
 /** What an entry posts, as one string: two with the same key post the same thing. */
 export function entryKey(e: LedgerEntry | LedgerEntryDraft): string {
@@ -438,7 +442,7 @@ export function entryKey(e: LedgerEntry | LedgerEntryDraft): string {
     e.taxBasis,
     e.adjusting === true,
     e.document ?? null,
-    e.lines.map((l) => [l.accountCode, l.accountName, l.amount, l.taxType, l.taxBase ?? null, l.description, l.className ?? null, l.jobId ?? null]),
+    e.lines.map((l) => [accountEntityKey({ code: l.accountCode, name: l.accountName }), l.amount, l.taxType, l.taxBase ?? null, l.description, l.className ?? null, l.jobId ?? null]),
   ]);
 }
 
