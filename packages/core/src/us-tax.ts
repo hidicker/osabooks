@@ -144,15 +144,29 @@ export const SCHEDULE_C: FormDefinition = {
  * (Form 1040-ES): 15 April, 15 June and 15 September of the year, and 15
  * January of the next. A corporation (Form 1120-W): the 15th of the 4th, 6th,
  * 9th and 12th months, so the last is 15 December of the same year. A date on
- * a weekend moves to the Monday; a federal holiday also moves it, which this
- * does not know, so check the IRS calendar for the year.
+ * a weekend or colliding legal holiday (Martin Luther King Jr. Day in January,
+ * DC Emancipation Day in April) moves to the next business day.
  */
 export function estimatedTaxDates(year: number, payer: "individual" | "corporation" = "individual"): IsoDate[] {
+  const isTaxHoliday = (at: Date): boolean => {
+    const m = at.getUTCMonth() + 1;
+    const d = at.getUTCDate();
+    const dow = at.getUTCDay();
+    // Martin Luther King Jr. Day: third Monday in January (day 15..21).
+    if (m === 1 && dow === 1 && d >= 15 && d <= 21) return true;
+    // DC Emancipation Day (16 April; observed Fri 15 Apr if Sat, Mon 17 Apr if Sun).
+    if (m === 4) {
+      const apr16Dow = new Date(Date.UTC(at.getUTCFullYear(), 3, 16)).getUTCDay();
+      const observed = apr16Dow === 6 ? 15 : apr16Dow === 0 ? 17 : 16;
+      if (d === observed) return true;
+    }
+    return false;
+  };
   const roll = (date: string): IsoDate => {
     const at = new Date(`${date}T00:00:00Z`);
-    const day = at.getUTCDay();
-    if (day === 6) at.setUTCDate(at.getUTCDate() + 2);
-    if (day === 0) at.setUTCDate(at.getUTCDate() + 1);
+    while (at.getUTCDay() === 0 || at.getUTCDay() === 6 || isTaxHoliday(at)) {
+      at.setUTCDate(at.getUTCDate() + 1);
+    }
     return at.toISOString().slice(0, 10);
   };
   const last = payer === "corporation" ? `${year}-12-15` : `${year + 1}-01-15`;
@@ -163,11 +177,13 @@ export function estimatedTaxDates(year: number, payer: "individual" | "corporati
  * The payments to one person in a year over which a Form 1099-NEC is due.
  *
  * $600 through payments made in 2025. The One Big Beautiful Bill Act (2025)
- * raised it to $2,000 for payments made after 31 December 2025, indexed for
- * inflation from 2027 -- confirm the figure for the year before relying on it.
+ * raised it to $2,000 for payments made in 2026, indexed for inflation from
+ * 2027 ($2,100 in 2027 per Rev. Proc. 2026-35).
  */
 export function nec1099Threshold(year: number): Cents {
-  return year <= 2025 ? 60_000 : 200_000;
+  if (year <= 2025) return 60_000;
+  if (year === 2026) return 200_000;
+  return 210_000;
 }
 
 export interface ContractorPayment {
@@ -252,11 +268,12 @@ export function contractorTotals(
 
 /**
  * Social Security's wage base by year: the most of a person's earnings that
- * the 12.4% applies to. 2026 as announced by the SSA in October 2025.
+ * the 12.4% applies to. 2026 and 2027 as announced by the SSA.
  */
 const SS_WAGE_BASE: Readonly<Record<number, Cents>> = {
   2025: 17_610_000,
   2026: 18_450_000,
+  2027: 19_230_000,
 };
 
 export interface SelfEmploymentTax {
@@ -334,6 +351,19 @@ const SINGLE: Readonly<Record<number, { standardDeduction: Cents; brackets: read
       { upTo: null, rate: 0.37 },
     ],
   },
+  // Rev. Proc. 2026-35.
+  2027: {
+    standardDeduction: 1_660_000,
+    brackets: [
+      { upTo: 1_280_000, rate: 0.1 },
+      { upTo: 5_202_500, rate: 0.12 },
+      { upTo: 10_912_500, rate: 0.22 },
+      { upTo: 20_832_500, rate: 0.24 },
+      { upTo: 26_455_000, rate: 0.32 },
+      { upTo: 66_137_500, rate: 0.35 },
+      { upTo: null, rate: 0.37 },
+    ],
+  },
 };
 
 export interface UsIncomeTax {
@@ -365,11 +395,22 @@ export function usIncomeTaxSingle(income: Cents, year: number): UsIncomeTax | nu
 /**
  * The qualified business income deduction's threshold for a single filer
  * (all returns but married filing jointly): Form 8995 instructions for 2025,
- * Rev. Proc. 2025-32 for 2026.
+ * Rev. Proc. 2025-32 for 2026, Rev. Proc. 2026-35 for 2027.
  */
 const QBI_THRESHOLD: Readonly<Record<number, Cents>> = {
   2025: 19_730_000,
   2026: 20_175_000,
+  2027: 20_830_000,
+};
+
+/**
+ * Section 199A(i) minimum active QBI deduction and eligibility threshold by year:
+ * $400 on QBI >= $1,000 in 2026 (OBBBA), indexed to $415 on QBI >= $1,030 in 2027
+ * (Rev. Proc. 2026-35).
+ */
+const QBI_MINIMUM: Readonly<Record<number, { minQbi: Cents; minDeduction: Cents }>> = {
+  2026: { minQbi: 100_000, minDeduction: 40_000 },
+  2027: { minQbi: 103_000, minDeduction: 41_500 },
 };
 
 export interface QbiDeduction {
@@ -384,8 +425,9 @@ export interface QbiDeduction {
  * The 20% qualified business income deduction by Form 8995, for taxable
  * income (before the deduction) at or under the threshold: the smaller of 20%
  * of qualified business income and 20% of taxable income before it. From
- * 2026, at least $400 where qualified business income is $1,000 or more
- * (section 199A(i)). Null for a year whose threshold is not held.
+ * 2026, subject to the section 199A(i) inflation-indexed minimum deduction
+ * ($400 on QBI >= $1,000 in 2026; $415 on QBI >= $1,030 in 2027). Null for a
+ * year whose threshold is not held.
  */
 export function usQbiDeduction(qbi: Cents, taxableBeforeQbi: Cents, year: number): QbiDeduction | null {
   const threshold = QBI_THRESHOLD[year];
@@ -393,6 +435,9 @@ export function usQbiDeduction(qbi: Cents, taxableBeforeQbi: Cents, year: number
   const overThreshold = taxableBeforeQbi > threshold;
   if (overThreshold || qbi <= 0 || taxableBeforeQbi <= 0) return { deduction: 0, overThreshold, threshold };
   let deduction = Math.min(Math.round(qbi * 0.2), Math.round(taxableBeforeQbi * 0.2));
-  if (year >= 2026 && qbi >= 100_000) deduction = Math.min(Math.max(deduction, 40_000), taxableBeforeQbi);
+  const floor = QBI_MINIMUM[year];
+  if (floor !== undefined && qbi >= floor.minQbi) {
+    deduction = Math.min(Math.max(deduction, floor.minDeduction), taxableBeforeQbi);
+  }
   return { deduction, overThreshold, threshold };
 }

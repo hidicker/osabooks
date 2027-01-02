@@ -3,30 +3,34 @@
  * Security, Medicare and FUTA, and the state's taxes where the state is one
  * worked out here.
  *
- * Federal income tax withholding follows IRS Publication 15-T (2026), the
+ * Federal income tax withholding follows IRS Publication 15-T (2026 and 2027), the
  * percentage method for automated payroll systems (Worksheet 1A), from the
  * employee's Form W-4: the 2020-and-later form (filing status, the Step 2
  * checkbox, Step 3 credits, Step 4 other income, deductions and extra
  * withholding) or an older one's allowances ($4,300 each). Social Security is
  * 6.2% each side up to the year's wage base; Medicare 1.45% each side, and the
  * employee's 0.9% Additional Medicare Tax on wages over $200,000 in the year;
- * FUTA 0.6% on each employee's first $7,000.
+ * FUTA 0.6% on each employee's first $7,000 (plus any enacted state credit
+ * reduction, such as California's 1.5% in 2026 for 2.1% net).
  *
  * States, from each state's own publication:
- * - California: EDD's 2026 Method B (exact calculation), annualized as EDD
- *   allows (its Examples E and F), from the DE 4; SDI withheld on all wages;
- *   UI and ETT paid by the employer on each employee's first $7,000.
+ * - California: EDD's 2026 and 2027 Method B (exact calculation), annualized as
+ *   EDD allows (its Examples E and F), from the DE 4; SDI withheld on all wages
+ *   (1.3% in 2026, 1.4% in 2027); UI and ETT paid by the employer on each
+ *   employee's first $7,000.
  * - Texas: no income tax; unemployment tax paid on each employee's first $9,000.
  * - Florida: no income tax; reemployment tax paid on each employee's first $7,000.
- * - New York: NYS-50-T-NYS / NYC withholding (Methods II & III), DBL, and PFL.
+ * - New York: NYS-50-T-NYS (1/26 and 1/27) / NYC withholding (Methods II & III),
+ *   DBL, PFL (0.432%/$411.91 in 2026; 0.452%/$451.81 in 2027), and UI ($17,600
+ *   in 2026; $18,600 in 2027).
  * - Pennsylvania: flat 3.07% state income tax, employee SUI, and employer SUI ($10,000).
  * Any other state: its withholding is entered on each pay run, and its
  * unemployment tax worked at the rate and wage base the employer gives.
  *
- * The tables are 2026's. A pay date in another year is worked with them and
- * says so. Every figure on a pay run can be changed: the employer files and
- * pays, and a payroll service or the state's own calculator may differ by
- * rounding.
+ * The tables cover 2026 and 2027. A pay date in another year is worked with the
+ * nearest held year's tables and says so. Every figure on a pay run can be
+ * changed: the employer files and pays, and a payroll service or the state's
+ * own calculator may differ by rounding.
  */
 import type { Cents } from "./money.js";
 import type { IsoDate } from "./dates.js";
@@ -171,80 +175,159 @@ export interface UsPayroll {
   accounts?: Partial<Record<PayAccount, string>>;
 }
 
-/** The year the tables here are for. */
-export const US_PAYROLL_TABLE_YEAR = 2026;
+/** The latest year the tables here are for. */
+export const US_PAYROLL_TABLE_YEAR = 2027;
 
-// --- federal: Publication 15-T (2026), Worksheet 1A ------------------------------
+/** All calendar years with full withholding tables held here. */
+export const US_PAYROLL_TABLE_YEARS: readonly number[] = [2026, 2027];
+
+type UsPayrollTableYear = 2026 | 2027;
+
+function tableYearFor(year: number): UsPayrollTableYear {
+  return year <= 2026 ? 2026 : 2027;
+}
+
+// --- federal: Publication 15-T (2026 and 2027), Worksheet 1A -------------------
 
 /** [at least, tentative amount, rate]: annual dollars. */
 type Bracket = readonly [number, number, number];
 
-/** 2026 annual percentage method tables, STANDARD withholding rate schedules. */
-const FEDERAL_STANDARD: Record<UsFilingStatus, readonly Bracket[]> = {
-  married: [
-    [0, 0, 0],
-    [19_300, 0, 0.1],
-    [44_100, 2_480, 0.12],
-    [120_100, 11_600, 0.22],
-    [230_700, 35_932, 0.24],
-    [422_850, 82_048, 0.32],
-    [531_750, 116_896, 0.35],
-    [788_000, 206_583.5, 0.37],
-  ],
-  single: [
-    [0, 0, 0],
-    [7_500, 0, 0.1],
-    [19_900, 1_240, 0.12],
-    [57_900, 5_800, 0.22],
-    [113_200, 17_966, 0.24],
-    [209_275, 41_024, 0.32],
-    [263_725, 58_448, 0.35],
-    [648_100, 192_979.25, 0.37],
-  ],
-  head: [
-    [0, 0, 0],
-    [15_550, 0, 0.1],
-    [33_250, 1_770, 0.12],
-    [83_000, 7_740, 0.22],
-    [121_250, 16_155, 0.24],
-    [217_300, 39_207, 0.32],
-    [271_750, 56_631, 0.35],
-    [656_150, 191_171, 0.37],
-  ],
+/** Annual percentage method tables, STANDARD withholding rate schedules, by year. */
+const FEDERAL_STANDARD_BY_YEAR: Readonly<Record<UsPayrollTableYear, Readonly<Record<UsFilingStatus, readonly Bracket[]>>>> = {
+  2026: {
+    married: [
+      [0, 0, 0],
+      [19_300, 0, 0.1],
+      [44_100, 2_480, 0.12],
+      [120_100, 11_600, 0.22],
+      [230_700, 35_932, 0.24],
+      [422_850, 82_048, 0.32],
+      [531_750, 116_896, 0.35],
+      [788_000, 206_583.5, 0.37],
+    ],
+    single: [
+      [0, 0, 0],
+      [7_500, 0, 0.1],
+      [19_900, 1_240, 0.12],
+      [57_900, 5_800, 0.22],
+      [113_200, 17_966, 0.24],
+      [209_275, 41_024, 0.32],
+      [263_725, 58_448, 0.35],
+      [648_100, 192_979.25, 0.37],
+    ],
+    head: [
+      [0, 0, 0],
+      [15_550, 0, 0.1],
+      [33_250, 1_770, 0.12],
+      [83_000, 7_740, 0.22],
+      [121_250, 16_155, 0.24],
+      [217_300, 39_207, 0.32],
+      [271_750, 56_631, 0.35],
+      [656_150, 191_171, 0.37],
+    ],
+  },
+  // IRS Publication 15-T (2027), page 12 (Rev. Proc. 2026-35).
+  2027: {
+    married: [
+      [0, 0, 0],
+      [20_300, 0, 0.1],
+      [45_900, 2_560, 0.12],
+      [124_350, 11_974, 0.22],
+      [238_550, 37_098, 0.24],
+      [436_950, 84_714, 0.32],
+      [549_400, 120_698, 0.35],
+      [813_950, 213_290.5, 0.37],
+    ],
+    single: [
+      [0, 0, 0],
+      [8_000, 0, 0.1],
+      [20_800, 1_280, 0.12],
+      [60_025, 5_987, 0.22],
+      [117_125, 18_549, 0.24],
+      [216_325, 42_357, 0.32],
+      [272_550, 60_349, 0.35],
+      [669_375, 199_237.75, 0.37],
+    ],
+    head: [
+      [0, 0, 0],
+      [16_325, 0, 0.1],
+      [34_575, 1_825, 0.12],
+      [85_975, 7_993, 0.22],
+      [125_425, 16_672, 0.24],
+      [224_625, 40_480, 0.32],
+      [280_875, 58_480, 0.35],
+      [677_675, 197_360, 0.37],
+    ],
+  },
 };
 
-/** 2026 annual tables, Form W-4 Step 2 checkbox withholding rate schedules. */
-const FEDERAL_STEP2: Record<UsFilingStatus, readonly Bracket[]> = {
-  married: [
-    [0, 0, 0],
-    [16_100, 0, 0.1],
-    [28_500, 1_240, 0.12],
-    [66_500, 5_800, 0.22],
-    [121_800, 17_966, 0.24],
-    [217_875, 41_024, 0.32],
-    [272_325, 58_448, 0.35],
-    [400_450, 103_291.75, 0.37],
-  ],
-  single: [
-    [0, 0, 0],
-    [8_050, 0, 0.1],
-    [14_250, 620, 0.12],
-    [33_250, 2_900, 0.22],
-    [60_900, 8_983, 0.24],
-    [108_938, 20_512, 0.32],
-    [136_163, 29_224, 0.35],
-    [328_350, 96_489.63, 0.37],
-  ],
-  head: [
-    [0, 0, 0],
-    [12_075, 0, 0.1],
-    [20_925, 885, 0.12],
-    [45_800, 3_870, 0.22],
-    [64_925, 8_077.5, 0.24],
-    [112_950, 19_603.5, 0.32],
-    [140_175, 28_315.5, 0.35],
-    [332_375, 95_585.5, 0.37],
-  ],
+/** Annual tables, Form W-4 Step 2 checkbox withholding rate schedules, by year. */
+const FEDERAL_STEP2_BY_YEAR: Readonly<Record<UsPayrollTableYear, Readonly<Record<UsFilingStatus, readonly Bracket[]>>>> = {
+  2026: {
+    married: [
+      [0, 0, 0],
+      [16_100, 0, 0.1],
+      [28_500, 1_240, 0.12],
+      [66_500, 5_800, 0.22],
+      [121_800, 17_966, 0.24],
+      [217_875, 41_024, 0.32],
+      [272_325, 58_448, 0.35],
+      [400_450, 103_291.75, 0.37],
+    ],
+    single: [
+      [0, 0, 0],
+      [8_050, 0, 0.1],
+      [14_250, 620, 0.12],
+      [33_250, 2_900, 0.22],
+      [60_900, 8_983, 0.24],
+      [108_938, 20_512, 0.32],
+      [136_163, 29_224, 0.35],
+      [328_350, 96_489.63, 0.37],
+    ],
+    head: [
+      [0, 0, 0],
+      [12_075, 0, 0.1],
+      [20_925, 885, 0.12],
+      [45_800, 3_870, 0.22],
+      [64_925, 8_077.5, 0.24],
+      [112_950, 19_603.5, 0.32],
+      [140_175, 28_315.5, 0.35],
+      [332_375, 95_585.5, 0.37],
+    ],
+  },
+  // IRS Publication 15-T (2027), page 12 (Rev. Proc. 2026-35).
+  2027: {
+    married: [
+      [0, 0, 0],
+      [16_600, 0, 0.1],
+      [29_400, 1_280, 0.12],
+      [68_625, 5_987, 0.22],
+      [125_725, 18_549, 0.24],
+      [224_925, 42_357, 0.32],
+      [281_150, 60_349, 0.35],
+      [413_425, 106_645.25, 0.37],
+    ],
+    single: [
+      [0, 0, 0],
+      [8_300, 0, 0.1],
+      [14_700, 640, 0.12],
+      [34_313, 2_993.5, 0.22],
+      [62_863, 9_274.5, 0.24],
+      [112_463, 21_178.5, 0.32],
+      [140_575, 30_174.5, 0.35],
+      [338_988, 99_618.88, 0.37],
+    ],
+    head: [
+      [0, 0, 0],
+      [12_463, 0, 0.1],
+      [21_588, 912.5, 0.12],
+      [47_288, 3_996.5, 0.22],
+      [67_013, 8_336, 0.24],
+      [116_613, 20_240, 0.32],
+      [144_738, 29_240, 0.35],
+      [343_138, 98_680, 0.37],
+    ],
+  },
 };
 
 /** Tax on an annual amount in dollars, from a table of brackets. */
@@ -255,11 +338,14 @@ function onTable(table: readonly Bracket[], amount: number): number {
 }
 
 /**
- * Federal income tax to withhold from one paycheck: Publication 15-T (2026),
- * Worksheet 1A. `gross` is the paycheck's taxable wages.
+ * Federal income tax to withhold from one paycheck: Publication 15-T (2026 or
+ * 2027), Worksheet 1A. `gross` is the paycheck's taxable wages. Defaults to
+ * 2026 for callers that do not pass a year; pass the pay date's year for that
+ * year's tables.
  */
-export function federalWithholding(gross: Cents, frequency: UsPayFrequency, w4: UsW4): Cents {
+export function federalWithholding(gross: Cents, frequency: UsPayFrequency, w4: UsW4, year: number = 2026): Cents {
   if (w4.exempt === true) return 0;
+  const tableYear = tableYearFor(year);
   const periods = US_PERIODS[frequency];
   const annual = (gross * periods) / 100;
   let adjusted: number;
@@ -267,12 +353,12 @@ export function federalWithholding(gross: Cents, frequency: UsPayFrequency, w4: 
   if (w4.allowances !== undefined) {
     // An older W-4: $4,300 an allowance, the standard schedules, married or single.
     adjusted = Math.max(0, annual - w4.allowances * 4_300);
-    table = FEDERAL_STANDARD[w4.status === "married" ? "married" : "single"];
+    table = FEDERAL_STANDARD_BY_YEAR[tableYear][w4.status === "married" ? "married" : "single"];
   } else {
     const step2 = w4.step2 === true;
     const allowance = step2 ? 0 : w4.status === "married" ? 12_900 : 8_600;
     adjusted = Math.max(0, annual + (w4.otherIncome ?? 0) / 100 - ((w4.deductions ?? 0) / 100 + allowance));
-    table = (step2 ? FEDERAL_STEP2 : FEDERAL_STANDARD)[w4.status];
+    table = (step2 ? FEDERAL_STEP2_BY_YEAR : FEDERAL_STANDARD_BY_YEAR)[tableYear][w4.status];
   }
   const tentative = Math.round((onTable(table, adjusted) / periods) * 100);
   const credits = w4.allowances !== undefined ? 0 : Math.round((w4.dependents ?? 0) / periods);
@@ -281,8 +367,27 @@ export function federalWithholding(gross: Cents, frequency: UsPayFrequency, w4: 
 
 /** The Social Security wage base for a calendar year. */
 export function socialSecurityWageBase(year: number): Cents {
-  const bases: Record<number, Cents> = { 2024: 16_860_000, 2025: 17_610_000, 2026: 18_450_000 };
-  return bases[year] ?? bases[2026] ?? 18_450_000;
+  const bases: Record<number, Cents> = { 2024: 16_860_000, 2025: 17_610_000, 2026: 18_450_000, 2027: 19_230_000 };
+  return bases[year] ?? bases[2027] ?? 19_230_000;
+}
+
+/**
+ * Enacted FUTA credit reduction percentages by state and calendar year (DOL
+ * final determinations; added to the 0.6% standard net FUTA rate).
+ *
+ * California had a final 1.5% credit reduction for 2026 (2.1% effective FUTA
+ * on the first $7,000, reported on 2026 Form 940 Schedule A). New York and the
+ * US Virgin Islands repaid their Title XII advances and have 0% reduction.
+ * 2027 credit reductions are not finalized by DOL until November 10, 2027.
+ */
+export const FUTA_CREDIT_REDUCTION: Readonly<Record<string, Readonly<Record<number, number>>>> = {
+  CA: { 2026: 1.5 },
+};
+
+/** Effective default FUTA rate (in percent) for a state and calendar year. */
+export function futaRateFor(state: string, year: number): number {
+  const reduction = FUTA_CREDIT_REDUCTION[state.toUpperCase()]?.[year] ?? 0;
+  return Math.round((0.6 + reduction) * 1000) / 1000;
 }
 
 const pct = (amount: Cents, percent: number): Cents => Math.round((amount * percent) / 100);
@@ -303,8 +408,10 @@ export interface UsStateRules {
   flatRate?: number;
   /** An unemployment tax withheld from the employee, percent of all wages (no limit). */
   employeeSui?: number;
-  /** The unemployment wage base, per employee per year. */
+  /** The unemployment wage base, per employee per year (latest year when indexed). */
   suiWageBase?: Cents;
+  /** Unemployment wage base by calendar year, where a state indexes it annually. */
+  suiWageBaseByYear?: Readonly<Record<number, Cents>>;
   /** Employee state disability insurance, percent, by year; no wage limit. */
   sdi?: Readonly<Record<number, number>>;
   /** The new employer's unemployment rate, percent, as a starting point. */
@@ -314,85 +421,146 @@ export interface UsStateRules {
 }
 
 export const US_STATE_PAYROLL: Readonly<Record<string, UsStateRules>> = {
-  // EDD 2026: UI and ETT on the first $7,000, 3.4% for a new employer; SDI 1.3% on all wages (1.2% in 2025).
-  CA: { name: "California", income: "ca", suiWageBase: 700_000, sdi: { 2025: 1.2, 2026: 1.3 }, newEmployerRate: 3.4, ett: true },
+  // EDD 2026/2027: UI and ETT on the first $7,000, 3.4% for a new employer;
+  // SDI on all wages: 1.2% in 2025, 1.3% in 2026, 1.4% in 2027.
+  CA: { name: "California", income: "ca", suiWageBase: 700_000, sdi: { 2025: 1.2, 2026: 1.3, 2027: 1.4 }, newEmployerRate: 3.4, ett: true },
   // TWC: the first $9,000 (set by statute); 2.7% for a new employer.
   TX: { name: "Texas", income: "none", suiWageBase: 900_000, newEmployerRate: 2.7 },
   // Florida DOR reemployment tax: the first $7,000; 2.7% for a new employer.
   FL: { name: "Florida", income: "none", suiWageBase: 700_000, newEmployerRate: 2.7 },
-  // NYS-50 (12/25): the 2026 UI wage base is $17,600; a new employer's rate is 4.1% with the
+  // NY DOL: UI wage base is $17,600 in 2026 and $18,600 in 2027; a new employer's rate is 4.1% with the
   // Re-employment Service Fund. Disability (DBL) and Paid Family Leave are withheld: nyEmployeeInsurance.
-  NY: { name: "New York", income: "ny", suiWageBase: 1_760_000, newEmployerRate: 4.1 },
-  // PA Revenue (REV-580): 3.07% of compensation, no allowances. L&I 2026: UC on the first
+  NY: { name: "New York", income: "ny", suiWageBase: 1_860_000, suiWageBaseByYear: { 2026: 1_760_000, 2027: 1_860_000 }, newEmployerRate: 4.1 },
+  // PA Revenue (REV-580): 3.07% of compensation, no allowances. L&I 2026/2027: UC on the first
   // $10,000; 3.822% for a new employer (not in construction); 0.07% withheld from the employee on all wages.
   PA: { name: "Pennsylvania", income: "flat", flatRate: 3.07, suiWageBase: 1_000_000, newEmployerRate: 3.822, employeeSui: 0.07 },
 };
 
-// California, EDD 2026 Method B, annual payroll period (Tables 1-7).
-const CA_LOW_INCOME = { low: 1_889_600, high: 3_779_100 };
-const CA_STANDARD = { low: 570_600, high: 1_141_200 };
-const CA_ESTIMATED_DEDUCTION = 100_000;
-const CA_ALLOWANCE_CREDIT = 16_830;
-const CA_TABLES: Record<UsFilingStatus, readonly Bracket[]> = {
-  single: [
-    [0, 0, 0.011],
-    [11_079, 121.87, 0.022],
-    [26_264, 455.94, 0.044],
-    [41_452, 1_124.21, 0.066],
-    [57_542, 2_186.15, 0.088],
-    [72_724, 3_522.17, 0.1023],
-    [371_479, 34_084.81, 0.1133],
-    [445_771, 42_502.09, 0.1243],
-    [742_953, 79_441.81, 0.1353],
-    [1_000_000, 114_220.27, 0.1463],
-  ],
-  married: [
-    [0, 0, 0.011],
-    [22_158, 243.74, 0.022],
-    [52_528, 911.88, 0.044],
-    [82_904, 2_248.42, 0.066],
-    [115_084, 4_372.3, 0.088],
-    [145_448, 7_044.33, 0.1023],
-    [742_958, 68_169.6, 0.1133],
-    [891_542, 85_004.17, 0.1243],
-    [1_000_000, 98_485.5, 0.1353],
-    [1_485_906, 164_228.58, 0.1463],
-  ],
-  head: [
-    [0, 0, 0.011],
-    [22_173, 243.9, 0.022],
-    [52_530, 911.75, 0.044],
-    [67_716, 1_579.93, 0.066],
-    [83_805, 2_641.8, 0.088],
-    [98_990, 3_978.08, 0.1023],
-    [505_208, 45_534.18, 0.1133],
-    [606_251, 56_982.35, 0.1243],
-    [1_000_000, 105_925.35, 0.1353],
-    [1_010_417, 107_334.77, 0.1463],
-  ],
+interface CaMethodBTables {
+  lowIncome: { low: Cents; high: Cents };
+  standard: { low: Cents; high: Cents };
+  estimatedDeduction: Cents;
+  allowanceCredit: Cents;
+  tables: Readonly<Record<UsFilingStatus, readonly Bracket[]>>;
+}
+
+// California, EDD Method B, annual payroll period (Tables 1-7), by year.
+const CA_METHOD_B: Readonly<Record<UsPayrollTableYear, CaMethodBTables>> = {
+  2026: {
+    lowIncome: { low: 1_889_600, high: 3_779_100 },
+    standard: { low: 570_600, high: 1_141_200 },
+    estimatedDeduction: 100_000,
+    allowanceCredit: 16_830,
+    tables: {
+      single: [
+        [0, 0, 0.011],
+        [11_079, 121.87, 0.022],
+        [26_264, 455.94, 0.044],
+        [41_452, 1_124.21, 0.066],
+        [57_542, 2_186.15, 0.088],
+        [72_724, 3_522.17, 0.1023],
+        [371_479, 34_084.81, 0.1133],
+        [445_771, 42_502.09, 0.1243],
+        [742_953, 79_441.81, 0.1353],
+        [1_000_000, 114_220.27, 0.1463],
+      ],
+      married: [
+        [0, 0, 0.011],
+        [22_158, 243.74, 0.022],
+        [52_528, 911.88, 0.044],
+        [82_904, 2_248.42, 0.066],
+        [115_084, 4_372.3, 0.088],
+        [145_448, 7_044.33, 0.1023],
+        [742_958, 68_169.6, 0.1133],
+        [891_542, 85_004.17, 0.1243],
+        [1_000_000, 98_485.5, 0.1353],
+        [1_485_906, 164_228.58, 0.1463],
+      ],
+      head: [
+        [0, 0, 0.011],
+        [22_173, 243.9, 0.022],
+        [52_530, 911.75, 0.044],
+        [67_716, 1_579.93, 0.066],
+        [83_805, 2_641.8, 0.088],
+        [98_990, 3_978.08, 0.1023],
+        [505_208, 45_534.18, 0.1133],
+        [606_251, 56_982.35, 0.1243],
+        [1_000_000, 105_925.35, 0.1353],
+        [1_010_417, 107_334.77, 0.1463],
+      ],
+    },
+  },
+  // EDD 2027 Withholding Schedules - Method B (Tables 1-7, pages 5-7).
+  2027: {
+    lowIncome: { low: 1_952_800, high: 3_905_600 },
+    standard: { low: 590_000, high: 1_180_000 },
+    estimatedDeduction: 100_000,
+    allowanceCredit: 17_380,
+    tables: {
+      single: [
+        [0, 0, 0.011],
+        [11_456, 126.02, 0.022],
+        [27_157, 471.44, 0.044],
+        [42_861, 1_162.42, 0.066],
+        [59_498, 2_260.46, 0.088],
+        [75_197, 3_641.97, 0.1023],
+        [384_109, 35_243.67, 0.1133],
+        [460_927, 43_947.15, 0.1243],
+        [768_213, 82_142.8, 0.1353],
+        [1_000_000, 113_503.58, 0.1463],
+      ],
+      married: [
+        [0, 0, 0.011],
+        [22_912, 252.03, 0.022],
+        [54_314, 942.87, 0.044],
+        [85_722, 2_324.82, 0.066],
+        [118_996, 4_520.9, 0.088],
+        [150_394, 7_283.92, 0.1023],
+        [768_218, 70_487.32, 0.1133],
+        [921_854, 87_894.28, 0.1243],
+        [1_000_000, 97_607.83, 0.1353],
+        [1_536_426, 170_186.27, 0.1463],
+      ],
+      head: [
+        [0, 0, 0.011],
+        [22_927, 252.2, 0.022],
+        [54_316, 942.76, 0.044],
+        [70_018, 1_633.65, 0.066],
+        [86_654, 2_731.63, 0.088],
+        [102_356, 4_113.41, 0.1023],
+        [522_385, 47_082.38, 0.1133],
+        [626_864, 58_919.85, 0.1243],
+        [1_000_000, 105_300.65, 0.1353],
+        [1_034_000, 109_900.85, 0.1463],
+      ],
+    },
+  },
 };
 
 /**
- * California income tax to withhold from one paycheck: EDD's 2026 Method B,
- * worked on the year's wages and divided back to the paycheck.
+ * California income tax to withhold from one paycheck: EDD's 2026 or 2027
+ * Method B, worked on the year's wages and divided back to the paycheck.
+ * Defaults to 2026 for callers that do not pass a year.
  */
-export function californiaWithholding(gross: Cents, frequency: UsPayFrequency, de4: CaDe4): Cents {
+export function californiaWithholding(gross: Cents, frequency: UsPayFrequency, de4: CaDe4, year: number = 2026): Cents {
   if (de4.exempt === true) return 0;
+  const ca = CA_METHOD_B[tableYearFor(year)];
   const periods = US_PERIODS[frequency];
   const annual = gross * periods;
   // Married with two or more allowances, or head of household, takes the higher amounts.
   const high = de4.status === "head" || (de4.status === "married" && de4.allowances >= 2);
-  if (annual <= (high ? CA_LOW_INCOME.high : CA_LOW_INCOME.low)) return de4.extra ?? 0;
-  const wages = annual - (de4.estimated ?? 0) * CA_ESTIMATED_DEDUCTION;
-  const taxable = Math.max(0, wages - (high ? CA_STANDARD.high : CA_STANDARD.low)) / 100;
-  const tax = Math.round(onTable(CA_TABLES[de4.status], taxable) * 100);
-  const yearly = Math.max(0, tax - de4.allowances * CA_ALLOWANCE_CREDIT);
+  if (annual <= (high ? ca.lowIncome.high : ca.lowIncome.low)) return de4.extra ?? 0;
+  const wages = annual - (de4.estimated ?? 0) * ca.estimatedDeduction;
+  const taxable = Math.max(0, wages - (high ? ca.standard.high : ca.standard.low)) / 100;
+  const tax = Math.round(onTable(ca.tables[de4.status], taxable) * 100);
+  const yearly = Math.max(0, tax - de4.allowances * ca.allowanceCredit);
   return Math.round(yearly / periods) + (de4.extra ?? 0);
 }
 
-// New York, NYS-50-T-NYS and NYS-50-T-NYC (1/26), Method II, exact calculation:
-// the deduction and exemption allowances (tables B and C) come off the
-// paycheck's wages, then the payroll period's table. [at least, rate, plus].
+// New York, NYS-50-T-NYS (1/26 and 1/27) and NYS-50-T-NYC (1/26 and 1/27,
+// unchanged for 2027), Method II, exact calculation: the deduction and
+// exemption allowances (tables B and C) come off the paycheck's wages, then
+// the payroll period's table. [at least, rate, plus].
 type PeriodRow = readonly [number, number, number];
 
 const NY_DEDUCTION: Record<"single" | "married", Record<UsPayFrequency, number>> = {
@@ -405,18 +573,36 @@ const NYC_DEDUCTION: Record<"single" | "married", Record<UsPayFrequency, number>
 };
 const NY_EXEMPTION: Record<UsPayFrequency, number> = { weekly: 19.25, biweekly: 38.5, semimonthly: 41.65, monthly: 83.3 };
 
-const NY_TABLES: Record<"single" | "married", Record<UsPayFrequency, readonly PeriodRow[]>> = {
-  single: {
-    weekly: [[0, 0.039, 0], [163, 0.044, 6.38], [225, 0.0515, 9.08], [267, 0.054, 11.27], [1_551, 0.059, 80.58], [1_862, 0.0703, 98.9], [2_070, 0.0753, 113.58], [3_032, 0.064, 186.02], [4_142, 0.1144, 257.1], [5_104, 0.0735, 367.13]],
-    biweekly: [[0, 0.039, 0], [327, 0.044, 12.77], [450, 0.0515, 18.15], [535, 0.054, 22.54], [3_102, 0.059, 161.15], [3_723, 0.0703, 197.81], [4_140, 0.0753, 227.15], [6_063, 0.064, 372.04], [8_285, 0.1144, 514.19], [10_208, 0.0735, 734.27]],
-    semimonthly: [[0, 0.039, 0], [354, 0.044, 13.83], [488, 0.0515, 19.67], [579, 0.054, 24.42], [3_360, 0.059, 174.58], [4_033, 0.0703, 214.29], [4_485, 0.0753, 246.08], [6_569, 0.064, 403.04], [8_975, 0.1144, 557.04], [11_058, 0.0735, 795.46]],
-    monthly: [[0, 0.039, 0], [708, 0.044, 27.67], [975, 0.0515, 39.33], [1_158, 0.054, 48.83], [6_721, 0.059, 349.17], [8_067, 0.0703, 428.58], [8_971, 0.0753, 492.17], [13_138, 0.064, 806.08], [17_950, 0.1144, 1_114.08], [22_117, 0.0735, 1_590.92]],
+const NY_TABLES_BY_YEAR: Readonly<Record<UsPayrollTableYear, Readonly<Record<"single" | "married", Readonly<Record<UsPayFrequency, readonly PeriodRow[]>>>>>> = {
+  // NYS-50-T-NYS (1/26), pages 17 and 19.
+  2026: {
+    single: {
+      weekly: [[0, 0.039, 0], [163, 0.044, 6.38], [225, 0.0515, 9.08], [267, 0.054, 11.27], [1_551, 0.059, 80.58], [1_862, 0.0703, 98.9], [2_070, 0.0753, 113.58], [3_032, 0.064, 186.02], [4_142, 0.1144, 257.1], [5_104, 0.0735, 367.13]],
+      biweekly: [[0, 0.039, 0], [327, 0.044, 12.77], [450, 0.0515, 18.15], [535, 0.054, 22.54], [3_102, 0.059, 161.15], [3_723, 0.0703, 197.81], [4_140, 0.0753, 227.15], [6_063, 0.064, 372.04], [8_285, 0.1144, 514.19], [10_208, 0.0735, 734.27]],
+      semimonthly: [[0, 0.039, 0], [354, 0.044, 13.83], [488, 0.0515, 19.67], [579, 0.054, 24.42], [3_360, 0.059, 174.58], [4_033, 0.0703, 214.29], [4_485, 0.0753, 246.08], [6_569, 0.064, 403.04], [8_975, 0.1144, 557.04], [11_058, 0.0735, 795.46]],
+      monthly: [[0, 0.039, 0], [708, 0.044, 27.67], [975, 0.0515, 39.33], [1_158, 0.054, 48.83], [6_721, 0.059, 349.17], [8_067, 0.0703, 428.58], [8_971, 0.0753, 492.17], [13_138, 0.064, 806.08], [17_950, 0.1144, 1_114.08], [22_117, 0.0735, 1_590.92]],
+    },
+    married: {
+      weekly: [[0, 0.039, 0], [163, 0.044, 6.38], [225, 0.0515, 9.08], [267, 0.054, 11.27], [1_551, 0.059, 80.58], [1_862, 0.0657, 98.9], [2_070, 0.0707, 112.6], [3_032, 0.0801, 180.54], [4_068, 0.064, 263.62], [6_215, 0.1349, 401.04], [7_177, 0.0735, 530.77], [20_722, 0.0765, 1_526.33]],
+      biweekly: [[0, 0.039, 0], [327, 0.044, 12.77], [450, 0.0515, 18.15], [535, 0.054, 22.54], [3_102, 0.059, 161.15], [3_723, 0.0657, 197.81], [4_140, 0.0707, 225.19], [6_063, 0.0801, 361.08], [8_137, 0.064, 527.23], [12_431, 0.1349, 802.08], [14_354, 0.0735, 1_061.54], [41_444, 0.0765, 3_052.65]],
+      semimonthly: [[0, 0.039, 0], [354, 0.044, 13.83], [488, 0.0515, 19.67], [579, 0.054, 24.42], [3_360, 0.059, 174.58], [4_033, 0.0657, 214.29], [4_485, 0.0707, 243.96], [6_569, 0.0801, 391.17], [8_815, 0.064, 571.17], [13_467, 0.1349, 868.92], [15_550, 0.0735, 1_150], [44_898, 0.0765, 3_307.04]],
+      monthly: [[0, 0.039, 0], [708, 0.044, 27.67], [975, 0.0515, 39.33], [1_158, 0.054, 48.83], [6_721, 0.059, 349.17], [8_067, 0.0657, 428.58], [8_971, 0.0707, 487.92], [13_138, 0.0801, 782.33], [17_629, 0.064, 1_142.33], [26_933, 0.1349, 1_737.83], [31_100, 0.0735, 2_300], [89_796, 0.0765, 6_614.08]],
+    },
   },
-  married: {
-    weekly: [[0, 0.039, 0], [163, 0.044, 6.38], [225, 0.0515, 9.08], [267, 0.054, 11.27], [1_551, 0.059, 80.58], [1_862, 0.0657, 98.9], [2_070, 0.0707, 112.6], [3_032, 0.0801, 180.54], [4_068, 0.064, 263.62], [6_215, 0.1349, 401.04], [7_177, 0.0735, 530.77], [20_722, 0.0765, 1_526.33]],
-    biweekly: [[0, 0.039, 0], [327, 0.044, 12.77], [450, 0.0515, 18.15], [535, 0.054, 22.54], [3_102, 0.059, 161.15], [3_723, 0.0657, 197.81], [4_140, 0.0707, 225.19], [6_063, 0.0801, 361.08], [8_137, 0.064, 527.23], [12_431, 0.1349, 802.08], [14_354, 0.0735, 1_061.54], [41_444, 0.0765, 3_052.65]],
-    semimonthly: [[0, 0.039, 0], [354, 0.044, 13.83], [488, 0.0515, 19.67], [579, 0.054, 24.42], [3_360, 0.059, 174.58], [4_033, 0.0657, 214.29], [4_485, 0.0707, 243.96], [6_569, 0.0801, 391.17], [8_815, 0.064, 571.17], [13_467, 0.1349, 868.92], [15_550, 0.0735, 1_150], [44_898, 0.0765, 3_307.04]],
-    monthly: [[0, 0.039, 0], [708, 0.044, 27.67], [975, 0.0515, 39.33], [1_158, 0.054, 48.83], [6_721, 0.059, 349.17], [8_067, 0.0657, 428.58], [8_971, 0.0707, 487.92], [13_138, 0.0801, 782.33], [17_629, 0.064, 1_142.33], [26_933, 0.1349, 1_737.83], [31_100, 0.0735, 2_300], [89_796, 0.0765, 6_614.08]],
+  // NYS-50-T-NYS (1/27), Phase 2 rate reductions under Ch. 59 of the Laws of 2025 (Part A).
+  2027: {
+    single: {
+      weekly: [[0, 0.038, 0], [163, 0.043, 6.21], [225, 0.0505, 8.87], [267, 0.053, 11], [1_551, 0.058, 79.02], [1_862, 0.0694, 97.04], [2_070, 0.0744, 111.52], [3_032, 0.063, 183.02], [4_142, 0.1187, 252.98], [5_104, 0.0735, 367.13]],
+      biweekly: [[0, 0.038, 0], [327, 0.043, 12.42], [450, 0.0505, 17.73], [535, 0.053, 22], [3_102, 0.058, 158.04], [3_723, 0.0694, 194.08], [4_140, 0.0744, 223.04], [6_063, 0.063, 366.04], [8_285, 0.1187, 505.96], [10_208, 0.0735, 734.27]],
+      semimonthly: [[0, 0.038, 0], [354, 0.043, 13.46], [488, 0.0505, 19.21], [579, 0.053, 23.83], [3_360, 0.058, 171.21], [4_033, 0.0694, 210.25], [4_485, 0.0744, 241.63], [6_569, 0.063, 396.54], [8_975, 0.1187, 548.13], [11_058, 0.0735, 795.46]],
+      monthly: [[0, 0.038, 0], [708, 0.043, 26.92], [975, 0.0505, 38.42], [1_158, 0.053, 47.67], [6_721, 0.058, 342.42], [8_067, 0.0694, 420.5], [8_971, 0.0744, 483.25], [13_138, 0.063, 793.08], [17_950, 0.1187, 1_096.25], [22_117, 0.0735, 1_590.92]],
+    },
+    married: {
+      weekly: [[0, 0.038, 0], [163, 0.043, 6.21], [225, 0.0505, 8.87], [267, 0.053, 11], [1_551, 0.058, 79.02], [1_862, 0.0647, 97.04], [2_070, 0.0697, 110.54], [3_032, 0.0792, 177.52], [4_068, 0.063, 259.56], [6_215, 0.1414, 394.83], [7_177, 0.0735, 530.75], [20_722, 0.0765, 1_526.33]],
+      biweekly: [[0, 0.038, 0], [327, 0.043, 12.42], [450, 0.0505, 17.73], [535, 0.053, 22], [3_102, 0.058, 158.04], [3_723, 0.0647, 194.08], [4_140, 0.0697, 221.08], [6_063, 0.0792, 355.04], [8_137, 0.063, 519.12], [12_431, 0.1414, 789.65], [14_354, 0.0735, 1_061.5], [41_444, 0.0765, 3_052.65]],
+      semimonthly: [[0, 0.038, 0], [354, 0.043, 13.46], [488, 0.0505, 19.21], [579, 0.053, 23.83], [3_360, 0.058, 171.21], [4_033, 0.0647, 210.25], [4_485, 0.0697, 239.5], [6_569, 0.0792, 384.63], [8_815, 0.063, 562.38], [13_467, 0.1414, 855.46], [15_550, 0.0735, 1_149.96], [44_898, 0.0765, 3_307.04]],
+      monthly: [[0, 0.038, 0], [708, 0.043, 26.92], [975, 0.0505, 38.42], [1_158, 0.053, 47.67], [6_721, 0.058, 342.42], [8_067, 0.0647, 420.5], [8_971, 0.0697, 479], [13_138, 0.0792, 769.25], [17_629, 0.063, 1_124.75], [26_933, 0.1414, 1_710.92], [31_100, 0.0735, 2_299.92], [89_796, 0.0765, 6_614.08]],
+    },
   },
 };
 
@@ -437,9 +623,10 @@ function onPeriodTable(table: readonly PeriodRow[], net: number): Cents {
 
 /**
  * New York State income tax to withhold from one paycheck: NYS-50-T-NYS
- * (1/26), Method II, and Method III above its tables' top line.
+ * (1/26 or 1/27), Method II, and Method III above its tables' top line.
+ * Defaults to 2026 for callers that do not pass a year.
  */
-export function newYorkWithholding(gross: Cents, frequency: UsPayFrequency, it2104: NyIt2104): Cents {
+export function newYorkWithholding(gross: Cents, frequency: UsPayFrequency, it2104: NyIt2104, year: number = 2026): Cents {
   if (it2104.exempt === true) return 0;
   const net = Math.round((gross / 100 - NY_DEDUCTION[it2104.status][frequency] - it2104.allowances * NY_EXEMPTION[frequency]) * 100) / 100;
   // Method III, top income: a year's net wages from $1,077,550 ($2,155,350 married)
@@ -450,13 +637,13 @@ export function newYorkWithholding(gross: Cents, frequency: UsPayFrequency, it21
     const rate = annual >= 25_000_000 ? 0.117 : annual >= 5_000_000 ? 0.111 : 0.1045;
     return Math.round((annual * rate * 100) / US_PERIODS[frequency]) + (it2104.extra ?? 0);
   }
-  return onPeriodTable(NY_TABLES[it2104.status][frequency], net) + (it2104.extra ?? 0);
+  return onPeriodTable(NY_TABLES_BY_YEAR[tableYearFor(year)][it2104.status][frequency], net) + (it2104.extra ?? 0);
 }
 
-/** Where Method III begins: NYS-50-T-NYS (1/26), page 22. */
+/** Where Method III begins: NYS-50-T-NYS (1/26 and 1/27). */
 const NY_TOP: Record<"single" | "married", { from: number }> = { single: { from: 1_077_550 }, married: { from: 2_155_350 } };
 
-/** New York City income tax to withhold from a city resident's paycheck: NYS-50-T-NYC (1/26), Method II. */
+/** New York City income tax to withhold from a city resident's paycheck: NYS-50-T-NYC (1/26 and 1/27), Method II. */
 export function newYorkCityWithholding(gross: Cents, frequency: UsPayFrequency, it2104: NyIt2104): Cents {
   if (it2104.nyc !== true || it2104.exempt === true) return 0;
   const allowances = it2104.nycAllowances ?? it2104.allowances;
@@ -464,18 +651,27 @@ export function newYorkCityWithholding(gross: Cents, frequency: UsPayFrequency, 
   return onPeriodTable(NYC_TABLES[frequency], Math.round(net * 100) / 100) + (it2104.nycExtra ?? 0);
 }
 
-/** New York's 2026 Paid Family Leave: 0.432% of wages, at most $411.91 in the year (WCB). */
-const NY_PFL = { rate: 0.432, most: 41_191 };
+/**
+ * New York's Paid Family Leave by year (WCB):
+ * - 2026: 0.432% of wages, at most $411.91 in the year.
+ * - 2027: 0.452% of wages, at most $451.81 in the year.
+ */
+const NY_PFL_BY_YEAR: Readonly<Record<UsPayrollTableYear, { rate: number; most: Cents }>> = {
+  2026: { rate: 0.432, most: 41_191 },
+  2027: { rate: 0.452, most: 45_181 },
+};
 
 /**
  * What New York's employee insurance takes from a paycheck: disability (DBL),
  * 0.5% of wages up to $0.60 a week, and Paid Family Leave up to the year's most.
+ * Defaults to 2026 for callers that do not pass a year.
  */
-export function nyEmployeeInsurance(gross: Cents, frequency: UsPayFrequency, before: Cents): Cents {
+export function nyEmployeeInsurance(gross: Cents, frequency: UsPayFrequency, before: Cents, year: number = 2026): Cents {
+  const pflRule = NY_PFL_BY_YEAR[tableYearFor(year)];
   const weeks = 52 / US_PERIODS[frequency];
   const dbl = Math.min(pct(gross, 0.5), Math.round(60 * weeks));
-  const pflBefore = Math.min(NY_PFL.most, pct(before, NY_PFL.rate));
-  const pfl = Math.max(0, Math.min(pct(gross, NY_PFL.rate), NY_PFL.most - pflBefore));
+  const pflBefore = Math.min(pflRule.most, pct(before, pflRule.rate));
+  const pfl = Math.max(0, Math.min(pct(gross, pflRule.rate), pflRule.most - pflBefore));
   return dbl + pfl;
 }
 
@@ -494,12 +690,13 @@ export function employeeState(employee: UsEmployee, employer: UsEmployer): strin
   return (employee.state ?? employer.state).toUpperCase();
 }
 
-/** The unemployment wage base used for a state: the employer's figure where given. */
-export function suiWageBase(state: string, employer: UsEmployer): Cents | undefined {
+/** The unemployment wage base used for a state and year: the employer's figure where given. */
+export function suiWageBase(state: string, employer: UsEmployer, year: number = US_PAYROLL_TABLE_YEAR): Cents | undefined {
   // The figure the employer gives is for its own state; an employee working
   // in another state is taxed on that state's base.
   const own = employer.state.toUpperCase() === state.toUpperCase() ? employer.suiWageBase : undefined;
-  return own ?? US_STATE_PAYROLL[state.toUpperCase()]?.suiWageBase;
+  const rules = US_STATE_PAYROLL[state.toUpperCase()];
+  return own ?? rules?.suiWageBaseByYear?.[year] ?? rules?.suiWageBase;
 }
 
 /** Whether a state's income tax withholding is worked out here. */
@@ -574,13 +771,13 @@ export function usPayLine(
   // tax has to come out of the pay, and the extra only as far as there is pay.
   const asked = { federal: 0, state: 0, local: 0 };
   const plain = <T extends { extra?: Cents }>(form: T): T => ({ ...form, extra: 0 });
-  const federalWorked = federalWithholding(gross, employee.payFrequency, plain(employee.w4));
+  const federalWorked = federalWithholding(gross, employee.payFrequency, plain(employee.w4), year);
   if (employee.w4.exempt !== true) asked.federal = employee.w4.extra ?? 0;
   let stateWorked = 0;
   let localWorked = 0;
   if (rules?.income === "ny") {
     const form: NyIt2104 = employee.it2104 ?? { status: employee.w4.status === "married" ? "married" : "single", allowances: 0 };
-    stateWorked = newYorkWithholding(gross, employee.payFrequency, plain(form));
+    stateWorked = newYorkWithholding(gross, employee.payFrequency, plain(form), year);
     localWorked = newYorkCityWithholding(gross, employee.payFrequency, { ...form, nycExtra: 0 });
     if (form.exempt !== true) {
       asked.state = form.extra ?? 0;
@@ -590,14 +787,14 @@ export function usPayLine(
   if (rules?.income === "flat") stateWorked = pct(gross, rules.flatRate ?? 0);
   if (rules?.income === "ca") {
     const form = employee.de4 ?? NO_DE4;
-    stateWorked = californiaWithholding(gross, employee.payFrequency, plain(form));
+    stateWorked = californiaWithholding(gross, employee.payFrequency, plain(form), year);
     if (form.exempt !== true) asked.state = form.extra ?? 0;
   }
   const sdiRate = rules?.sdi?.[year] ?? (rules?.sdi !== undefined ? rules.sdi[US_PAYROLL_TABLE_YEAR] ?? 0 : 0);
   const stateOther =
     pct(gross, sdiRate) +
     pct(gross, rules?.employeeSui ?? 0) +
-    (rules?.income === "ny" ? nyEmployeeInsurance(gross, employee.payFrequency, before) : 0);
+    (rules?.income === "ny" ? nyEmployeeInsurance(gross, employee.payFrequency, before, year) : 0);
   if (localWorked === 0 && employee.localRate !== undefined) localWorked = pct(gross, employee.localRate);
   // A figure given by hand is the whole of it, extra and all.
   let room = Math.max(
@@ -616,11 +813,11 @@ export function usPayLine(
   const federal = withExtra(entered.federal, federalWorked, asked.federal);
   const stateIncome = withExtra(entered.stateIncome, stateWorked, asked.state);
   const localIncome = withExtra(entered.localIncome, localWorked, asked.local);
-  const base = suiWageBase(state, employer);
+  const base = suiWageBase(state, employer, year);
   const suiWages = base === undefined ? 0 : underLimit(gross, before, base);
   const stateUnemployment = pct(suiWages, employer.state.toUpperCase() === state ? (employer.suiRate ?? rules?.newEmployerRate ?? 0) : (rules?.newEmployerRate ?? 0));
   const stateOtherEmployer = rules?.ett === true ? pct(suiWages, employer.ettRate ?? 0.1) : 0;
-  const futa = pct(underLimit(gross, before, 700_000), employer.futaRate ?? 0.6);
+  const futa = pct(underLimit(gross, before, 700_000), employer.futaRate ?? futaRateFor(state, year));
   const employeeMedicare = medicare + extraMedicare;
   const net = gross - federal - socialSecurity - employeeMedicare - stateIncome - stateOther - localIncome;
   const enteredList = (["federal", "stateIncome", "localIncome"] as const).filter((k) => entered[k] !== undefined);
@@ -645,9 +842,9 @@ export function usPayLine(
   };
 }
 
-/** Whether a pay date's year has its own tables here; another year is worked with 2026's. */
+/** Whether a pay date's year has its own tables here; another year is worked with the nearest held year's. */
 export function usTablesCurrent(payDate: IsoDate): boolean {
-  return Number(payDate.slice(0, 4)) === US_PAYROLL_TABLE_YEAR;
+  return US_PAYROLL_TABLE_YEARS.includes(Number(payDate.slice(0, 4)));
 }
 
 /** The next pay period after the last run's, for a pay frequency. */
