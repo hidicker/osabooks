@@ -3,6 +3,7 @@ import type { IsoDate } from "./dates.js";
 import type { Transaction } from "./types.js";
 import type { Overrides } from "./overrides.js";
 import type { Invoice } from "./invoices.js";
+import { isPosted } from "./invoices.js";
 import { contactKey } from "./contacts.js";
 
 /**
@@ -50,7 +51,8 @@ export function paidTo(
     add(t.date, -t.amount);
   }
   for (const bill of invoices) {
-    if (bill.kind !== "purchase") continue;
+    // A voided bill keeps what was recorded on it, and is out of the books.
+    if (bill.kind !== "purchase" || !isPosted(bill)) continue;
     const theirs = bill.contactId !== undefined && contactId !== undefined ? bill.contactId === contactId : contactKey(bill.contact) === key;
     if (!theirs) continue;
     for (const p of bill.paidOutside ?? []) if (p.writeOff !== true) add(p.date, Math.abs(p.amount));

@@ -44,7 +44,7 @@ export const AU_RENTAL_SCHEDULE: FormDefinition = {
     { id: "sundry", title: "Sundry rental expenses", side: "expense" },
   ],
   rules: [
-    ["gross-rent", /rent|lease|tenant/],
+    ["gross-rent", /\brent(s|al|als)?\b|\bleas(e|es|ing)\b|tenant/],
     ["borrowing", /borrowing|loan establishment|mortgage (registration|fee)|lenders mortgage/],
     ["interest", /interest/],
     ["insurance", /insurance/],
@@ -61,7 +61,7 @@ export const AU_RENTAL_SCHEDULE: FormDefinition = {
     ["pest", /pest/],
     ["legal", /legal|lawyer|solicitor|conveyanc/],
     ["advertising", /advertis|marketing|listing/],
-    ["travel", /travel|vehicle|mileage|motor/],
+    ["travel", /travel|vehicle|mileage|motor|\btaxis?\b/],
     ["stationery", /stationery|phone|telephone|postage|internet/],
   ],
   otherIncome: "other-income",

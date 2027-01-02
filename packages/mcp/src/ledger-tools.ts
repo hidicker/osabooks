@@ -6,12 +6,14 @@ import {
   financialYearOf,
   gstPeriods,
   gstReturnFromPosted,
+  isProfitAndLossType,
   jurisdictionOf,
   plClassForType,
   salesTaxFraction,
   sectionForType,
   setSalesTaxFraction,
   shareholderAccountConfirmed,
+  splitByShare,
   splitManualGst,
 } from "@nzosa/core";
 import type { Account, Cents, IsoDate, Jurisdiction, PostedPart } from "@nzosa/core";
@@ -190,6 +192,28 @@ function isClaimAccount(books: Books, code: string): boolean {
     `\\b(?:loans?|advances?|amounts?|money|funds)\\b.*\\b(?:from|by|owed to|owing to|due to|payable to)\\s+(?:the\\s+|a\\s+)?${who}\\b|` +
       `\\b${who}(?:'s|s'|')?\\s+(?:loans?|advances?|current accounts?)\\b`,
   ).test(name);
+}
+
+/** A bank account: one these books hold lines of, or one the chart says is a bank. */
+function isBankCode(books: Books, code: string): boolean {
+  const type = books.chart.find((a: Account) => a.code === code)?.type ?? "";
+  return /^bank$/i.test(type.trim()) || Object.hasOwn(books.entities.banks ?? {}, code);
+}
+
+/**
+ * What a journal puts on the accounts a person is owed through, and the
+ * expenses it is for, or null when it is not an expense claim.
+ *
+ * What is owed is what the journal credits them, not everything it debits: a
+ * salary journal that leaves part of the pay in a current account owes that
+ * part. Cash lent to the company is a loan, and no expense of anybody's.
+ */
+function claimOf(books: Books, entity: string | undefined, j: HeldJournal): { owed: number; expenses: JournalLine[] } | null {
+  const own = ownLines(books, entity, j);
+  const owed = -own.filter((l) => isClaimAccount(books, codeOf(l.code))).reduce((sum, l) => sum + l.amount, 0);
+  const expenses = own.filter((l) => l.amount > 0 && !isClaimAccount(books, codeOf(l.code)) && !isBankCode(books, codeOf(l.code)));
+  if (owed <= 0 || expenses.length === 0) return null;
+  return { owed: Math.min(owed, expenses.reduce((sum, l) => sum + l.amount, 0)), expenses };
 }
 
 /** What the posted ledger holds for each journal: the entry standing now, or that all of them were reversed. */
@@ -423,7 +447,7 @@ export const LEDGER_TOOLS: Tool[] = [
         (j) =>
           inRange(j.date) &&
           j.reverses === undefined &&
-          ownLines(books, entity, j).some((l) => l.amount < 0 && isClaimAccount(books, codeOf(l.code))),
+          claimOf(books, entity, j) !== null,
       );
       // Cancelled by a reversing journal, or taken back out of the ledger:
       // nothing is owed for it, whenever that was done.
@@ -440,17 +464,19 @@ export const LEDGER_TOOLS: Tool[] = [
         const row = rowOf(j);
         if (row.receipts.length > 0) withReceipt += 1;
         gst += Math.round(Number(row.gstClaimed) * 100);
-        for (const l of ownLines(books, entity, j)) {
+        const claim = claimOf(books, entity, j);
+        if (claim === null) continue;
+        // Shared over its expenses, so the accounts add up to what is owed.
+        const shares = splitByShare(claim.owed, claim.expenses.map((l) => l.amount));
+        claim.expenses.forEach((l, i) => {
           const code = codeOf(l.code);
-          if (l.amount > 0 && !isClaimAccount(books, code)) {
-            const slot = (byAccount[code] ??= { name: nameOf(books, code, l.code), total: 0, claims: 0 });
-            slot.total += l.amount;
-            slot.claims += 1;
-            total += l.amount;
-            const month = j.date.slice(0, 7);
-            byMonth[month] = (byMonth[month] ?? 0) + l.amount;
-          }
-        }
+          const slot = (byAccount[code] ??= { name: nameOf(books, code, l.code), total: 0, claims: 0 });
+          slot.total += shares[i] ?? 0;
+          slot.claims += 1;
+        });
+        total += claim.owed;
+        const month = j.date.slice(0, 7);
+        byMonth[month] = (byMonth[month] ?? 0) + claim.owed;
       }
 
       const claimBills = books.invoices.filter((inv) => inv.claim === true && inRange(inv.issued) && !/^(voided|deleted)$/i.test(inv.status.trim()) && invoiceBelongs(books, inv, entity));
@@ -488,11 +514,11 @@ export const LEDGER_TOOLS: Tool[] = [
           expenseClaimBills: claimBills.length,
         },
         rows: detail
-          ? page.map(rowOf)
-          : page.map((j) => ({ id: j.id, date: j.date, status: status(j, now), total: rowOf(j).total })),
+          ? page.map((j) => ({ ...rowOf(j), owed: money(claimOf(books, entity, j)?.owed ?? 0) }))
+          : page.map((j) => ({ id: j.id, date: j.date, status: status(j, now), total: rowOf(j).total, owed: money(claimOf(books, entity, j)?.owed ?? 0) })),
         ...(offset + limit < listed.length ? { nextCursor: String(offset + limit) } : {}),
         notes: [
-          "Claims are recorded as manual journals credited to the account the company owes the person; totals exclude deleted and reversed ones.",
+          "Claims are recorded as manual journals credited to the account the company owes the person; totals are what each credits that account (owed), and exclude deleted and reversed ones. Money lent to the company in cash is not an expense claim.",
           "Only the accounts in claimAccounts are read. If one is missing, its detail type can be set to a shareholder current account on the chart of accounts.",
           ...unassignedJournals(books, context),
           "openingBalanceOwed is what was owed on the day the books start, from costs before then; it is not in the claim list.",
@@ -507,6 +533,7 @@ export const LEDGER_TOOLS: Tool[] = [
     name: "get_account_balances",
     description:
       "Balances from the posted ledger: the opening balances plus every posted entry up to a date, by account (a trial balance). " +
+      "Income and expenses are the financial year's own; earlier years' are one line, as on the app's trial balance. " +
       "With `account`, also the posted entries on that account in a date range. Debit positive, credit negative.",
     inputSchema: {
       type: "object",
@@ -530,18 +557,29 @@ export const LEDGER_TOOLS: Tool[] = [
       const to = date(args, "to");
       const { limit, offset } = pageArgs(args, context);
 
-      const bal: Record<string, number> = {};
       const ob = books.openingBalances;
+      // Income and expenses start again each year: those of the years before
+      // the one the balances are at the end of are profit already kept.
+      const lastDay = asAt ?? books.posted.reduce((last, e) => (e.date > last ? e.date : last), ob?.asAt ?? "");
+      const country = countryOf(books);
+      const yearFrom = lastDay === "" ? "" : financialYear(financialYearOf(lastDay as IsoDate, country.yearEnd), country.yearEnd).from;
+      const profitCodes = new Set(books.chart.filter((a: Account) => isProfitAndLossType(a.type ?? "")).map((a: Account) => a.code));
+      let earlier = 0;
+      const bal: Record<string, number> = {};
+      const put = (code: string, on: string, cents: number): void => {
+        if (on < yearFrom && profitCodes.has(code)) earlier += cents;
+        else bal[code] = (bal[code] ?? 0) + cents;
+      };
       if (ob && (asAt === undefined || (ob.asAt ?? "") <= asAt)) {
         for (const [code, cents] of Object.entries(ob.accounts ?? {})) {
-          if (owns(books, entity, code)) bal[code] = (bal[code] ?? 0) + (cents as number);
+          if (owns(books, entity, code)) put(code, ob.asAt ?? "", cents as number);
         }
       }
       const onAccount: { date: string; seq: number; amount: number; narration: string; description: string; source: string }[] = [];
       for (const e of books.posted) {
         for (const l of e.lines) {
           if (!ownsPosted(books, entity, l)) continue;
-          if (asAt === undefined || e.date <= asAt) bal[l.accountCode] = (bal[l.accountCode] ?? 0) + l.amount;
+          if (asAt === undefined || e.date <= asAt) put(l.accountCode, e.date, l.amount);
           if (account !== undefined && l.accountCode === account && (from === undefined || e.date >= from) && (to === undefined || e.date <= to)) {
             onAccount.push({ date: e.date, seq: e.seq, amount: l.amount, narration: e.narration ?? "", description: l.description ?? "", source: e.sourceRef ?? e.source ?? "" });
           }
@@ -552,12 +590,14 @@ export const LEDGER_TOOLS: Tool[] = [
         .filter(([, c]) => c !== 0)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([code, c]) => ({ accountCode: code, accountName: nameOf(books, code), balance: money(c) }));
-      const sum = Object.values(bal).reduce((s, c) => s + c, 0);
+      if (earlier !== 0) rows.push({ accountCode: "", accountName: "Profit of earlier years, kept (retained earnings)", balance: money(earlier) });
+      const sum = Object.values(bal).reduce((s, c) => s + c, earlier);
       const page = onAccount.slice(offset, offset + limit);
       return {
         entity: entity ?? null,
         asAt: asAt ?? null,
         openingBalancesAsAt: ob?.asAt ?? null,
+        incomeAndExpensesFrom: yearFrom === "" ? null : yearFrom,
         balances: rows,
         balanced: sum === 0,
         ...(account !== undefined

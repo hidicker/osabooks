@@ -7,6 +7,10 @@ import type { OpeningBalances } from "./balance-sheet.js";
 import type { Prepayment, VehicleUse } from "./year-end-adjustments.js";
 import type { PurchaseOrder } from "./purchase-orders.js";
 import type { CustomerPrepayment } from "./prepayments-received.js";
+import type { FixedAsset } from "./assets.js";
+import type { SalesTaxRate } from "./us-sales-tax.js";
+import type { StockAdjustment } from "./stock.js";
+import type { Tenancy } from "./rent-tracker.js";
 import { splitAccountLabel } from "./chart-codes.js";
 
 /**
@@ -19,6 +23,10 @@ import { splitAccountLabel } from "./chart-codes.js";
  * for an account with no code -- so a change of name alone leaves them right,
  * and a change of code orphaned them: an invoice line posting to a code no
  * account holds, a budget and an opening balance under a key nothing reads.
+ *
+ * The stores have the names the kept books give them, so the books can be
+ * handed over whole. A new store that keeps a code is added here, and is then
+ * carried wherever an account is renamed, merged or given a suffix.
  *
  * Merging adds what both accounts held where an amount is kept by account
  * (opening balances, budgets), because the two are one account from now on.
@@ -36,7 +44,15 @@ export interface PayrollAccountsHeld {
   payRuns?: readonly { lines: readonly { allowances?: readonly WithAccount[] | undefined; reimbursements?: readonly WithAccount[] | undefined; deductions?: readonly WithAccount[] | undefined }[] }[];
 }
 
-export interface CodeKeptStores<P extends PayrollAccountsHeld = PayrollAccountsHeld> {
+/** What somebody said an account is on a tax return, by the account's code. */
+interface SaidByAccount {
+  classes?: Readonly<Record<string, unknown>> | undefined;
+  placements?: Readonly<Record<string, unknown>> | undefined;
+  placementsOfBalances?: Readonly<Record<string, unknown>> | undefined;
+  shares?: Readonly<Record<string, unknown>> | undefined;
+}
+
+export interface CodeKeptStores {
   invoices?: readonly Invoice[] | undefined;
   recurring?: readonly RecurringInvoice[] | undefined;
   items?: readonly Item[] | undefined;
@@ -45,11 +61,24 @@ export interface CodeKeptStores<P extends PayrollAccountsHeld = PayrollAccountsH
   budgets?: Readonly<Record<string, Readonly<Record<string, number>>>> | undefined;
   vehicleUse?: readonly VehicleUse[] | undefined;
   prepayments?: readonly Prepayment[] | undefined;
-  payroll?: P | undefined;
+  payroll?: PayrollAccountsHeld | undefined;
   purchaseOrders?: readonly PurchaseOrder[] | undefined;
   /** Year, then account, then twelve months. */
   monthlyBudgets?: Readonly<Record<string, Readonly<Record<string, readonly number[]>>>> | undefined;
   customerPrepayments?: readonly CustomerPrepayment[] | undefined;
+  assets?: readonly FixedAsset[] | undefined;
+  salesTaxRates?: readonly SalesTaxRate[] | undefined;
+  stockAdjustments?: readonly StockAdjustment[] | undefined;
+  tenancies?: readonly Tenancy[] | undefined;
+  /** Australia's and the United States' payroll: the account each part of a pay run posts to. */
+  auPayroll?: { accounts?: Readonly<Record<string, string | undefined>> | undefined } | undefined;
+  usPayroll?: { accounts?: Readonly<Record<string, string | undefined>> | undefined } | undefined;
+  settings?: { assetExpense?: Readonly<Record<string, string>> | undefined } | undefined;
+  tier4Lines?: Readonly<Record<string, unknown>> | undefined;
+  ir4Returns?: Readonly<Record<string, SaidByAccount>> | undefined;
+  ir7Returns?: Readonly<Record<string, SaidByAccount>> | undefined;
+  ir9Returns?: Readonly<Record<string, SaidByAccount>> | undefined;
+  trustReturns?: Readonly<Record<string, SaidByAccount>> | undefined;
 }
 
 /** The key such stores use for an account: its code, or its name where it has none. */
@@ -62,14 +91,15 @@ export function accountKeyOf(account: { code: string; name: string }): string {
  * Returns the stores changed (others as given) and how many references moved.
  * Never edits what it was given.
  */
-export function recodeElsewhere<P extends PayrollAccountsHeld>(
-  stores: CodeKeptStores<P>,
+export function recodeElsewhere<S extends CodeKeptStores>(
+  given: S,
   from: { code: string; name: string },
   to: { code: string; name: string },
-): { stores: CodeKeptStores<P>; moved: number } {
+): { stores: S; moved: number } {
+  const stores: CodeKeptStores = given;
   const was = accountKeyOf(from);
   const now = accountKeyOf(to);
-  if (was === now || was === "") return { stores, moved: 0 };
+  if (was === now || was === "") return { stores: given, moved: 0 };
   let moved = 0;
   const same = (value: string | undefined): boolean => {
     const text = (value ?? "").trim();
@@ -84,6 +114,11 @@ export function recodeElsewhere<P extends PayrollAccountsHeld>(
     moved += 1;
     return now;
   };
+  /** The fields of one thing that each hold an account's code. */
+  const swapIn = <T extends object, K extends keyof T>(one: T, fields: readonly K[]): T => {
+    const held = fields.filter((f) => typeof one[f] === "string" && same(one[f] as string));
+    return held.length === 0 ? one : { ...one, ...Object.fromEntries(held.map((f) => [f, swap(one[f] as string)])) };
+  };
   const items = <T extends WithAccount>(list: readonly T[] | undefined): T[] | undefined =>
     list?.map((one) => (one.account !== undefined && same(one.account) ? { ...one, account: swap(one.account) } : one));
   const sumInto = (record: Readonly<Record<string, number>>): Record<string, number> => {
@@ -95,7 +130,34 @@ export function recodeElsewhere<P extends PayrollAccountsHeld>(
     return out;
   };
 
-  const out: CodeKeptStores<P> = { ...stores };
+  /** A record with one entry to an account; where both had one, the account moved into keeps its own. */
+  const rekey = <T>(record: Readonly<Record<string, T>>): Record<string, T> => {
+    if (!Object.hasOwn(record, was)) return record;
+    const { [was]: held, ...rest } = record;
+    moved += 1;
+    return (Object.hasOwn(rest, now) ? rest : { ...rest, [now]: held }) as Record<string, T>;
+  };
+  /** US payroll keeps its accounts as a journal line names them ("Wages - 6180"), and a label stays one. */
+  const swapLabel = (value: string): string => {
+    const labelled = value.trim() !== was && to.code.trim() !== "" && same(value);
+    const next = swap(value);
+    return labelled ? `${to.name.trim()} - ${next}` : next;
+  };
+  const roles = (accounts: Readonly<Record<string, string | undefined>>): Record<string, string | undefined> =>
+    Object.fromEntries(Object.entries(accounts).map(([role, code]) => [role, code === undefined ? code : swapLabel(code)]));
+  const returns = <R extends SaidByAccount>(byYear: Readonly<Record<string, R>>): Record<string, R> =>
+    Object.fromEntries(
+      Object.entries(byYear).map(([year, said]) => {
+        const next = { ...said };
+        for (const part of ["classes", "placements", "placementsOfBalances", "shares"] as const) {
+          const held = said[part];
+          if (held !== undefined) next[part] = rekey(held);
+        }
+        return [year, next];
+      }),
+    );
+
+  const out: CodeKeptStores = { ...stores };
   if (stores.invoices !== undefined) {
     out.invoices = stores.invoices.map((invoice) => {
       const touches =
@@ -118,7 +180,7 @@ export function recodeElsewhere<P extends PayrollAccountsHeld>(
     );
   }
   if (stores.items !== undefined) {
-    out.items = stores.items.map((i) => (i.accountCode !== undefined && same(i.accountCode) ? { ...i, accountCode: swap(i.accountCode) } : i));
+    out.items = stores.items.map((i) => swapIn(i, ["accountCode", "purchaseAccountCode", "inventoryAccountCode", "cogsAccountCode"]));
   }
   if (stores.contacts !== undefined) {
     out.contacts = stores.contacts.map((c) =>
@@ -173,11 +235,34 @@ export function recodeElsewhere<P extends PayrollAccountsHeld>(
       p.liabilityAccount !== undefined && same(p.liabilityAccount) ? { ...p, liabilityAccount: swap(p.liabilityAccount) } : p,
     );
   }
+  if (stores.assets !== undefined) {
+    out.assets = stores.assets.map((a) =>
+      swapIn(a, ["assetAccountCode", "accumulatedDepreciationAccountCode", "depreciationAccountCode", "proceedsAccountCode"]),
+    );
+  }
+  if (stores.salesTaxRates !== undefined) out.salesTaxRates = stores.salesTaxRates.map((r) => swapIn(r, ["accountCode"]));
+  if (stores.stockAdjustments !== undefined) out.stockAdjustments = stores.stockAdjustments.map((a) => swapIn(a, ["accountCode"]));
+  if (stores.tenancies !== undefined) {
+    const codes = (list: readonly string[]): string[] => [...new Set(list.map(swap))];
+    out.tenancies = stores.tenancies.map((t) =>
+      t.accounts.some(same) || (t.sources ?? []).some((s) => s.accounts.some(same))
+        ? { ...t, accounts: codes(t.accounts), ...(t.sources !== undefined ? { sources: t.sources.map((s) => ({ ...s, accounts: codes(s.accounts) })) } : {}) }
+        : t,
+    );
+  }
+  if (stores.auPayroll?.accounts !== undefined) out.auPayroll = { ...stores.auPayroll, accounts: roles(stores.auPayroll.accounts) };
+  if (stores.usPayroll?.accounts !== undefined) out.usPayroll = { ...stores.usPayroll, accounts: roles(stores.usPayroll.accounts) };
+  if (stores.settings?.assetExpense !== undefined) {
+    out.settings = { ...stores.settings, assetExpense: roles(stores.settings.assetExpense) as Record<string, string> };
+  }
+  if (stores.tier4Lines !== undefined) out.tier4Lines = rekey(stores.tier4Lines);
+  if (stores.ir4Returns !== undefined) out.ir4Returns = returns(stores.ir4Returns);
+  if (stores.ir7Returns !== undefined) out.ir7Returns = returns(stores.ir7Returns);
+  if (stores.ir9Returns !== undefined) out.ir9Returns = returns(stores.ir9Returns);
+  if (stores.trustReturns !== undefined) out.trustReturns = returns(stores.trustReturns);
   if (stores.payroll !== undefined) {
     const payroll = stores.payroll;
-    const accounts = payroll.accounts === undefined
-      ? undefined
-      : Object.fromEntries(Object.entries(payroll.accounts).map(([role, code]) => [role, code === undefined ? code : swap(code)]));
+    const accounts = payroll.accounts === undefined ? undefined : roles(payroll.accounts);
     out.payroll = {
       ...payroll,
       ...(accounts !== undefined ? { accounts } : {}),
@@ -204,7 +289,7 @@ export function recodeElsewhere<P extends PayrollAccountsHeld>(
             })),
           }
         : {}),
-    } as P;
+    };
   }
-  return { stores: out, moved };
+  return { stores: out as S, moved };
 }

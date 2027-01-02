@@ -9,6 +9,8 @@ import {
   entriesToChange,
   fromPostedJournal,
   migrateJournalsToPosted,
+  recodeElsewhere,
+  recodePosted,
   reverseAndRepost,
   reverseEntries,
 } from "@nzosa/core";
@@ -49,6 +51,26 @@ export function postingAuthor(): string {
   const named = state.who.trim() || currentSession()?.email?.trim() || "";
   if (named !== "") return named;
   return backendKind() === "folder" ? "OsaBooks on this computer (no name set)" : "this browser (no name set)";
+}
+
+/**
+ * Everything kept by an account's code -- documents, products, assets,
+ * budgets, opening balances, payroll, return choices -- and what is posted to
+ * it, carried to the account it now is: renamed, given a suffix or merged. How
+ * many references moved, the posted entries not among them: they are as they
+ * were, and are read on the account (Principle P2).
+ */
+export function carryAccount(
+  ledger: StoredLedger,
+  from: { code: string; name: string },
+  to: { code: string; name: string },
+): { ledger: StoredLedger; moved: number } {
+  const { stores, moved } = recodeElsewhere(ledger, from, to);
+  if (stores.posted === undefined) return { ledger: stores, moved };
+  const posted = recodePosted(stores.posted, from, to, { at: new Date().toISOString(), by: postingAuthor() });
+  if (posted === stores.posted) return { ledger: stores, moved };
+  partChanged("posted");
+  return { ledger: { ...stores, posted }, moved };
 }
 
 export function isPersistedGl(ledger: StoredLedger): boolean {

@@ -211,5 +211,11 @@ export function applyChartPlan(current: readonly Account[], plan: ChartPlan): Ac
 export function notInChartFile(current: readonly Account[], incoming: readonly Account[]): Account[] {
   const codes = new Set(incoming.map((a) => a.code.trim().toLowerCase()).filter((c) => c !== ""));
   const names = new Set(incoming.map((a) => a.name.trim().toLowerCase()));
-  return current.filter((a) => !codes.has(a.code.trim().toLowerCase()) && !names.has(a.name.trim().toLowerCase()));
+  const uncoded = new Set(incoming.filter((a) => a.code.trim() === "").map((a) => a.name.trim().toLowerCase()));
+  return current.filter((a) => {
+    const code = a.code.trim().toLowerCase();
+    const name = a.name.trim().toLowerCase();
+    // Rent at 400 is gone where the file has a Rent at 410: what is coded to 400 stays there.
+    return code === "" ? !names.has(name) : !codes.has(code) && !uncoded.has(name);
+  });
 }

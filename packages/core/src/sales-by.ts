@@ -30,6 +30,21 @@ export interface SalesBy {
   tax: Cents;
 }
 
+/**
+ * Which way a document's lines count: as they are written, a discount taking
+ * off what the others add. A credit note's total is below nothing; where its
+ * lines were written the other way round, they are turned to agree with it.
+ */
+function signOf(invoice: Invoice): 1 | -1 {
+  const lines = invoice.lines.reduce((sum, l) => sum + l.net + l.tax, 0);
+  return lines !== 0 && isCreditNote(invoice) === lines > 0 ? -1 : 1;
+}
+
+/** Units, in the direction of the money: sold where the line adds, given back where it takes off. */
+function unitsOf(quantity: number, net: number): number {
+  return net < 0 ? -Math.abs(quantity) : quantity;
+}
+
 export function salesBy(
   invoices: readonly Invoice[],
   period: { from: IsoDate; to: IsoDate },
@@ -48,11 +63,10 @@ export function salesBy(
   for (const invoice of invoices) {
     if (invoice.kind !== "sales" || !isPosted(invoice)) continue;
     if (invoice.issued < period.from || invoice.issued > period.to) continue;
-    // A credit note gives back: whatever sign its lines were written with.
-    const sign = isCreditNote(invoice) ? -1 : 1;
+    const sign = signOf(invoice);
     if (by === "customer") {
-      const net = invoice.lines.reduce((s, l) => s + Math.abs(l.net), 0) * sign;
-      const tax = invoice.lines.reduce((s, l) => s + Math.abs(l.tax), 0) * sign;
+      const net = invoice.lines.reduce((s, l) => s + l.net, 0) * sign;
+      const tax = invoice.lines.reduce((s, l) => s + l.tax, 0) * sign;
       const name = invoice.contact.trim() || "(no customer)";
       add(contactKey(name), name, 0, net, tax);
       continue;
@@ -61,7 +75,7 @@ export function salesBy(
       if (line.net === 0 && line.tax === 0) continue;
       const named = line.itemCode !== undefined ? (itemName(line.itemCode) ?? line.itemCode) : undefined;
       const name = (named ?? line.description).trim() || "(no description)";
-      add(name.toLowerCase(), name, (line.quantity ?? 0) * sign, Math.abs(line.net) * sign, Math.abs(line.tax) * sign);
+      add(name.toLowerCase(), name, unitsOf(line.quantity ?? 0, line.net * sign), line.net * sign, line.tax * sign);
     }
   }
   const rows = [...groups.values()].filter((r) => r.net !== 0 || r.tax !== 0).sort((a, b) => b.net - a.net || a.name.localeCompare(b.name));
@@ -119,14 +133,14 @@ export function grossMarginByItem(
   for (const invoice of invoices) {
     if (invoice.kind !== "sales" || !isPosted(invoice)) continue;
     if (invoice.issued < period.from || invoice.issued > period.to) continue;
-    const sign = isCreditNote(invoice) ? -1 : 1;
+    const sign = signOf(invoice);
     for (const line of invoice.lines) {
       if (line.net === 0 && line.tax === 0) continue;
       const item = matchItem(line.itemCode);
       const key = item ? item.id : (line.description.trim().toLowerCase() || "(no description)");
       const row = ensure(key, item?.id ?? "", item?.code ?? "", item?.name ?? (line.description.trim() || "(no description)"));
-      row.quantity += (line.quantity ?? 1) * sign;
-      row.salesNet += Math.abs(line.net) * sign;
+      row.quantity += unitsOf(line.quantity ?? 1, line.net * sign);
+      row.salesNet += line.net * sign;
     }
   }
 

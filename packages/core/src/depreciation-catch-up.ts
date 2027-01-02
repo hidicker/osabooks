@@ -5,6 +5,7 @@ import type { PostedPart } from "./posted-ledger.js";
 import type { LockDates } from "./lock-dates.js";
 import { firstOpenDay } from "./lock-dates.js";
 import { activeEntries, entriesForSource } from "./posted-ledger.js";
+import { entriesNow } from "./posted-recodes.js";
 
 /** What the catch-ups are worked out against. */
 export interface CatchUpOptions {
@@ -73,7 +74,7 @@ function depreciationTopUps(journals: readonly PostedJournal[], posted: PostedPa
   );
   for (const ref of [...wanted.keys()]) if (moved.has(ref.split(":")[2] ?? "")) wanted.delete(ref);
   const open = firstOpenDay(locks);
-  const everUsed = new Set(Object.values(posted.entries).map((e) => e.sourceRef));
+  const everUsed = new Set(entriesNow(posted).map((e) => e.sourceRef));
   const out: PostedJournal[] = [];
   for (const [ref, group] of wanted) {
     // Not currently posted under its own name (including after a cross-date

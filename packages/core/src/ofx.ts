@@ -1,4 +1,5 @@
 import type { ImportResult, Transaction } from "./types.js";
+import { decodeEntities } from "./text.js";
 
 /**
  * OFX and QFX bank files: the download most banks in the United States and
@@ -24,21 +25,20 @@ export function isOfx(text: string): boolean {
 /** The value of a tag inside a block, closed (XML) or not (SGML). */
 function tag(block: string, name: string): string {
   const match = new RegExp(`<${name}>([^<\\r\\n]*)`, "i").exec(block);
-  return (match?.[1] ?? "").trim();
+  return decodeEntities(match?.[1] ?? "").trim();
 }
 
 /** Every block between <name> and </name>, or up to the next <name> where the close is left off. */
 function blocks(text: string, name: string): string[] {
   const out: string[] = [];
-  const open = new RegExp(`<${name}>`, "gi");
+  const mark = new RegExp(`<(/?)${name}>`, "gi");
+  let start = -1;
   let match: RegExpExecArray | null;
-  const starts: number[] = [];
-  while ((match = open.exec(text)) !== null) starts.push(match.index);
-  starts.forEach((start, i) => {
-    const close = text.toUpperCase().indexOf(`</${name.toUpperCase()}>`, start);
-    const next = starts[i + 1] ?? text.length;
-    out.push(text.slice(start, close >= 0 && close < next ? close : next));
-  });
+  while ((match = mark.exec(text)) !== null) {
+    if (start >= 0) out.push(text.slice(start, match.index));
+    start = match[1] === "" ? match.index : -1;
+  }
+  if (start >= 0) out.push(text.slice(start));
   return out;
 }
 
@@ -48,13 +48,15 @@ function ofxDate(value: string): string | null {
   return m === null ? null : `${m[1]}-${m[2]}-${m[3]}`;
 }
 
-/** "1,234.50" or "-12.3" or "12,30" (some European files) to hundredths. */
+/** "1,234.50", "-12.3", "1,234", or "12,30" and "1.234,56" (some European files) to hundredths. */
 function ofxAmount(value: string): number | null {
   let text = value.trim().replace(/\s/g, "");
   if (text === "") return null;
-  // A comma with no point is a decimal comma; otherwise commas group thousands.
-  if (text.includes(",") && !text.includes(".")) text = text.replace(",", ".");
-  text = text.replace(/,/g, "");
+  // A comma after the last point, with no run of three digits to its right, is
+  // a decimal comma, and any points group thousands; otherwise commas do. A
+  // thousand read as one and a bit ("1,234" as 1.23) is a wrong balance.
+  const decimalComma = text.lastIndexOf(",") > text.lastIndexOf(".") && !/^[-+]?\d{1,3}(,\d{3})+$/.test(text);
+  text = decimalComma ? text.replace(/\./g, "").replace(",", ".") : text.replace(/,/g, "");
   const n = Number(text);
   return Number.isFinite(n) ? Math.round(n * 100) : null;
 }

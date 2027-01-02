@@ -33,6 +33,7 @@ import { applyButton } from "./between-settings.js";
 import { trustSettings } from "./trust-panel.js";
 import type { RuleFileShape } from "../rules-ui.js";
 import { accountNamedIn, usedAccountLabels } from "../account-uses.js";
+import { carryAccount } from "../posted-gl.js";
 import { $, state } from "../state.js";
 import { save, savePart } from "../store.js";
 import { askChoiceOnPage, askOnPage, askTextOnPage, download, note, tellOnPage, wideTable } from "../ui.js";
@@ -69,7 +70,6 @@ import {
   suggestedBankOwner,
   LOGO_MAX_BYTES,
   cleanLogo,
-  recodeElsewhere,
   treatmentsAfterRename,
   isGstControlCode,
   isLoanBank,
@@ -2569,7 +2569,9 @@ async function renameChartAccount(
     const ok = await askOnPage(
       `"${existing.label}" already exists. Merge "${label}" into it?\n\n` +
         "All coding, splits and rules move across; the account keeps its own GST treatment " +
-        `and entity. Files that still say "${label}" will read as ${existing.label}.`,
+        `and entity. Files that still say "${label}" will read as ${existing.label}.\n\n` +
+        `What is already posted to "${label}" shows as ${existing.label} in every report, for every year, locked ones included. ` +
+        "This cannot be undone from History.",
     );
     if (ok) await mergeChartAccount(account, label, existing.account, existing.label);
     return;
@@ -2637,47 +2639,10 @@ async function renameChartAccount(
   redraw("entities");
 }
 
-/**
- * Everything kept by the bare code -- documents, products, contacts, budgets,
- * opening balances, year-end adjustments, payroll -- carried from one account
- * to another, onto the books as they stand. How many references moved.
- */
+/** Everything else kept by an account's code, carried on the books as they stand. How many references moved. */
 function carryCodeKeptStores(from: { code: string; name: string }, to: { code: string; name: string }): number {
-  const l = state.ledger;
-  const { stores, moved } = recodeElsewhere(
-    {
-      invoices: l.invoices,
-      recurring: l.recurring,
-      items: l.items,
-      contacts: l.contacts,
-      openingBalances: l.openingBalances,
-      budgets: l.budgets,
-      vehicleUse: l.vehicleUse,
-      prepayments: l.prepayments,
-      payroll: l.payroll,
-      purchaseOrders: l.purchaseOrders,
-      monthlyBudgets: l.monthlyBudgets,
-      customerPrepayments: l.customerPrepayments,
-    },
-    from,
-    to,
-  );
-  if (moved === 0) return 0;
-  state.ledger = {
-    ...l,
-    ...(stores.invoices !== undefined ? { invoices: [...stores.invoices] } : {}),
-    ...(stores.recurring !== undefined ? { recurring: [...stores.recurring] } : {}),
-    ...(stores.items !== undefined ? { items: [...stores.items] } : {}),
-    ...(stores.contacts !== undefined ? { contacts: [...stores.contacts] } : {}),
-    ...(stores.openingBalances !== undefined ? { openingBalances: stores.openingBalances } : {}),
-    ...(stores.budgets !== undefined ? { budgets: stores.budgets as Record<string, Record<string, number>> } : {}),
-    ...(stores.vehicleUse !== undefined ? { vehicleUse: [...stores.vehicleUse] } : {}),
-    ...(stores.prepayments !== undefined ? { prepayments: [...stores.prepayments] } : {}),
-    ...(stores.payroll !== undefined ? { payroll: stores.payroll } : {}),
-    ...(stores.purchaseOrders !== undefined ? { purchaseOrders: [...stores.purchaseOrders] } : {}),
-    ...(stores.monthlyBudgets !== undefined ? { monthlyBudgets: stores.monthlyBudgets as Record<string, Record<string, Cents[]>> } : {}),
-    ...(stores.customerPrepayments !== undefined ? { customerPrepayments: [...stores.customerPrepayments] } : {}),
-  };
+  const { ledger, moved } = carryAccount(state.ledger, from, to);
+  state.ledger = ledger;
   return moved;
 }
 

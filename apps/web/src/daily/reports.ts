@@ -8,7 +8,7 @@ import { renderXeroCheck } from "./xero-check-report.js";
 import { comparing, customRangeBackwards, drawPeriodControls, earlierRange, periodFileName, periodHeading, reportRange, wholeYear } from "./report-period.js";
 import { depreciationStillToPost } from "@nzosa/core";
 import { bestAccountMatch, cashForecast, changeShare, dateLooksWrong, daysSalesOutstanding, grossMarginByItem, gstReturnFingerprint, isCreditNote, isPosted, formatChartOfAccounts, formatFixedAssets, periodSaid, salesBy, spreadsheetCell, localToday, documentKey } from "@nzosa/core";
-import type { IsoDate, OpeningBalances, OwingDocument, XeroHistoryEntry } from "@nzosa/core";
+import type { Invoice, IsoDate, OpeningBalances, OwingDocument, XeroHistoryEntry } from "@nzosa/core";
 import { manualJournalHistory } from "@nzosa/core";
 import { computeOurReturns, lineInReturnScope } from "../variance.js";
 import { renderCashFlow } from "./cash-flow-report.js";
@@ -53,6 +53,7 @@ import {
   betweenTagFor,
   manualJournalGstAccount,
   ledgerFromStart,
+  documentAsPosted,
   invoicesInPlay,
   stockTracked,
   entityView,
@@ -6916,11 +6917,18 @@ function renderExtract(body: HTMLElement, year: number): void {
   }
 }
 
+/** An entity's documents, in the books' currency at the rate each was posted at: US$100 is not $100 of sales. */
+function salesDocuments(entityId: string): Invoice[] {
+  return invoicesInPlay()
+    .filter((i) => i.kind === "sales" && (entityId === "" || i.entityId === undefined || i.entityId === entityId))
+    .map(documentAsPosted);
+}
+
 /** The sales the two reports total, for the period and entity chosen. */
 function salesFor(year: number, by: "customer" | "item"): ReturnType<typeof salesBy> {
   const period = reportRange(year);
   const chosen = state.entityFilter;
-  const invoices = invoicesInPlay().filter((i) => chosen === "" || i.entityId === undefined || i.entityId === chosen);
+  const invoices = salesDocuments(chosen);
   const items = state.ledger.items ?? [];
   const nameOf = (code: string): string | undefined => items.find((i) => i.id === code || i.name.trim().toLowerCase() === code.trim().toLowerCase())?.name;
   return salesBy(invoices, period, by, nameOf);
@@ -6993,7 +7001,7 @@ function renderSalesBy(body: HTMLElement, year: number, by: "customer" | "item")
     if (tracked !== null) {
       const period = reportRange(year);
       const chosen = state.entityFilter;
-      const invoices = invoicesInPlay().filter((i) => chosen === "" || i.entityId === undefined || i.entityId === chosen);
+      const invoices = salesDocuments(chosen);
       const gm = grossMarginByItem(invoices, state.ledger.items ?? [], tracked.history, period);
       if (gm.rows.some((r) => r.cogs !== 0)) {
         const gmHead = document.createElement("h3");

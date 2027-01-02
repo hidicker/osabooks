@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { documentsFromRows, termsDays } from "../dist/index.js";
+import { documentsFromRows } from "../dist/index.js";
 
 // Invented suppliers and figures.
 const row = (over = {}) => ({
@@ -21,11 +21,4 @@ test("each row is a document of one line, numbered in turn after those on file",
   assert.deepEqual([made[1].tax, made[1].due, made[1].entityId], [0, "2026-04-15", "shop"]);
   assert.equal(made[0].lines.length, 1);
   assert.equal(made[0].outstanding, 11500);
-});
-
-test("terms give the days to pay when they say a number of days", () => {
-  assert.equal(termsDays("Net 20"), 20);
-  assert.equal(termsDays("30 days"), 30);
-  assert.equal(termsDays("20th of the month following"), null);
-  assert.equal(termsDays(undefined), null);
 });

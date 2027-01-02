@@ -20,6 +20,11 @@ export interface CareTask {
   due?: IsoDate | undefined;
   /** Comes round again: ticking it done moves it on to its next due date. */
   repeat?: CareRepeat | undefined;
+  /**
+   * The day of the month it falls on, where the month it is due in now has no
+   * such day: a job of the 31st is due on 28 February, and on the 31st again in March.
+   */
+  day?: number | undefined;
   /** The day it was last done. A job that does not repeat is finished then. */
   done?: IsoDate | undefined;
 }
@@ -39,9 +44,10 @@ export const REPEAT_MONTHS: Record<CareRepeat, number> = {
   yearly: 12,
 };
 
-/** The same day so many months on, or the month's last day where it has none. */
-export function monthsAfter(date: IsoDate, months: number): IsoDate {
-  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+/** The same day so many months on (or `day` of that month), or the month's last day where it has none. */
+export function monthsAfter(date: IsoDate, months: number, day?: number): IsoDate {
+  const [y, m, its] = date.split("-").map(Number) as [number, number, number];
+  const d = day ?? its;
   const month = m - 1 + months;
   const year = y + Math.floor(month / 12);
   const mm = (month % 12) + 1;
@@ -59,11 +65,14 @@ export function monthsAfter(date: IsoDate, months: number): IsoDate {
 export function completeTask(task: CareTask, on: IsoDate): CareTask {
   if (task.repeat === undefined) return { ...task, done: on };
   const months = REPEAT_MONTHS[task.repeat];
-  let next = monthsAfter(task.due ?? on, months);
+  const from = task.due ?? on;
+  const day = Math.max(task.due === undefined ? 0 : (task.day ?? 0), Number(from.slice(8, 10)));
+  let next = monthsAfter(from, months, day);
   // Done well after it fell due, more than a period behind: the next one is
   // a period from when it was actually done, not one already gone by.
-  while (next <= on) next = monthsAfter(next, months);
-  return { ...task, done: on, due: next };
+  while (next <= on) next = monthsAfter(next, months, day);
+  const { day: _was, ...rest } = task;
+  return { ...rest, done: on, due: next, ...(Number(next.slice(8, 10)) < day ? { day } : {}) };
 }
 
 /** Whether a job is still to do: not finished, or repeating. */

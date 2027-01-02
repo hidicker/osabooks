@@ -24,14 +24,6 @@ export interface QuickEntryRow {
   due: IsoDate | null;
 }
 
-/** Days to pay from terms written "Net 20" or "20 days", or null. */
-export function termsDays(terms: string | undefined): number | null {
-  const found = /(\d{1,3})\s*days?\b|net\s*(\d{1,3})\b/i.exec(terms ?? "");
-  if (found === null) return null;
-  const days = Number(found[1] ?? found[2]);
-  return Number.isFinite(days) ? days : null;
-}
-
 /** The documents typed in, each given the next number of its kind. */
 export function documentsFromRows(
   rows: readonly QuickEntryRow[],

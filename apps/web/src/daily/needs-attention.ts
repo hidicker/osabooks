@@ -11,10 +11,12 @@
  */
 import { bookProblems, bookProblemsFingerprint, type BookProblem } from "@nzosa/core";
 import { redraw, showPage } from "../app.js";
-import { addPostedAccount, banks, postedJournals } from "../books.js";
+import { addPostedAccount, banks, postedJournals, record } from "../books.js";
 import { rpc, signedIn } from "../cloud.js";
+import { carryAccount } from "../posted-gl.js";
 import { state } from "../state.js";
-import { openCloudBookId } from "../store.js";
+import { openCloudBookId, save } from "../store.js";
+import { askOnPage } from "../ui.js";
 import { ACCOUNT_TYPES } from "./entities.js";
 
 let cached: { ledger: unknown; chart: unknown; rules: unknown; problems: BookProblem[] } | null = null;
@@ -108,7 +110,63 @@ function addAccountControl(problem: BookProblem, page: "reports" | "entities"): 
     void addPostedAccount(problem.code, problem.name, type.value).then(() => redraw(page));
   });
   wrap.append(type, " ", add);
+  if (state.ledger.posted?.migratedAt !== undefined) wrap.append(" ", movedToControl(problem, page));
   return wrap;
+}
+
+/**
+ * Or say which account the missing one is now. Before changing a code carried
+ * what was posted to it, the entries were left on the old one; History still
+ * says which account that became, and it is offered first.
+ */
+function movedToControl(problem: BookProblem, page: "reports" | "entities"): HTMLElement {
+  const choices = state.chart.filter((a) => a.code.trim() !== "");
+  const became = renamedTo(problem.code);
+  const wrap = document.createElement("span");
+  const pick = document.createElement("select");
+  pick.setAttribute("aria-label", `Which account ${problem.code} ${problem.name} is now`);
+  pick.append(new Option("— or it is now —", ""));
+  for (const a of choices) pick.append(new Option(`${a.code} ${a.name}`, a.code));
+  if (became !== undefined && choices.some((a) => a.code === became)) pick.value = became;
+  const go = document.createElement("button");
+  go.type = "button";
+  go.textContent = "Show its entries there";
+  go.disabled = pick.value === "";
+  pick.addEventListener("change", () => {
+    go.disabled = pick.value === "";
+  });
+  go.addEventListener("click", () => {
+    const to = choices.find((a) => a.code === pick.value);
+    if (to === undefined) return;
+    void (async () => {
+      const was = `${problem.code} ${problem.name}`.trim();
+      const now = `${to.code} ${to.name}`;
+      const ok = await askOnPage(
+        `Show what is posted to ${was} as ${now}?\n\nEvery report shows it there, for every year, locked ones included. ` +
+          "The posted entries themselves are not changed.",
+      );
+      if (!ok) return;
+      go.disabled = true;
+      state.ledger = carryAccount(state.ledger, problem, to).ledger;
+      state.persistent = await save(state.ledger);
+      await record("chart", `What is posted to ${was} is now read as ${now}`, null, null);
+      redraw(page);
+    })();
+  });
+  wrap.append(pick, " ", go);
+  return wrap;
+}
+
+/** The code an account was last changed to, as History tells it, followed through every change. */
+function renamedTo(code: string): string | undefined {
+  let now = code;
+  for (const event of [...state.events].reverse()) {
+    if (event.kind !== "chart" || event.reverted === true || !/ (renamed to|merged into) /.test(event.summary)) continue;
+    const was = event.before as { code?: string } | null;
+    const became = event.after as { code?: string } | null;
+    if (was?.code === now && became?.code !== undefined && became.code !== "") now = became.code;
+  }
+  return now === code ? undefined : now;
 }
 
 // --- Noting them on the server. ---

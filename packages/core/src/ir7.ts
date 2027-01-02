@@ -85,14 +85,15 @@ export const IR7_INCOME_CLASSES: readonly (readonly [Ir7IncomeClass, string])[] 
 
 export function defaultIr7IncomeClass(account: Pick<Account, "name">): Ir7IncomeClass {
   const name = account.name.toLowerCase();
-  if (/capital|loan|contribution|drawing|gst/.test(name)) return "notIncome";
+  // Whole words: "house" inside Warehouse, and "rent" inside Current, are neither.
+  if (/\bcapital\b(?! (city|coast)\b)|\bloans?\b|contribution|\bdrawings?\b|\bgst\b/.test(name)) return "notIncome";
   if (/schedular/.test(name)) return "schedular";
   if (/interest/.test(name)) return "interest";
   if (/dividend/.test(name)) return "dividends";
   if (/overseas|foreign/.test(name)) return "overseas";
-  if (/residential|house|flat|home/.test(name)) return "residential";
-  if (/rent/.test(name)) return "rental";
-  if (/sale of (land|property)|bright/.test(name)) return "property";
+  if (/\bsales? of (\w+ ){0,2}(land|property|house|flat|home)\b|bright.?line/.test(name)) return "property";
+  if (/\b(residential|houses?|flats?|homes?)\b/.test(name) && !/\bsales\b/.test(name)) return "residential";
+  if (/\brent(s|al|als)?\b/.test(name)) return "rental";
   if (/other income|sundry|insurance|refund/.test(name)) return "other";
   return "business";
 }
@@ -110,7 +111,7 @@ export const IR7_EXPENSE_PLACEMENTS: readonly (readonly [Ir7ExpensePlacement, st
 export function defaultIr7ExpensePlacement(account: Pick<Account, "name">): Ir7ExpensePlacement {
   const name = account.name.toLowerCase();
   if (/depreciation recovered/.test(name)) return "none";
-  if (/drawing|private|personal|capital|partner'?s? (salary|wage)/.test(name)) return "none";
+  if (/\bdrawings?\b|\bprivate\b(?! label)|\bpersonal\b(?! protective)|\bcapital\b(?! (city|coast)\b)|partner'?s? (salary|wage)/.test(name)) return "none";
   if (/return preparation|bank fee|bank charge|interest paid to inland|use of money/.test(name)) return "general";
   if (/residential/.test(name)) return "residential";
   return "business";
@@ -368,6 +369,8 @@ export function ir7Worksheet(options: {
   }
 
   const problems: string[] = [];
+  const unsaid = propertySalesUnsaid(incomeBy.property, inputs.propertySales);
+  if (unsaid !== null) problems.push(unsaid);
   const total = holders.reduce((s, h) => s + h.percent, 0);
   const who = options.kind === "ltc" ? "owners" : "partners";
   if (holders.length === 0) problems.push(`No ${who} are set up: add them under Entities & accounts, in the entity's settings, so the income can be attributed.`);
@@ -379,6 +382,7 @@ export function ir7Worksheet(options: {
   }
   const nil =
     totalIncome === 0 &&
+    incomeBy.property === 0 &&
     spent.business + spent.rental + spent.residential + spent.general === 0 &&
     n(inputs.extinguished) === 0;
 
@@ -421,6 +425,17 @@ export function ir7Worksheet(options: {
     problems,
     nil,
   };
+}
+
+/**
+ * A property sale in the books that the return says nothing of: the form asks
+ * the profit, which the books' sale is not, so somebody has to give it. Left
+ * unsaid, the sale was in no box at all.
+ */
+export function propertySalesUnsaid(sold: Cents, profit: Cents | undefined): string | null {
+  if (sold === 0 || profit !== undefined) return null;
+  const said = (sold / 100).toLocaleString("en-NZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `The books have $${said} from property sales, which is not in the return yet: enter the taxable profit or loss on them, 0 if there is none.`;
 }
 
 const floor0 = (n: number): number => Math.max(0, n);

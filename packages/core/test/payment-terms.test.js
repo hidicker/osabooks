@@ -13,6 +13,7 @@ test("terms in words are read as days or as a day of the following month", () =>
   assert.deepEqual(readPaymentTerm("Due on receipt"), { days: 0 });
   assert.deepEqual(readPaymentTerm("20th of the following month"), { dayOfNextMonth: 20 });
   assert.deepEqual(readPaymentTerm("20th next month"), { dayOfNextMonth: 20 });
+  assert.deepEqual(readPaymentTerm("20th of the month following"), { dayOfNextMonth: 20 });
   assert.deepEqual(readPaymentTerm("20th"), { dayOfNextMonth: 20 });
   assert.deepEqual(readPaymentTerm("end of the following month"), { dayOfNextMonth: 31 });
   for (const unclear of ["", undefined, "Net 30 EOM", "as agreed", "45th of next month"]) assert.equal(readPaymentTerm(unclear), null);

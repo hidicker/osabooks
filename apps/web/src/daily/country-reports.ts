@@ -715,7 +715,7 @@ export function renderKrVat(body: HTMLElement, year: number): void {
     const inside = returns.filter((r) => r.period.to >= period.from && r.period.to <= period.to);
     const sum = (key: string): number =>
       inside.reduce((t, r) => t + ((r.boxes as unknown as Record<string, number | undefined>)[key] ?? 0), 0);
-    const vat = krVatReturn({ box5: sum("box5"), box6: sum("box6"), box8: sum("box8"), box12: sum("box12"), box13: sum("box13") });
+    const vat = krVatReturn({ box5: sum("box5"), box6: sum("box6"), box8: sum("box8"), box9: sum("box9"), box12: sum("box12"), box13: sum("box13") });
     const tr = document.createElement("tr");
     for (const [text, cls] of [
       [`${period.label} ${period.from} ~ ${period.to}`, "report-name"],
