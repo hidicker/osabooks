@@ -15,6 +15,8 @@
 //                                            own code counted for those that bundle it
 //      and the filing service (filing-1)  -- running the last Pro commit that changed it
 //
+// And that the old addresses on nbparagliding.nz still send people on.
+//
 // Reads only: it fetches, asks GitHub and git, and changes nothing. Run from
 // either checkout; the other is found beside it (or OSABOOKS_OPEN_DIR /
 // OSABOOKS_PRO_DIR). Exit code 0 when everything is up to date, 1 when
@@ -24,6 +26,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUNDLED, CODE, deployable, importsIn, lastDeploys, pathsOf } from "./function-sources.mjs";
+import { OLD_ADDRESSES, oldAddressProblems } from "./old-addresses.mjs";
 
 const here = fileURLToPath(new URL("..", import.meta.url));
 const isPro = existsSync(join(here, "pro"));
@@ -290,5 +293,17 @@ windows("OsaBooks Pro for Windows", "hidicker/osabooks-pro-releases", PRO, proHe
   }
 }
 
-console.log(behind === 0 ? "\nEverywhere is up to date." : `\n${plural(behind, "place")} behind or unknown.`);
+// The old addresses. Nothing to release if one fails: the old host has changed
+// or dropped it (tools/forward-old.sh and tools/redirects put them there).
+{
+  const place = "old addresses (nbparagliding.nz)";
+  const problems = await oldAddressProblems();
+  if (problems.length === 0) say(true, place, `all ${OLD_ADDRESSES} still lead to OsaBooks`);
+  else {
+    behind += 1;
+    console.log(`  FAIL   ${place} -- ${problems.join("; ")}`);
+  }
+}
+
+console.log(behind === 0 ? "\nEverywhere is up to date." : `\n${plural(behind, "place")} behind, failing or unknown.`);
 process.exit(behind === 0 ? 0 : 1);

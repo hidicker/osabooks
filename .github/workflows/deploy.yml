@@ -81,8 +81,8 @@ jobs:
 
       - name: Check the live site
         if: inputs.target != 'old'
-        # Pages, demo books, the old addresses, the extension, and the AI
-        # connector refusing a request with no sign-in. Reads only.
+        # Pages, demo books, the extension, and the AI connector refusing a
+        # request with no sign-in. Reads only.
         env:
           TARGET: ${{ inputs.target }}
         run: node tools/after-deploy.mjs "$TARGET"

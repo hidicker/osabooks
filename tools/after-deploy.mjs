@@ -4,10 +4,12 @@
 // the ones just built. This checks the rest of what people and AI apps reach:
 //   - the app's and the demo's pages and files answer, every demo set of books
 //     among them (a demo ledger left out of git is missed by the deploy);
-//   - the old addresses on nbparagliding.nz send people on to osabooks.app;
 //   - the extension download is a real file;
 //   - the AI connector refuses a request with no sign-in, saying where to sign
 //     in, the way Claude and other AI apps expect; and the consent page loads.
+//
+// The old addresses on nbparagliding.nz are asked by tools/release-check.mjs
+// (old-addresses.mjs says why).
 //
 // Reads only: it signs in to nothing and changes nothing. Exit code 0 when
 // every check passes. Needs Node 18 or later (fetch).
@@ -19,7 +21,6 @@ import { fileURLToPath } from "node:url";
 // moved off nbparagliding.nz, which forwards.
 const APP = "https://osabooks.app";
 const DEMO = "https://demo.osabooks.app";
-const OLD = "https://nbparagliding.nz";
 const CLOUD = "https://ronancqtbbqmsiatxmfn.supabase.co";
 const target = process.argv[2] ?? "both";
 if (!["app", "demo", "both"].includes(target)) {
@@ -107,16 +108,6 @@ async function site(base, label) {
   }
 }
 
-async function redirect(from, to) {
-  await check(`${from} sends on to ${to}`, async () => {
-    const response = await get(from);
-    const where = response.headers.get("location") ?? "";
-    if (response.status < 300 || response.status > 308) throw new Error(`answered ${response.status}`);
-    if (!where.startsWith(to)) throw new Error(`goes to ${where}`);
-    return true;
-  });
-}
-
 if (target === "app" || target === "both") {
   await site(APP, "The app");
   await page(`${APP}/home/`, /OsaBooks/);
@@ -147,15 +138,6 @@ if (target === "app" || target === "both") {
     if (bytes.length < 100_000 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) throw new Error(`${bytes.length} bytes, not a zip`);
     return `${Math.round(bytes.length / 1024)} KB`;
   });
-  // The old app address holds the moved copy (moved.ts), not a forward: it
-  // offers books kept in a browser there as a backup first.
-  await check(`${OLD}/osabooks/ is the moved copy`, async () => {
-    const response = await get(`${OLD}/osabooks/app.js`);
-    if (response.status !== 200) throw new Error(`answered ${response.status}`);
-    if (!(await response.text()).includes("OsaBooks has moved to")) throw new Error("not the moved copy");
-    return true;
-  });
-  await redirect(`${OLD}/nzosa/`, `${OLD}/osabooks/`);
 
   console.log("The AI connector");
   const connector = `${CLOUD}/functions/v1/mcp/00000000-0000-0000-0000-000000000000`;
@@ -190,9 +172,6 @@ if (target === "app" || target === "both") {
 
 if (target === "demo" || target === "both") {
   await site(DEMO, "The demo");
-  await redirect(`${OLD}/osabooks_demo/`, `${DEMO}/`);
-  // Two steps: the oldest name forwards to the old demo, which forwards here.
-  await redirect(`${OLD}/nzosa_demo/`, `${OLD}/osabooks_demo/`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed.`);

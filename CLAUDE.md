@@ -21,7 +21,7 @@ Always run `npm test` (which executes `packages/core/test/accounting-principles.
 
 ## Releases
 
-A go-live (the owner's go-ahead, given for each change) means **all six places** below. Anything left out is named in the report to the owner, never skipped quietly. **Every rollout includes Pro** (places 2, 3 and 5, and the filing service in 6) unless the owner says it is just local: never ask whether Pro is included. Each go-live ends with `node tools/release-check.mjs`, its output shown to the owner; anything it calls BEHIND is either done or explained.
+A go-live (the owner's go-ahead, given for each change) means **all six places** below. Anything left out is named in the report to the owner, never skipped quietly. **Every rollout includes Pro** (places 2, 3 and 5, and the filing service in 6) unless the owner says it is just local: never ask whether Pro is included. Each go-live ends with `node tools/release-check.mjs`, its output shown to the owner; anything it calls BEHIND is either done or explained. It also asks the old nbparagliding.nz addresses, which the check after a deploy does not: GitHub's computers are often answered differently there.
 
 1. **osabooks.app and demo.osabooks.app**: `git push -q origin main && gh workflow run deploy.yml --ref main -f target=both`, then `gh run watch <id> --exit-status`.
 2. **direct.osabooks.app** (OsaBooks Direct; the same deploy also serves the older pro.osabooks.app): in `osabooks-pro`, `git fetch -q upstream && git merge -q --no-edit upstream/main && npm run build -w @nzosa/core && npm test`, then `git push -q origin` and `powershell -ExecutionPolicy Bypass -File pro/web/deploy.ps1`.
